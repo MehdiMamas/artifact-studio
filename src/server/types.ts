@@ -53,6 +53,8 @@ export interface CommitInfo {
   short: string;
   date: string;
   subject: string;
+  /** Set when no branch contains the commit (a force-push left it behind). */
+  orphan?: boolean;
 }
 
 export interface CompareFrame {
@@ -71,7 +73,10 @@ export interface CompareResponse {
   base: CommitInfo | null;
   head: CommitInfo;
   page: { id: string; title: string };
-  mergeBase: null;
+  /** Where the two sides' histories meet, when both are commits; B is ahead commits ahead and behind commits behind A. */
+  mergeBase: { sha: string; short: string; ahead: number; behind: number } | null;
+  /** The head's parents when it is a merge, each with the branch it is best known by, for the Parent menu. */
+  parents?: { sha: string; short: string; name: string }[];
   status: "complete" | "pending";
   pending?: { done: number; total: number };
   banner?: string;
@@ -84,7 +89,24 @@ export interface CompareResponse {
 export interface CommitsResponse {
   git: boolean;
   dirty: boolean;
-  commits: (CommitInfo & { parents: string[] })[];
+  commits: (CommitInfo & {
+    parents: string[];
+    author: string;
+    /** first: the artifact's first version; merge: two or more parents; invalid: the manifest does not validate there. */
+    kind?: "first" | "merge" | "invalid";
+    /** Frames on the page at this commit. */
+    frames: number;
+    /** Frames changed against the previous timeline commit, when that comparison has been made; null until then. */
+    changed: number | null;
+    /** Only in an all-commits list: the commit is off the first-parent line. */
+    side?: boolean;
+  })[];
+}
+
+export interface BranchesResponse {
+  /** The checked-out branch, or undefined on a detached HEAD. */
+  current?: string;
+  branches: { name: string; sha: string; short: string; date: string; subject: string; ahead: number; behind: number; hasArtifact: boolean }[];
 }
 
 export interface SourceDiffResponse {

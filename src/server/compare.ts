@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { FastifyInstance } from "fastify";
 import { compare } from "../core/compare/compare.ts";
 import type { SideFrame } from "../core/compare/compare.ts";
-import { checkout, commitsFor, diff, dirty, gitRoot, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
+import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, gitRoot, mergeBase, onBranch, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
 import type { Commit } from "../core/compare/git.ts";
 import type { Priority } from "../core/db/jobs.ts";
 import type { Finding } from "../core/format/types.ts";
@@ -14,7 +14,7 @@ import type { Plan } from "../core/render/jobs.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { FrameJob } from "../core/render/render.ts";
 import type { ContentStore } from "../core/store/store.ts";
-import type { CommitInfo, CommitsResponse, CompareFrame, CompareResponse, RenderInfo, SourceDiffResponse } from "./types.ts";
+import type { BranchesResponse, CommitInfo, CommitsResponse, CompareFrame, CompareResponse, RenderInfo, SourceDiffResponse } from "./types.ts";
 
 export interface Ctx {
   app: FastifyInstance;
@@ -84,9 +84,10 @@ export function registerCompare(c: Ctx) {
       if (!allowWork) throw stop(400, "bad_ref", "Only the newer side can be the working tree.");
       return { info: WORK };
     }
-    const commit = await resolveCommit(await root(), ref);
+    const g = await root();
+    const commit = await resolveCommit(g, ref);
     if (!commit) throw stop(404, "not_found", `No such commit: ${ref}`);
-    return { info: infoOf(commit), commit };
+    return { info: { ...infoOf(commit), ...((await onBranch(g, commit.sha)) ? {} : { orphan: true }) }, commit };
   };
 
   const build = async (spec: Spec, artifactId: string, rel: string): Promise<Built | undefined> => {
@@ -197,6 +198,19 @@ export function registerCompare(c: Ctx) {
     return { rel, base, head, bb, hb, pageId };
   }
 
+  /** The merge base of two commits and, for a merge head, its parents with their branch names. */
+  const history = async (base: Spec | undefined, head: Spec): Promise<Pick<CompareResponse, "mergeBase" | "parents">> => {
+    const g = await root();
+    const ps = head.commit && head.commit.parents.length > 1 ? head.commit.parents : [];
+    const names = await branchNames(g, ps);
+    const parents = ps.length ? { parents: ps.map((sha, i) => ({ sha, short: sha.slice(0, 7), name: names[i] ?? "" })) } : {};
+    if (!base?.commit || !head.commit) return { mergeBase: null, ...parents };
+    const mb = await mergeBase(g, base.commit.sha, head.commit.sha);
+    if (!mb) return { mergeBase: null, ...parents };
+    const { aOnly, bOnly } = await aheadBehind(g, base.commit.sha, head.commit.sha);
+    return { mergeBase: { sha: mb, short: mb.slice(0, 7), ahead: bOnly, behind: aOnly }, ...parents };
+  };
+
   const guard =
     <T>(fn: (req: T) => Promise<unknown>) =>
     async (req: T, reply: Reply) => {
@@ -209,17 +223,68 @@ export function registerCompare(c: Ctx) {
     };
   const ref = { type: "string", pattern: REF.source, maxLength: 100 };
 
-  app.get<{ Params: { artifact: string }; Querystring: { limit?: number } }>(
+  app.get<{ Params: { artifact: string }; Querystring: { limit?: number; ref?: string; all?: boolean; page?: string } }>(
     `${A}/commits`,
-    { schema: { params: c.params({ artifact: c.str() }), querystring: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 200 } } } } },
+    {
+      schema: {
+        params: c.params({ artifact: c.str() }),
+        querystring: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 200 }, ref, all: { type: "boolean" }, page: c.str() } },
+      },
+    },
     guard(async (req) => {
       const m = c.artifactOf(req.params.artifact);
       if (!m) throw stop(404, "not_found", "No such artifact.");
       const g = await gitRoot(c.dir);
       if (!g) return { git: false, dirty: false, commits: [] } satisfies CommitsResponse;
       const rel = fwd(relative(g, m.root));
-      const list = await commitsFor(g, rel, req.query.limit ?? 50);
-      return { git: true, dirty: await dirty(g, rel), commits: list.map((x) => ({ ...infoOf(x), parents: x.parents })) } satisfies CommitsResponse;
+      const { limit = 50, ref: at = "HEAD", all = false } = req.query;
+      const list = await commitsFor(g, rel, limit, at, all);
+      const line = all ? new Set((await commitsFor(g, rel, limit, at)).map((x) => x.sha)) : undefined;
+      const pageId = req.query.page ?? m.art.pages[0] ?? "";
+      const engine = await c.engine();
+      const cached = db.prepare("SELECT result FROM comparisons WHERE repoId = ? AND pageId = ? AND baseTree = ? AND headTree = ? AND engine = ?");
+      const out: CommitsResponse["commits"] = [];
+      // shortcut: every listed commit is checked out and planned once (both cached by tree) to count its frames and check its manifest; with long histories, do it per visible row.
+      for (const x of list) {
+        const b = await build({ info: infoOf(x), commit: x }, m.art.id, rel);
+        const prev = x.parents[0] ? await treeAt(g, x.parents[0], rel) : undefined;
+        const hit = b && prev ? (cached.get(c.repoId, pageId, prev, b.tree, engine) as { result: string } | undefined) : undefined;
+        const sum = hit ? (JSON.parse(hit.result) as Pick<CompareResponse, "summary">).summary : undefined;
+        const kind = b?.invalid ? "invalid" : x.parents.length > 1 ? "merge" : !prev ? "first" : undefined;
+        out.push({
+          ...infoOf(x),
+          parents: x.parents,
+          author: x.author,
+          ...(kind ? { kind } : {}),
+          frames: b?.m?.pages.find((p) => p.id === pageId)?.frames.length ?? 0,
+          changed: sum ? Object.entries(sum).reduce((n, [k, v]) => (k === "unchanged" ? n : n + v), 0) : null,
+          ...(line && !line.has(x.sha) ? { side: true } : {}),
+        });
+      }
+      return { git: true, dirty: await dirty(g, rel), commits: out } satisfies CommitsResponse;
+    }),
+  );
+
+  app.get<{ Params: { artifact: string } }>(
+    `${A}/branches`,
+    { schema: { params: c.params({ artifact: c.str() }) } },
+    guard(async (req) => {
+      const m = c.artifactOf(req.params.artifact);
+      if (!m) throw stop(404, "not_found", "No such artifact.");
+      const g = await root();
+      const rel = fwd(relative(g, m.root));
+      const { current, list } = await branches(g);
+      // shortcut: one git call per branch for the counts; a repository with hundreds of branches wants a batched for-each-ref ahead-behind (git 2.41+).
+      const out = await Promise.all(
+        list.map(async (b) => {
+          const tip = (await resolveCommit(g, b.sha))!;
+          const { aOnly, bOnly } = current ? await aheadBehind(g, current, b.sha) : { aOnly: 0, bOnly: 0 };
+          return { name: b.name, sha: b.sha, short: tip.short, date: tip.date, subject: tip.subject, ahead: bOnly, behind: aOnly, hasArtifact: !!(await treeAt(g, b.sha, rel)) };
+        }),
+      );
+      // The checked-out branch first, then the newest.
+      out.sort((x, y) => Number(y.name === current) - Number(x.name === current) || y.date.localeCompare(x.date));
+      return { ...(current ? { current } : {}), branches: out } satisfies BranchesResponse;
     }),
   );
 
@@ -239,7 +304,7 @@ export function registerCompare(c: Ctx) {
         : undefined;
       // A side that has no such page (or artifact): everything is added or removed, and the banner says why. Built here from this request's refs, because a cached body is shared by every commit with the same trees.
       const gap = base && a.missing ? base : b.missing ? head : undefined;
-      const meta = { base: base?.info ?? null, head: head.info, page: { id: pageId, title: pageTitle }, mergeBase: null, ...(gap ? { banner: `This page does not exist at ${gap.info.short}` } : {}) } as const;
+      const meta = { base: base?.info ?? null, head: head.info, page: { id: pageId, title: pageTitle }, ...(await history(base, head)), ...(gap ? { banner: `This page does not exist at ${gap.info.short}` } : {}) };
       if (hit) return { ...meta, status: "complete", ...JSON.parse(hit.result) } satisfies CompareResponse;
       const r = await compare(a.frames, b.frames, (h) => (c.cs.has(`sha256:${h}`) ? readFileSync(c.cs.path(`sha256:${h}`)) : undefined));
       const rows2 = (r.frames as CompareFrame[]).map((f) => {

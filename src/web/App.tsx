@@ -3,7 +3,8 @@ import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, SnapshotResponse }
 import { api, getLocal } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
-import { CompareApp, inCompare, leaveCompare } from "./compare.tsx";
+import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
+import { Timeline } from "./history.tsx";
 
 const COLLAPSE_ABOVE = 300;
 // The rail is a windowed list of fixed-height rows (section headers and frames): thousands of frames, only the visible rows in the page.
@@ -145,7 +146,7 @@ export function App() {
         <>
           <Rail key={snap.artifact.id+snap.page.id} snap={snap} selected={selected} onPick={(id) => { pick(id); setFocus({ id, n: (focus?.n ?? 0) + 1 }); }} />
           <Canvas frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} />
-          {selected && <Panel key={selected} snap={snap} frame={frames.find((f) => f.id === selected)} />}
+          {selected && <Panel key={selected} snap={snap} frame={frames.find((f) => f.id === selected)} onCompare={(a, b) => { enterCompare(a, b); setSelected(null); setCmp(true); }} />}
         </>
       )}
       {!snap && !error && artifacts?.length !== 0 && <div className="msg" role="status">Opening…</div>}
@@ -199,12 +200,14 @@ function Rail({ snap, selected, onPick }: { snap: SnapshotResponse; selected: st
   );
 }
 
-function Panel({ snap, frame }: { snap: SnapshotResponse; frame?: FrameRow }) {
+function Panel({ snap, frame, onCompare }: { snap: SnapshotResponse; frame?: FrameRow; onCompare: (a: string, b: string) => void }) {
   const [detail, setDetail] = useState<FrameDetail>();
+  const [tab, setTab] = useState<"Inspect" | "History">("Inspect");
   const local = useMemo(() => snap.repo.fullName.split("/") as [string, string], [snap]);
+  const client = useMemo(() => api({ owner: local[0], repo: local[1], repoId: snap.repo.id }), [local, snap.repo.id]);
   useEffect(() => {
     if (!frame) return;
-    api({ owner: local[0], repo: local[1], repoId: snap.repo.id }).frame(snap.artifact.id, snap.page.id, frame.id).then(setDetail).catch(() => setDetail(undefined));
+    client.frame(snap.artifact.id, snap.page.id, frame.id).then(setDetail).catch(() => setDetail(undefined));
   }, [frame?.id, frame?.render.status]);
   if (!frame) return null;
   const d = detail?.render.diagnostics ?? [];
@@ -212,10 +215,12 @@ function Panel({ snap, frame }: { snap: SnapshotResponse; frame?: FrameRow }) {
   return (
     <aside className="panel" aria-label="Frame details">
       <div className="tabs" role="tablist">
-        <button className="tab on" role="tab" aria-selected="true">Inspect</button>
-        {["Source", "History", "Comments"].map((t) => <button key={t} className="tab" role="tab" disabled title="Not in local mode yet">{t}</button>)}
+        {(["Inspect", "History"] as const).map((t) => <button key={t} className={`tab${tab === t ? " on" : ""}`} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+        {["Source", "Comments"].map((t) => <button key={t} className="tab" role="tab" disabled title="Not in local mode yet">{t}</button>)}
       </div>
-      <div className="pb">
+      {/* shortcut: History lists the page's commits, not only the ones that touched this frame; a per-frame filter needs the frame's files per commit. */}
+      {tab === "History" && <div className="pb"><Timeline client={client} artifact={snap.artifact.id} viewing={snap.commit.sha} onCompare={onCompare} /></div>}
+      {tab === "Inspect" && <div className="pb">
         <div className="kv"><span>Title</span><span>{frame.title}</span></div>
         <div className="kv"><span>Id</span><span className="mono">{frame.id}</span></div>
         <div className="kv"><span>Size</span><span>{frame.w} × {frame.h}</span></div>
@@ -234,7 +239,7 @@ function Panel({ snap, frame }: { snap: SnapshotResponse; frame?: FrameRow }) {
           <button className="btn" disabled title="Permanent links need GitHub mode">Copy permanent link</button>
         </div>
         <p className="small muted" style={{ marginTop: 16 }}>Click an element in the preview to inspect it</p>
-      </div>
+      </div>}
     </aside>
   );
 }

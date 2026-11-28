@@ -15,6 +15,7 @@ export interface Commit {
   short: string;
   date: string;
   subject: string;
+  author: string;
   parents: string[];
 }
 
@@ -31,10 +32,10 @@ export async function gitRoot(dir: string): Promise<string | undefined> {
   }
 }
 
-const FORMAT = "%H%x00%cI%x00%P%x00%s";
+const FORMAT = "%H%x00%cI%x00%P%x00%an%x00%s";
 const parse = (line: string): Commit => {
-  const [sha = "", date = "", parents = "", subject = ""] = line.split("\0");
-  return { sha, short: sha.slice(0, 7), date, subject, parents: parents ? parents.split(" ") : [] };
+  const [sha = "", date = "", parents = "", author = "", subject = ""] = line.split("\0");
+  return { sha, short: sha.slice(0, 7), date, subject, author, parents: parents ? parents.split(" ") : [] };
 };
 
 /** The commit a ref names, or undefined when it names nothing (or is not a plain ref). */
@@ -48,14 +49,55 @@ export async function resolveCommit(root: string, ref: string): Promise<Commit |
   }
 }
 
-/** Commits that touched the artifact folder (rel, "" for the whole repository), newest first, along the first parent. */
-export async function commitsFor(root: string, rel: string, limit: number): Promise<Commit[]> {
+/** Commits that touched the artifact folder (rel, "" for the whole repository), newest first, along the first parent of ref; with all, every commit reachable from ref. */
+export async function commitsFor(root: string, rel: string, limit: number, ref = "HEAD", all = false): Promise<Commit[]> {
+  if (!REF.test(ref)) return [];
   try {
-    const out = await git(root, ["log", "--first-parent", `-n${limit}`, `--format=${FORMAT}`, "HEAD", "--", rel || "."]);
+    const out = await git(root, ["log", ...(all ? [] : ["--first-parent"]), `-n${limit}`, `--format=${FORMAT}`, ref, "--", rel || "."]);
     return out.split("\n").filter(Boolean).map(parse);
   } catch {
-    return []; // a repository with no commit yet
+    return []; // a repository with no commit yet, or a ref that names nothing
   }
+}
+
+export interface Branch {
+  name: string;
+  sha: string;
+}
+
+/** Local branches and the one checked out (undefined on a detached HEAD). */
+export async function branches(root: string): Promise<{ current?: string; list: Branch[] }> {
+  const out = await git(root, ["for-each-ref", "--format=%(refname:short)%00%(objectname)", "refs/heads"]);
+  const list = out.split("\n").filter(Boolean).map((l) => {
+    const [name = "", sha = ""] = l.split("\0");
+    return { name, sha };
+  });
+  const current = (await git(root, ["symbolic-ref", "--short", "-q", "HEAD"]).catch(() => "")).trim() || undefined;
+  return { current, list };
+}
+
+/** How many commits each side has that the other does not. */
+export async function aheadBehind(root: string, a: string, b: string): Promise<{ aOnly: number; bOnly: number }> {
+  const [x = "0", y = "0"] = (await git(root, ["rev-list", "--left-right", "--count", `${a}...${b}`])).trim().split(/\s+/);
+  return { aOnly: Number(x), bOnly: Number(y) };
+}
+
+/** The best common ancestor of two commits, or undefined when their histories never meet. */
+export async function mergeBase(root: string, a: string, b: string): Promise<string | undefined> {
+  return (await git(root, ["merge-base", a, b]).catch(() => "")).trim() || undefined;
+}
+
+/** True when some local or remote branch contains the commit; false for one a force-push left behind. */
+export async function onBranch(root: string, sha: string): Promise<boolean> {
+  return (await git(root, ["for-each-ref", "--count=1", "--format=%(refname)", "--contains", sha, "refs/heads", "refs/remotes"])).trim() !== "";
+}
+
+/** The branch each commit is best known by ("feature/cart", "main~2"), or "" when no branch names it. */
+export async function branchNames(root: string, shas: string[]): Promise<string[]> {
+  if (!shas.length) return [];
+  const out = await git(root, ["name-rev", "--name-only", "--refs=refs/heads/*", ...shas]).catch(() => "");
+  const names = out.split("\n");
+  return shas.map((_, i) => (names[i] && names[i] !== "undefined" ? names[i]! : ""));
 }
 
 /** True when the working tree differs from HEAD under rel. */

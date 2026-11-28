@@ -37,3 +37,5 @@ jobs:
         run: npm run e3
       - name: E4, the viewer at 5,000 frames (stubbed renders)
         run: npm run e4
+      - name: E8, pixelmatch on 100 pairs of 2880x1800 PNGs
+        run: npm run e8
