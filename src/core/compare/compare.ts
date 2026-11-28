@@ -46,13 +46,13 @@ const box = (f: SideFrame) => ({ x: f.x, y: f.y, w: f.w, h: f.h, png: f.png });
 const same = (a: SideFrame, b: SideFrame) => a.title === b.title && a.section === b.section && a.state === b.state && a.note === b.note;
 
 /** The first matching class wins: failed, added, removed, resized, modified, moved, source-only, unchanged. A frame is pending while a side it needs is not rendered. */
-export function classify(a: SideFrame | undefined, b: SideFrame | undefined, pixels?: Pixels): Class {
+export function classify(a: SideFrame | undefined, b: SideFrame | undefined): Class {
   if (a?.status === "failed" || b?.status === "failed") return "failed";
   if (!a) return "added";
   if (!b) return "removed";
   if (a.w !== b.w || a.h !== b.h) return "resized";
   if (a.status === "queued" || b.status === "queued") return "pending";
-  if (a.png !== b.png && (pixels?.changed ?? 1) > 0) return "modified";
+  if (a.png !== b.png) return "modified"; // equality is by hash, never by a tolerance: a different PNG is a change even when no pixel differs
   if (a.x !== b.x || a.y !== b.y) return "moved";
   return a.key !== b.key || !same(a, b) ? "source-only" : "unchanged";
 }
@@ -65,7 +65,7 @@ const MAX_REGIONS = 20;
 /** Pixels that differ at threshold 0 (anti-aliased ones count), and where: merged boxes in frame pixels. */
 export async function pixelStats(pngA: Buffer, pngB: Buffer, w: number, h: number): Promise<Pixels> {
   const [ia, ib] = await Promise.all([pngA, pngB].map((p) => sharp(p).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
-  if (ia!.info.width !== ib!.info.width || ia!.info.height !== ib!.info.height) return { changed: -1, ratio: 1, regions: [{ x: 0, y: 0, w, h }] };
+  if (ia!.info.width !== ib!.info.width || ia!.info.height !== ib!.info.height) return { changed: w * h, ratio: 1, regions: [{ x: 0, y: 0, w, h }] }; // decoded sizes differ: the whole frame counts as changed
   const { width, height } = ia!.info;
   const mask = Buffer.alloc(width * height * 4);
   const changed = pixelmatch(ia!.data, ib!.data, mask, width, height, { threshold: 0, includeAA: true, diffMask: true });
@@ -118,6 +118,18 @@ function regionsOf(mask: Buffer, width: number, height: number, cell: number, s:
   return out;
 }
 
+// Pixel stats per pair of PNG hashes, so a poll only computes pairs it has not seen. shortcut: 500 pairs kept, oldest dropped first; a disk cache if pages get very large.
+const statsCache = new Map<string, Pixels>();
+async function statsOf(ha: string, hb: string, pa: Buffer, pb: Buffer, w: number, h: number): Promise<Pixels> {
+  const k = `${ha}:${hb}:${w}x${h}`;
+  const hit = statsCache.get(k);
+  if (hit) return hit;
+  const px = await pixelStats(pa, pb, w, h);
+  if (statsCache.size >= 500) statsCache.delete(statsCache.keys().next().value!);
+  statsCache.set(k, px);
+  return px;
+}
+
 /** Classifies every frame of the page: removed frames first (side A order), then side B order. `png` reads a stored image; An empty base means everything is added. */
 export async function compare(base: SideFrame[], head: SideFrame[], png: (hash: string) => Buffer | undefined): Promise<{ summary: Record<string, number>; frames: FrameResult[] }> {
   const as = new Map(base.map((f) => [f.id, f]));
@@ -130,9 +142,9 @@ export async function compare(base: SideFrame[], head: SideFrame[], png: (hash: 
     let pixels: Pixels | undefined;
     if (needsPixels(a, b)) {
       const [pa, pb] = [png(a!.png!), png(b!.png!)];
-      if (pa && pb) pixels = await pixelStats(pa, pb, a!.w, a!.h);
+      if (pa && pb) pixels = await statsOf(a!.png!, b!.png!, pa, pb, a!.w, a!.h);
     }
-    const cls = classify(a, b, pixels);
+    const cls = classify(a, b);
     frames.push({ id, title: (b ?? a)!.title, class: cls, moved: !!a && !!b && (a.x !== b.x || a.y !== b.y), a: a && box(a), b: b && box(b), ...(cls === "modified" && pixels ? { pixels } : {}) });
   }
   const summary: Record<string, number> = { added: 0, removed: 0, modified: 0, resized: 0, moved: 0, sourceOnly: 0, failed: 0, unchanged: 0 };

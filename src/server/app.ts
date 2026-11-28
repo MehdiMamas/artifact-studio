@@ -63,6 +63,7 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
 
   // shortcut: the folder is read at start and again on each "render all" request, so edits made while the server runs show after the next one or a restart; add a file watcher if that is too slow to notice.
   let plan: Plan = planRender(dir);
+  // shortcut: byKey, treeOf and the compare checkouts and plans are never trimmed (an entry is a job or a few files); restart the server or delete <data>/checkouts to reclaim them, and add an LRU when one session renders thousands of commits.
   const byKey = new Map<string, FrameJob>();
   const waiting = new Set<string>();
   let done = 0;

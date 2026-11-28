@@ -62,11 +62,25 @@ describe("classification on the fixture repository", () => {
     expect((await cmp(tags[a]!, tags[b]!)).summary).toEqual({ ...zero, ...want });
   }, 120_000);
 
-  it("c1 against c9 adds up to every frame on either side, and c10 against its first parent", async () => {
+  it("c1 against c9 is the sum of the steps in between, computed directly", async () => {
+    // f1 fails (c9), f2 and f6 are removed, f6b and f7 are added, f3 moved, f4 resized, f5 modified (tokens).
     const r = await cmp(tags.c1!, tags.c9!);
-    expect(Object.values(r.summary).reduce((n, v) => n + v, 0)).toBe(r.frames.length);
+    expect(r.summary).toEqual({ ...zero, added: 2, removed: 2, moved: 1, resized: 1, modified: 1, failed: 1 });
+    expect(r.frames).toHaveLength(8);
+  }, 120_000);
+
+  it("c10 against its first parent adds f8 and nothing else changes", async () => {
     const last = await cmp(`${tags.c10}^1`, tags.c10!);
     expect(ids(last, "added")).toEqual(["f8"]);
+    // f1 still fails at both commits (the script from c9); every other frame is unchanged.
+    expect(last.summary).toEqual({ ...zero, added: 1, failed: 1, unchanged: 5 });
+  }, 120_000);
+
+  it("c8 reports V018 for the renamed frame, and a failed frame carries its findings", async () => {
+    const r = await cmp(tags.c7!, tags.c8!);
+    expect(r.findings.head.map((x) => [x.code, x.frameId])).toContainEqual(["V018", "f6b"]);
+    const bad = await cmp(tags.c8!, tags.c9!);
+    expect(bad.frames.find((x) => x.id === "f1")!.findings!.map((x) => x.code)).toContain("V012");
   }, 120_000);
 
   it("the changed frames carry pixels and regions", async () => {
@@ -106,6 +120,14 @@ describe("source diff", () => {
   });
 });
 
+describe("source diff with no base", () => {
+  it("shows the whole file as new", async () => {
+    const res = await get(srv, `${A}/source-diff?base=none&head=${tags.c1}&frame=f1&page=p1`);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json<SourceDiffResponse>().diff).toContain("new file mode");
+  });
+});
+
 describe("params are checked at the boundary", () => {
   it.each([
     ["no head", "base=none"],
@@ -137,9 +159,41 @@ describe("classify", () => {
     expect(classify(f(), f())).toBe("unchanged");
     expect(classify(f({ status: "queued" }), f())).toBe("pending");
   });
-  it("treats a different PNG with no changed pixel as equal", () => {
-    expect(classify(f(), f({ png: "p2" }), { changed: 0, ratio: 0, regions: [] })).toBe("unchanged");
+  it("a different PNG hash is modified, whatever the pixels say", () => {
+    expect(classify(f(), f({ png: "p2" }))).toBe("modified");
   });
+});
+
+describe("the working tree as the newer side", () => {
+  it("shows an edited frame as modified, an untracked frame as added, with its source diff", async () => {
+    const repo = join(tmp, "work");
+    mkdirSync(join(repo, "pages/p/frames"), { recursive: true });
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: repo, encoding: "utf8" }).trim();
+    const html = (t: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${t}</title></head><body><h1>${t}</h1></body></html>`;
+    const frame = (id: string, i: number) => ({ id, title: id, src: `frames/${id}.html`, x: i * 500, y: 0, w: 400, h: 300 });
+    const manifest = (...names: string[]) => {
+      writeFileSync(join(repo, "artifact.json"), JSON.stringify({ schemaVersion: 1, id: "work", title: "Work", pages: ["p"] }));
+      writeFileSync(join(repo, "pages/p/page.json"), JSON.stringify({ id: "p", title: "P", frames: names.map(frame) }));
+    };
+    g("init", "-q");
+    manifest("one");
+    writeFileSync(join(repo, "pages/p/frames/one.html"), html("one"));
+    g("add", "-A");
+    g("commit", "-qm", "a");
+    writeFileSync(join(repo, "pages/p/frames/one.html"), html("one edited"));
+    manifest("one", "two");
+    writeFileSync(join(repo, "pages/p/frames/two.html"), html("two")); // never added to git
+    const s = await buildApp({ dir: repo, data: join(tmp, "data4") });
+    try {
+      const base = `${R}/work/artifacts/work`;
+      const r = await until(s, `${base}/compare?base=HEAD&head=WORKTREE&page=p`);
+      expect(r.summary).toEqual({ ...zero, modified: 1, added: 1 });
+      const d = (await get(s, `${base}/source-diff?base=HEAD&head=WORKTREE&frame=two&page=p`)).json<SourceDiffResponse>();
+      expect(d.diff).toContain("new file mode");
+    } finally {
+      await s.close();
+    }
+  }, 120_000);
 });
 
 describe("the first proof", () => {

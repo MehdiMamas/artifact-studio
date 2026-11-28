@@ -1,3 +1,5 @@
+import type { Finding } from "../core/format/types.ts";
+
 // Shapes of the local API, shared by the server and the viewer (the viewer imports types only).
 export interface RenderInfo {
   status: "ok" | "failed" | "queued";
@@ -60,6 +62,8 @@ export interface CompareFrame {
   moved: boolean;
   a?: { x: number; y: number; w: number; h: number; png?: string };
   b?: { x: number; y: number; w: number; h: number; png?: string };
+  /** Why a failed frame failed, from the validator (the side that did not render). */
+  findings?: Finding[];
   pixels?: { changed: number; ratio: number; regions: { x: number; y: number; w: number; h: number }[] };
 }
 
@@ -71,6 +75,8 @@ export interface CompareResponse {
   status: "complete" | "pending";
   pending?: { done: number; total: number };
   banner?: string;
+  /** The validator warnings of each side for this page, plus V018 (a likely rename) found between the two. */
+  findings: { base: Finding[]; head: Finding[] };
   summary: { added: number; removed: number; modified: number; resized: number; moved: number; sourceOnly: number; failed: number; unchanged: number };
   frames: CompareFrame[];
 }

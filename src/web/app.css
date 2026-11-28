@@ -118,15 +118,22 @@ select.pick { appearance: auto; }
 .stage.k-added { outline-color: var(--dg-ok); cursor: default; }
 .stage.k-removed { outline-color: var(--dg-error); cursor: default; }
 .dv-a, .dv-b { position: absolute; inset: 0; }
-.dv-a { background: repeating-linear-gradient(135deg, var(--dg-lane) 0 10px, var(--dg-bg) 10px 20px); }
-.dv-b { background: var(--dg-bg); will-change: clip-path; }
+.dv-a, .dv-b { background: repeating-linear-gradient(135deg, var(--dg-lane) 0 10px, var(--dg-bg) 10px 20px); }
+.dv-b { will-change: clip-path; }
 .stage img { display: block; position: absolute; left: 0; top: 0; background: #fff; max-width: none; user-select: none; -webkit-user-drag: none; }
 .stage:not(.k-modified):not(.k-resized) img { position: static; }
-.ends { position: absolute; color: var(--dg-ink); }
+.ends { position: absolute; z-index: 1; color: var(--dg-ink); background: var(--dg-bg); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+.why { position: absolute; left: 24px; right: 24px; bottom: 16px; padding: 12px 16px; background: var(--dg-lane); color: var(--dg-ink); border-left: 3px solid var(--dg-error); border-radius: 4px; font-size: 13px; }
+.why .mono { margin-top: 4px; color: var(--dg-muted); }
+.posmap { position: absolute; right: 16px; bottom: 16px; background: var(--dg-lane); border-radius: 4px; }
+.posmap .old { fill: none; stroke: var(--dg-accent); stroke-dasharray: 4 3; }
+.posmap .new { fill: var(--dg-accent); fill-opacity: .3; stroke: var(--dg-accent); }
+.posmap text { fill: var(--dg-muted); font: 10px var(--font-mono); }
 .region { position: absolute; border: 2px solid var(--dg-warn); pointer-events: none; }
 .dv-line { position: absolute; left: 0; top: 0; bottom: 0; width: 0; will-change: transform; pointer-events: none; }
 .dv-line::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--dg-ink); }
-.dv-handle { position: absolute; left: -16px; top: 50%; margin-top: -16px; width: 32px; height: 32px; border-radius: 16px; border: 0; background: var(--dg-ink); color: var(--dg-bg); font: 600 14px/32px var(--font-mono); cursor: ew-resize; pointer-events: auto; padding: 0; }
+.dv-handle { position: absolute; left: -22px; top: 50%; margin-top: -22px; width: 44px; height: 44px; border: 0; background: none; padding: 0; cursor: ew-resize; pointer-events: auto; }
+.dv-handle span { display: block; margin: 6px; width: 32px; height: 32px; border-radius: 16px; background: var(--dg-ink); color: var(--dg-bg); font: 600 14px/32px var(--font-mono); }
 
 .src { grid-column: 1; grid-row: 3; display: grid; grid-template-columns: minmax(0, 1fr) 480px; min-height: 0; }
 .diff { margin: 0; padding: 12px 16px; overflow: auto; background: var(--dg-bg); color: var(--dg-ink); font-size: 12px; line-height: 20px; white-space: pre; }

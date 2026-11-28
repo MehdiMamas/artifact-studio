@@ -1,6 +1,7 @@
 // Compare routes: two commits (or the working tree) of one artifact page, and the source behind one frame.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { posix, relative, resolve, sep } from "node:path";
+import { join, posix, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { FastifyInstance } from "fastify";
 import { compare } from "../core/compare/compare.ts";
@@ -51,6 +52,8 @@ interface Spec {
   commit?: Commit;
 }
 interface Built {
+  /** The folder the plan was made from (the checkout, or the served folder), which the plan's finding paths are relative to. */
+  dir: string;
   tree: string;
   plan: Plan;
   m?: Plan["manifests"][number];
@@ -68,7 +71,8 @@ export function registerCompare(c: Ctx) {
   const { app, db, A } = c;
   let top: string | undefined;
   const plans = new Map<string, Plan>();
-  // shortcut: checkouts and their plans are kept for the life of the data folder (a tree is a few files); delete <data>/checkouts to reclaim space, or sweep them with gc when it matters.
+  // shortcut: checkouts are kept for the life of the data folder (a tree is a few files; delete <data>/checkouts to reclaim space) and the last 50 plans stay in memory; sweep checkouts with gc when it matters.
+  let work: { at: number; plan: Plan } | undefined;
   const root = async (): Promise<string> => {
     top ??= await gitRoot(c.dir);
     if (!top) throw stop(409, "not_a_repository", "This folder is not inside a git repository, so there is nothing to compare.");
@@ -87,18 +91,23 @@ export function registerCompare(c: Ctx) {
 
   const build = async (spec: Spec, artifactId: string, rel: string): Promise<Built | undefined> => {
     if (!spec.commit) {
-      const plan = c.replan();
+      // shortcut: the working tree is planned again at most every 2 s, so a pending 1 s poll does not walk the folder each time; an edit shows within 2 s. Use a stat check on the manifests if that is too slow to notice.
+      if (!work || Date.now() - work.at > 2000) work = { at: Date.now(), plan: c.replan() };
+      const plan = work.plan;
       const m = c.artifactOf(artifactId);
-      return { tree: WORKTREE, plan, m, invalid: m && !m.valid ? plan.findings.filter((f) => f.severity === "error") : undefined };
+      return { dir: c.dir, tree: WORKTREE, plan, m, invalid: m && !m.valid ? plan.findings.filter((f) => f.severity === "error") : undefined };
     }
     const g = await root();
     const tree = await treeAt(g, spec.commit.sha, rel);
     if (!tree) return undefined;
     const co = resolve(await checkout(g, tree, c.checkouts));
     let plan = plans.get(tree);
-    if (!plan) plans.set(tree, (plan = planRender(co)));
+    if (!plan) {
+      plans.set(tree, (plan = planRender(co)));
+      if (plans.size > 50) plans.delete(plans.keys().next().value!);
+    }
     const m = plan.manifests.find((x) => resolve(x.root) === co);
-    return { tree, plan, m, invalid: m && !m.valid ? plan.findings.filter((f) => f.severity === "error") : undefined };
+    return { dir: co, tree, plan, m, invalid: m && !m.valid ? plan.findings.filter((f) => f.severity === "error") : undefined };
   };
 
   const rows = (tree: string, pageId: string) =>
@@ -110,9 +119,11 @@ export function registerCompare(c: Ctx) {
       .all(c.repoId, tree, pageId) as unknown as { frameId: string; state: string; renderKey: string | null; png: string | null; rstate: string | null }[];
 
   /** The page's frames as this side has them; frames still to render are queued at viewport priority. */
-  const frames = (b: Built | undefined, pageId: string): { frames: SideFrame[]; missing: boolean; queued: number } => {
+  const frames = (b: Built | undefined, pageId: string): { frames: SideFrame[]; missing: boolean; queued: number; fails: Map<string, Finding[]> } => {
     const page = b?.m?.pages.find((p) => p.id === pageId);
-    if (!b || !b.m || !page) return { frames: [], missing: true, queued: 0 };
+    const fails = new Map<string, Finding[]>();
+    if (!b || !b.m || !page) return { frames: [], missing: true, queued: 0, fails };
+    for (const x of b.plan.blocked) if (x.artifact === b.m.art.id && x.page === pageId) fails.set(x.frameId, x.findings);
     const jobs = b.plan.jobs.filter((j) => j.artifact === b.m!.art.id && j.pageId === pageId);
     const blocked = new Set(b.plan.blocked.filter((x) => x.artifact === b.m!.art.id && x.page === pageId).map((x) => x.frameId));
     const state = b.tree === WORKTREE ? c.worktree(pageId, jobs) : undefined;
@@ -140,7 +151,35 @@ export function registerCompare(c: Ctx) {
       }
       return { id: f.id, title: f.title, section: f.section, state: f.state, note: f.note, src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, status, png, key };
     });
-    return { frames: out, missing: false, queued };
+    return { frames: out, missing: false, queued, fails };
+  };
+
+  /** The validator warnings of this artifact's page on one side. */
+  const warnings = (b: Built | undefined, pageId: string): Finding[] => {
+    if (!b?.m) return [];
+    const own = fwd(relative(b.dir, b.m.root));
+    return b.plan.findings.filter((f) => f.severity === "warning" && (!f.page || f.page === pageId) && (!own || f.file === own || f.file.startsWith(`${own}/`)));
+  };
+
+  /** V018 between two sides: a frame added in B has the same source file as one removed from A, so it is probably a rename. */
+  const renames = (bb: Built | undefined, hb: Built | undefined, pageId: string): Finding[] => {
+    const [pa, pb] = [bb, hb].map((b) => b?.m?.pages.find((p) => p.id === pageId));
+    if (!bb?.m || !hb?.m || !pa || !pb) return [];
+    const hash = (b: Built, src: string) => {
+      try {
+        return createHash("sha1").update(readFileSync(join(b.m!.root, "pages", pageId, src))).digest("hex");
+      } catch {
+        return undefined;
+      }
+    };
+    const gone = pa.frames.filter((f) => !pb.frames.some((x) => x.id === f.id));
+    const file = posix.join(fwd(relative(hb.dir, hb.m.root)), "pages", pageId, "page.json");
+    return pb.frames.flatMap((f) => {
+      if (pa.frames.some((x) => x.id === f.id)) return [];
+      const h = hash(hb, f.src);
+      const twin = h && gone.find((g) => hash(bb, g.src) === h);
+      return twin ? [{ code: "V018", severity: "warning", file, page: pageId, frameId: f.id, message: `Frame "${f.id}" has the same source as removed frame "${twin.id}"; if this is a rename, keep the old id so history stays joined.` } satisfies Finding] : [];
+    });
   };
 
   /** Everything both routes need: the two sides and the page they are compared on. */
@@ -198,12 +237,16 @@ export function registerCompare(c: Ctx) {
       const hit = cacheable
         ? (db.prepare("SELECT result FROM comparisons WHERE repoId = ? AND pageId = ? AND baseTree = ? AND headTree = ? AND engine = ?").get(c.repoId, pageId, bb.tree, hb.tree, engine) as { result: string } | undefined)
         : undefined;
-      const meta = { base: base?.info ?? null, head: head.info, page: { id: pageId, title: pageTitle }, mergeBase: null } as const;
+      // A side that has no such page (or artifact): everything is added or removed, and the banner says why. Built here from this request's refs, because a cached body is shared by every commit with the same trees.
+      const gap = base && a.missing ? base : b.missing ? head : undefined;
+      const meta = { base: base?.info ?? null, head: head.info, page: { id: pageId, title: pageTitle }, mergeBase: null, ...(gap ? { banner: `This page does not exist at ${gap.info.short}` } : {}) } as const;
       if (hit) return { ...meta, status: "complete", ...JSON.parse(hit.result) } satisfies CompareResponse;
       const r = await compare(a.frames, b.frames, (h) => (c.cs.has(`sha256:${h}`) ? readFileSync(c.cs.path(`sha256:${h}`)) : undefined));
-      // A side that has no such page (or artifact): everything is added or removed, and the banner says why.
-      const gap = base && a.missing ? base : b.missing ? head : undefined;
-      const body = { summary: r.summary as CompareResponse["summary"], frames: r.frames as CompareFrame[], ...(gap ? { banner: `This page does not exist at ${gap.info.short}` } : {}) };
+      const rows2 = (r.frames as CompareFrame[]).map((f) => {
+        const why = f.class === "failed" ? (b.fails.get(f.id) ?? a.fails.get(f.id)) : undefined;
+        return why ? { ...f, findings: why } : f;
+      });
+      const body = { summary: r.summary as CompareResponse["summary"], frames: rows2, findings: { base: warnings(bb, pageId), head: [...warnings(hb, pageId), ...renames(bb, hb, pageId)] } };
       const queued = a.queued + b.queued;
       if (queued) {
         const total = a.frames.length + b.frames.length;

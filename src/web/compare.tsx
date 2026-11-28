@@ -7,6 +7,8 @@ import { Canvas } from "./Canvas.tsx";
 
 type Client = ReturnType<typeof api>;
 type Cls = CompareFrame["class"];
+type View = "image" | "source" | null;
+type Box = { x: number; y: number; w: number; h: number };
 interface Pair {
   a: string;
   b: string;
@@ -42,8 +44,15 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
   const [error, setError] = useState<string>();
   const [tick, setTick] = useState(0);
   const [frame, setFrame] = useState<string | null>(() => query().get("frame"));
-  const [view, setView] = useState<"divider" | "source">(() => (query().get("view") === "source" ? "source" : "divider"));
-  const [at, setAt] = useState(() => clamp(Number(query().get("at") ?? 50) || 0, 0, 100));
+  // null is the default tab of the frame's class (Source for a source-only frame, the image otherwise).
+  const [view, setView] = useState<View>(() => {
+    const v = query().get("view");
+    return v === "image" || v === "source" ? v : null;
+  });
+  const [at, setAt] = useState(() => {
+    const v = parseFloat(query().get("at") ?? "");
+    return Number.isFinite(v) ? clamp(v, 0, 100) : 50;
+  });
   const [filter, setFilter] = useState<Set<string>>(() => new Set((query().get("filter") ?? "").split(",").filter(Boolean)));
   const [dim, setDim] = useState(false);
   const timer = useRef(0);
@@ -95,7 +104,7 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
 
   useEffect(() => {
     if (!pair) return; // the first run would erase a= and b= before they are read
-    setQuery({ compare: "1", a: pair.a, b: pair.b, frame, view: frame && view === "source" ? "source" : null, at: frame && at !== 50 ? String(at) : null, filter: filter.size ? [...filter].join(",") : null });
+    setQuery({ compare: "1", a: pair.a, b: pair.b, frame, view: frame ? view : null, at: frame && at !== 50 ? String(at) : null, filter: filter.size ? [...filter].join(",") : null });
   }, [pair, frame, view, at, filter]);
 
   const changed = useMemo(() => data?.frames.filter((f) => f.class !== "unchanged") ?? [], [data]);
@@ -124,6 +133,10 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
     return { frames: fr, renders: rn, marks: mk };
   }, [data, dim, filter]);
 
+  const openFrame = (id: string | null) => {
+    setView(null);
+    setFrame(id);
+  };
   const toggle = (c: string) => setFilter((s) => (s.has(c) ? new Set([...s].filter((x) => x !== c)) : new Set(s).add(c)));
   const open = frame ? data?.frames.find((f) => f.id === frame) : undefined;
 
@@ -153,8 +166,8 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
         setView={setView}
         at={at}
         setAt={setAt}
-        onOpen={setFrame}
-        onBack={() => setFrame(null)}
+        onOpen={openFrame}
+        onBack={() => openFrame(null)}
       />
     );
 
@@ -193,19 +206,22 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
             <h2 className="sec2">Changed frames · {shown.length}</h2>
             {/* shortcut: the list is not windowed; a page with thousands of changed frames needs the rail's windowing, when one shows up. */}
             {shown.map((f) => (
-              <button key={f.id} className={`li k-${f.class}`} onClick={() => setFrame(f.id)}>
+              <button key={f.id} className={`li k-${f.class}`} onClick={() => openFrame(f.id)}>
                 <span className="trunc">{f.title}</span>
                 <em>{LABEL[f.class]}</em>
               </button>
             ))}
             {!shown.length && <p className="muted small">{changed.length ? "Nothing matches the filter." : "No frame changed."}</p>}
           </nav>
-          <Canvas frames={frames} renders={renders} repoId={repoId} selected={null} focus={null} marks={marks} onSelect={(id) => id && setFrame(id.replace(/~a$/, ""))} onVisible={() => {}} />
+          <Canvas frames={frames} renders={renders} repoId={repoId} selected={null} focus={null} marks={marks} onSelect={(id) => id && openFrame(id.replace(/~a$/, ""))} onVisible={() => {}} />
         </>
       )}
     </div>
   );
 }
+
+const movedBy = (a: Box, b: Box) =>
+  [b.x - a.x && `${Math.abs(b.x - a.x)} px ${b.x > a.x ? "right" : "left"}`, b.y - a.y && `${Math.abs(b.y - a.y)} px ${b.y > a.y ? "down" : "up"}`].filter(Boolean).join(" and ");
 
 function describe(f: CompareFrame, data: CompareResponse): string {
   const sz = (s?: { w: number; h: number }) => (s ? `${s.w} × ${s.h}` : "");
@@ -215,9 +231,9 @@ function describe(f: CompareFrame, data: CompareResponse): string {
       return p ? `${(p.ratio * 100).toFixed(1)}% of pixels differ in ${p.regions.length} region${p.regions.length === 1 ? "" : "s"}` : "";
     }
     case "resized": return `${sz(f.a)} → ${sz(f.b)}`;
-    case "added": return `Added in ${data.head.short} · nothing to compare`;
-    case "removed": return `Removed in ${data.head.short} · nothing to compare`;
-    case "moved": return `Moved from ${f.a!.x}, ${f.a!.y} to ${f.b!.x}, ${f.b!.y} · pixels identical`;
+    case "added": return data.base ? `Added in ${data.head.short} · nothing to compare` : "First version: nothing to compare";
+    case "removed": return `Removed in ${data.head.short} · last seen ${data.base?.short ?? ""}`;
+    case "moved": return `Moved ${movedBy(f.a!, f.b!)} · pixels identical`;
     case "source-only": return "Pixels identical · the source changed";
     case "failed": return "The frame did not render";
     default: return "";
@@ -226,7 +242,7 @@ function describe(f: CompareFrame, data: CompareResponse): string {
 
 function FrameView({ client, artifact, page, repoId, pair, data, f, changed, view, setView, at, setAt, onOpen, onBack }: {
   client: Client; artifact: string; page: string; repoId: number; pair: Pair; data: CompareResponse; f: CompareFrame; changed: CompareFrame[];
-  view: "divider" | "source"; setView: (v: "divider" | "source") => void; at: number; setAt: (n: number) => void; onOpen: (id: string) => void; onBack: () => void;
+  view: View; setView: (v: View) => void; at: number; setAt: (n: number) => void; onOpen: (id: string) => void; onBack: () => void;
 }) {
   const [zoom, setZoom] = useState<"fit" | "1" | "2">("fit");
   const [outline, setOutline] = useState(false);
@@ -234,8 +250,7 @@ function FrameView({ client, artifact, page, repoId, pair, data, f, changed, vie
   const prev = i > 0 ? changed[i - 1] : undefined;
   const next = i >= 0 ? changed[i + 1] : undefined;
   const both = !!f.a && !!f.b && f.class !== "failed";
-  const hasSource = !!f.a && !!f.b;
-  const tab = hasSource && view === "source" ? "source" : "divider";
+  const tab = view ?? (f.class === "source-only" ? "source" : "image");
   const slider = both && (f.class === "modified" || f.class === "resized");
 
   return (
@@ -250,11 +265,10 @@ function FrameView({ client, artifact, page, repoId, pair, data, f, changed, vie
         <button className="lnk" disabled={!next} onClick={() => next && onOpen(next.id)}>Following changed frame</button>
       </header>
       <div className="tabbar" role="tablist">
-        {slider && <button role="tab" aria-selected={tab === "divider"} className={`tab${tab === "divider" ? " on" : ""}`} onClick={() => setView("divider")}>Divider</button>}
-        {!slider && <button role="tab" aria-selected={tab === "divider"} className={`tab${tab === "divider" ? " on" : ""}`} onClick={() => setView("divider")}>Image</button>}
-        {hasSource && <button role="tab" aria-selected={tab === "source"} className={`tab${tab === "source" ? " on" : ""}`} onClick={() => setView("source")}>Source</button>}
+        <button role="tab" aria-selected={tab === "image"} className={`tab${tab === "image" ? " on" : ""}`} onClick={() => setView("image")}>{slider ? "Divider" : "Image"}</button>
+        <button role="tab" aria-selected={tab === "source"} className={`tab${tab === "source" ? " on" : ""}`} onClick={() => setView("source")}>Source</button>
         <span className="grow" />
-        {tab === "divider" && (
+        {tab === "image" && (
           <>
             {slider && (f.pixels?.regions.length ?? 0) > 0 && <label className="small"><input type="checkbox" checked={outline} onChange={(e) => setOutline(e.target.checked)} /> Outline changes</label>}
             {(["fit", "1", "2"] as const).map((z) => (
@@ -288,7 +302,9 @@ function Stage({ repoId, f, data, zoom, slider, outline, at, onAt }: { repoId: n
   }, []);
 
   const a = f.a, b = f.b;
-  const one = slider ? undefined : (b ?? a);
+  // The one image of a frame with no divider: the side that has it (for a failed frame, the side that rendered).
+  const one = slider ? undefined : f.class === "removed" ? a : f.class === "failed" ? (b?.png ? b : a?.png ? a : (b ?? a)) : (b ?? a);
+  const oneSide = one && one === a && one !== b ? "A" : "B";
   const W = one ? one.w : Math.max(a?.w ?? 0, b?.w ?? 0);
   const H = one ? one.h : Math.max(a?.h ?? 0, b?.h ?? 0);
   const s = zoom === "fit" ? clamp(Math.min((room.w - 48) / W, (room.h - 72) / H), 0.01, 1) : Number(zoom);
@@ -334,34 +350,60 @@ function Stage({ repoId, f, data, zoom, slider, outline, at, onAt }: { repoId: n
     onAt(Math.round(cur.current));
   };
 
+  // For a failed frame: which commits it did not render at, and the validator's reasons.
+  const why = f.class === "failed" && (
+    <div className="why" role="alert">
+      <strong>The frame did not render at {[!a?.png && a ? data.base?.short : "", !b?.png && b ? data.head.short : ""].filter(Boolean).join(" and ")}</strong>
+      {f.findings?.map((x, k) => <div key={k} className="mono">{x.code} · {x.message}</div>)}
+    </div>
+  );
   if (!W || (!a?.png && !b?.png))
-    return <div className="dv" ref={box} role="status">{f.class === "failed" ? "This frame did not render in one of the two commits." : "Waiting for the render…"}</div>;
+    return <div className="dv" ref={box} role="status">{f.class === "failed" ? why : "Waiting for the render…"}</div>;
 
   const side = (x: typeof a, label: "A" | "B") => x && <img src={src(x)} alt={`${label} ${label === "A" ? data.base?.short ?? "" : data.head.short}`} draggable={false} decoding="async" style={{ width: x.w * s, height: x.h * s }} />;
+  // The part of the stage a side does not cover is hatched; this names it.
+  const ends = (x: typeof a, label: "A" | "B") =>
+    x && (x.w < W || x.h < H) && <span className="ends mono" style={x.h < H ? { left: 12, top: x.h * s + 12 } : { left: x.w * s + 12, top: 12 }}>{label} ends here · {x.w} × {x.h}</span>;
+  const note = f.class === "source-only" ? "No visible change" : f.class === "added" && !data.base ? "First version: nothing to compare" : "";
   const color = f.class === "added" ? "ok" : f.class === "removed" ? "error" : f.class;
 
   return (
     <div className="dv" ref={box}>
-      <span className="tagA mono">{slider ? tag("A", data.base) : f.class === "removed" ? tag("A", data.base) : ""}</span>
-      <span className="tagB mono">{slider || f.class !== "removed" ? tag("B", data.head) : ""}</span>
+      <span className="tagA mono">{slider || oneSide === "A" ? tag("A", data.base) : note}</span>
+      <span className="tagB mono">{slider || oneSide === "B" ? tag("B", data.head) : ""}</span>
       <div className={`stage k-${color}`} style={{ width: sw, height: sh }} onPointerDown={slider ? down : undefined} onPointerMove={slider ? move : undefined} onPointerUp={slider ? up : undefined} onPointerCancel={slider ? up : undefined}>
         {slider ? (
           <>
-            <div className="dv-a">
-              {side(a, "A")}
-              {(a!.w < W || a!.h < H) && <span className="ends mono" style={{ left: 12, top: a!.h * s + 12 }}>A ends here · {a!.w} × {a!.h}</span>}
-            </div>
+            <div className="dv-a">{side(a, "A")}</div>
             <div className="dv-b" ref={clip} style={{ clipPath: `inset(0 0 0 ${at}%)` }}>{side(b, "B")}</div>
+            {ends(a, "A")}
+            {ends(b, "B")}
             {outline && f.pixels?.regions.map((r, k) => <i key={k} className="region" style={{ left: r.x * s, top: r.y * s, width: r.w * s, height: r.h * s }} />)}
             <div className="dv-line" ref={line} style={{ transform: `translateX(${(at * sw) / 100}px)` }}>
-              <button ref={handle} className="dv-handle" role="slider" aria-label="Divider between the older and the newer commit" aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={at} aria-valuetext={`${100 - at}% newer commit shown`} onKeyDown={key} onPointerDown={(e) => e.stopPropagation()}>⇄</button>
+              <button ref={handle} className="dv-handle" role="slider" aria-label="Divider between the older and the newer commit" aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={at} aria-valuetext={`${100 - at}% newer commit shown`} onKeyDown={key}><span>⇄</span></button>
             </div>
           </>
         ) : (
-          side(one, f.class === "removed" ? "A" : "B")
+          side(one, oneSide)
         )}
       </div>
+      {f.class === "moved" && f.a && f.b && <PosMap a={f.a} b={f.b} />}
+      {why}
     </div>
+  );
+}
+
+/** Old and new position of a moved frame, to scale. */
+function PosMap({ a, b }: { a: Box; b: Box }) {
+  const [x0, y0] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
+  const k = Math.min(144 / (Math.max(a.x + a.w, b.x + b.w) - x0), 64 / (Math.max(a.y + a.h, b.y + b.h) - y0));
+  const r = (z: Box) => ({ x: 8 + (z.x - x0) * k, y: 8 + (z.y - y0) * k, width: z.w * k, height: z.h * k });
+  return (
+    <svg className="posmap" width="160" height="96" role="img" aria-label={`Moved ${movedBy(a, b)}`}>
+      <rect className="old" {...r(a)} />
+      <rect className="new" {...r(b)} />
+      <text x="8" y="90">dashed: old · solid: new</text>
+    </svg>
   );
 }
 
