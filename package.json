@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/web",
     "test": "vitest run",
     "fixture:repo": "node test/fixtures/build-repo.ts",
+    "e3": "node scripts/e3.ts",
     "e4": "node scripts/e4.ts",
     "screens": "node scripts/screens.ts"
   },

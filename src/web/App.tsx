@@ -3,6 +3,7 @@ import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, SnapshotResponse }
 import { api, getLocal } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
+import { CompareApp, inCompare, leaveCompare } from "./compare.tsx";
 
 const COLLAPSE_ABOVE = 300;
 // The rail is a windowed list of fixed-height rows (section headers and frames): thousands of frames, only the visible rows in the page.
@@ -19,6 +20,7 @@ export function App() {
   const [renders, setRenders] = useState(new Map<string, RenderInfo>());
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [selected, setSelected] = useState<string | null>(null);
+  const [cmp, setCmp] = useState(inCompare);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const client = useMemo(() => local && api(local), [local]);
   const asked = useRef(new Set<string>());
@@ -73,7 +75,7 @@ export function App() {
     }, 100);
     const close = client.events((e) => {
       if (e.type === "progress") setProgress({ done: e.done, total: e.total });
-      else if (e.artifact === snap.artifact.id && e.page === snap.page.id) batch.push([e.frameId, e.render]);
+      else if (e.type === "frame" && e.artifact === snap.artifact.id && e.page === snap.page.id) batch.push([e.frameId, e.render]);
     });
     return () => {
       close();
@@ -95,6 +97,9 @@ export function App() {
   const frames = snap?.frames ?? [];
   const pick = (id: string | null) => setSelected(id);
   const art = artifacts?.find((a) => a.id === artifact);
+
+  if (cmp && client && artifact && snap)
+    return <CompareApp client={client} artifact={artifact} page={snap.page.id} repoId={snap.repo.id} crumb={`${local!.owner}/${local!.repo} › ${art?.title ?? ""}`} onExit={() => { leaveCompare(); setCmp(false); }} />;
 
   return (
     <div className="app">
@@ -120,7 +125,7 @@ export function App() {
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{frames.length} frames</span>
         <button className="btn" disabled title="Play arrives with issue #5">Play</button>
-        <button className="btn p" disabled title="Compare arrives with issue #9">Compare</button>
+        <button className="btn p" disabled={!snap} onClick={() => { setSelected(null); setCmp(true); }}>Compare</button>
       </header>
 
       {error && (

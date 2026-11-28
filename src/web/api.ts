@@ -1,4 +1,4 @@
-import type { ArtifactRow, FrameDetail, ServerEvent, SnapshotResponse } from "../server/types.ts";
+import type { ArtifactRow, CommitsResponse, CompareResponse, FrameDetail, ServerEvent, SnapshotResponse, SourceDiffResponse } from "../server/types.ts";
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -26,9 +26,12 @@ export const api = (l: Local) => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(frames ? { page, frames } : { page, priority: "all" }),
       }),
+    commits: (a: string) => json<CommitsResponse>(`${A(a)}/commits?limit=50`),
+    compare: (a: string, base: string, head: string, page: string) => json<CompareResponse>(`${A(a)}/compare?${new URLSearchParams({ base, head, page })}`),
+    sourceDiff: (a: string, base: string, head: string, page: string, frame: string) => json<SourceDiffResponse>(`${A(a)}/source-diff?${new URLSearchParams({ base, head, page, frame })}`),
     events: (on: (e: ServerEvent) => void) => {
       const es = new EventSource(`${R}/events`);
-      for (const t of ["progress", "frame"]) es.addEventListener(t, (m) => on(JSON.parse((m as MessageEvent<string>).data) as ServerEvent));
+      for (const t of ["progress", "frame", "compare"]) es.addEventListener(t, (m) => on(JSON.parse((m as MessageEvent<string>).data) as ServerEvent));
       return () => es.close();
     },
   };

@@ -33,5 +33,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: E3, the compare divider on two 2880x1800 images
+        run: npm run e3
       - name: E4, the viewer at 5,000 frames (stubbed renders)
         run: npm run e4
