@@ -23,7 +23,21 @@ export function tx<T>(db: DatabaseSync, fn: () => T): T {
 export function openDb(file: string): DatabaseSync {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file, { timeout: 5000 });
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL");
+  // Switching a fresh file to WAL needs an exclusive lock, and SQLite does not run the busy timeout for that switch when other
+  // connections are opening the same file (it fails at once with "database is locked"), so wait for it here.
+  for (const end = Date.now() + 5000; ; ) {
+    try {
+      db.exec("PRAGMA journal_mode = WAL");
+      break;
+    } catch (e) {
+      if (!/locked|busy/i.test((e as Error).message) || Date.now() > end) {
+        db.close();
+        throw e;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL");
   migrate(db);
   return db;
 }

@@ -11,6 +11,8 @@ export interface Plan {
   blocked: RenderResult[];
   findings: Finding[];
   artifacts: number;
+  /** Every artifact whose manifest parsed, with its pages; `valid` is false when an error stops the whole artifact. For the viewer. */
+  manifests: { root: string; art: Artifact; pages: Page[]; valid: boolean }[];
 }
 
 const json = <T>(p: string): T => JSON.parse(readFileSync(p, "utf8").replace(/^﻿/, "")) as T;
@@ -20,19 +22,20 @@ export function planRender(dir: string): Plan {
   const top = resolve(dir);
   const { findings, artifacts } = validate(top);
   const errors = findings.filter((f) => f.severity === "error");
-  const manifests = readdirSync(top, { recursive: true, encoding: "utf8" })
+  const files = readdirSync(top, { recursive: true, encoding: "utf8" })
     .filter((f) => (f === "artifact.json" || f.endsWith(`${sep}artifact.json`)) && !/(^|[\\/])(node_modules|\.git)[\\/]/.test(f))
     .map((f) => join(top, f))
     .sort();
   const jobs: FrameJob[] = [];
   const blocked: RenderResult[] = [];
-  for (const manifest of manifests) {
+  const manifests: Plan["manifests"] = [];
+  for (const manifest of files) {
     const root = dirname(manifest);
     const rel = fwd(relative(top, root));
     const under = (f: Finding) => rel === "" || f.file === rel || f.file.startsWith(`${rel}/`);
     const mine = errors.filter(under);
     // An error with no page (bad manifest, nested root) means nothing in this artifact can be trusted.
-    if (mine.some((f) => !f.page)) continue;
+    const valid = !mine.some((f) => !f.page);
     let art: Artifact;
     try {
       art = json<Artifact>(manifest);
@@ -47,6 +50,8 @@ export function planRender(dir: string): Plan {
         /* the validator already reported it */
       }
     }
+    manifests.push({ root, art, pages, valid });
+    if (!valid) continue;
     const frameIndex = new Map<string, string>();
     for (const p of pages) for (const f of p.frames ?? []) frameIndex.set(fwd(relative(root, resolve(root, "pages", p.id, f.src))), `${p.id}/${f.id}`);
     for (const p of pages)
@@ -57,5 +62,5 @@ export function planRender(dir: string): Plan {
         else jobs.push({ root, artifact: art.id, pageId: p.id, frame: f, frameIndex });
       }
   }
-  return { jobs, blocked, findings, artifacts };
+  return { jobs, blocked, findings, artifacts, manifests };
 }

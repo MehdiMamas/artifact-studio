@@ -1,0 +1,76 @@
+/* Rules copied from the v1 blueprint frames (Canvas, Frame selected, Canvas loading); the fixed 1440x900 positions became a grid. */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/20px var(--font-body); }
+button { font: inherit; color: inherit; }
+.app { display: grid; grid-template: 48px minmax(0, 1fr) / 264px minmax(0, 1fr) auto; height: 100%; overflow: hidden; }
+.app a { color: inherit; text-decoration: none; }
+.msg { grid-column: 1 / -1; grid-row: 2; padding: 32px; color: var(--muted); }
+.msg h1 { font: 600 18px/26px var(--font-display); color: var(--ink); margin: 0 0 6px; }
+
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
+.logo { width: 20px; height: 20px; border: 2px solid var(--ink); position: relative; flex: none; }
+.logo i { position: absolute; left: 8px; top: -2px; width: 2px; height: 20px; background: var(--accent); }
+.crumb { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumb span { color: var(--muted); font-weight: 400; padding: 0 6px; }
+.pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: 500 13px/20px var(--font-mono); color: var(--ink); max-width: 260px; }
+select.pick { appearance: auto; }
+.btn { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font: 500 14px/20px var(--font-body); cursor: pointer; }
+.btn.p { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn[aria-disabled="true"], .btn:disabled { color: var(--muted); background: var(--bg); border-color: var(--line); cursor: not-allowed; }
+.btn.p[aria-disabled="true"], .btn.p:disabled { color: var(--muted); }
+.chip { display: inline-block; font: 500 12px/16px var(--font-mono); padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+.chip.busy { background: var(--accent-bg); color: var(--accent); }
+.chip.err { background: var(--error-bg); color: var(--error); }
+.count { margin-left: auto; font: 12px var(--font-mono); color: var(--muted); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.rail { grid-row: 2; grid-column: 1; overflow: auto; background: var(--surface); border-right: 1px solid var(--line); padding: 12px; }
+.inp { display: block; width: 100%; height: 32px; padding: 5px 10px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: inherit; text-align: left; cursor: not-allowed; }
+.sec { display: flex; width: 100%; margin: 14px 0 4px; padding: 0; border: 0; background: none; font: 500 11px/16px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); cursor: pointer; text-align: left; }
+.sec::before { content: "▾"; width: 14px; flex: none; }
+.sec.shut::before { content: "▸"; }
+.li { display: flex; gap: 8px; align-items: center; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; font-size: 13px; cursor: pointer; text-align: left; }
+.li:hover { background: var(--bg); }
+.li.on { background: var(--accent-bg); font-weight: 500; }
+.li em { margin-left: auto; font: normal 12px var(--font-mono); color: var(--muted); }
+.trunc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cv { grid-row: 2; grid-column: 2; position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+.cv.drag { cursor: grabbing; }
+.cv canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+.layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.fr { position: absolute; background: var(--surface) center / 100% 100% no-repeat; border: calc(1px / var(--z)) solid var(--border); }
+.fr.wait { background-color: var(--line); }
+.fr.bad { background-color: var(--error-bg); border-color: var(--error); }
+.fr.sel { outline: calc(2px / var(--z)) solid var(--accent); }
+/* The label stays 11px on screen whatever the zoom. */
+.fr::before { content: attr(data-label); position: absolute; left: 0; bottom: 100%; padding-bottom: calc(2px / var(--z)); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; font: 500 11px/16px var(--font-mono); white-space: nowrap; color: var(--muted); }
+.zoom { position: absolute; left: 16px; bottom: 16px; display: flex; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: 500 13px/30px var(--font-mono); }
+.zoom button { padding: 0 10px; border: 0; border-right: 1px solid var(--line); background: none; cursor: pointer; }
+.zoom button:last-child { border-right: 0; }
+.mini { position: absolute; right: 16px; bottom: 16px; width: 184px; height: 120px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.mini canvas { position: static; }
+
+.panel { grid-row: 2; grid-column: 3; width: 360px; overflow: auto; background: var(--surface); border-left: 1px solid var(--line); }
+.tabs { display: flex; border-bottom: 1px solid var(--line); padding: 0 4px; }
+.tab { padding: 10px 12px; border: 0; border-bottom: 2px solid var(--line); background: none; font: 500 13px/20px var(--font-body); color: var(--muted); }
+.tab.on { color: var(--ink); border-bottom-color: var(--accent); }
+.tab:disabled { cursor: not-allowed; }
+.pb { padding: 16px; }
+.kv { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 20px; }
+.kv > span:first-child { width: 84px; flex: none; color: var(--muted); }
+.kv > span:last-child { min-width: 0; word-break: break-word; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; line-height: 20px; }
+
+/* shortcut: the rail and the right panel need a phone layout of their own (a drawer and a sheet); for now the rail is hidden and the panel is a sheet. */
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .rail, .count, .top .pick.ref, .top .btn { display: none; }
+  .cv { grid-column: 1; }
+  .panel { grid-column: 1; grid-row: 2; align-self: end; width: auto; height: 46%; z-index: 2; border-left: 0; border-top: 1px solid var(--border); }
+  .mini { display: none; }
+  .top { gap: 8px; padding: 0 12px; }
+}

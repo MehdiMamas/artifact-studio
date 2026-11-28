@@ -1,0 +1,337 @@
+// The canvas (Decision 3): one CSS-transformed layer of absolutely positioned frames. Only frames near the viewport and big enough
+// to read are in the DOM (one element each, at most MAX_DOM); every other visible frame is a coloured rectangle on one 2D canvas.
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as RPointerEvent } from "react";
+import type { FrameRow, RenderInfo } from "../server/types.ts";
+import { imgUrl } from "./api.ts";
+
+interface View {
+  x: number;
+  y: number;
+  z: number;
+}
+interface Props {
+  frames: FrameRow[];
+  renders: Map<string, RenderInfo>;
+  repoId: number;
+  selected: string | null;
+  focus: { id: string; n: number } | null;
+  onSelect: (id: string | null) => void;
+  /** The frames in view, nearest the centre first (at most 400), when that set changes. */
+  onVisible: (ids: string[]) => void;
+}
+
+const MAX_DOM = 160;
+const MIN_DOM_PX = 120;
+const MAX_ZOOM = 8;
+const PAD = 48;
+const SIZES = ["thumb", "1x", "2x"] as const;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const pct = (z: number) => `${z < 0.01 ? (z * 100).toFixed(1) : Math.round(z * 100)}%`;
+
+export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const rects = useRef<HTMLCanvasElement>(null);
+  const mini = useRef<HTMLCanvasElement>(null);
+  const view = useRef<View>({ x: 0, y: 0, z: 1 });
+  const size = useRef({ w: 0, h: 0 });
+  const raf = useRef(0);
+  const sig = useRef({ dom: "", vis: "" });
+  const colors = useRef({ muted: "#5C6066", line: "#DDDEDA", error: "#B3261E", accent: "#2F4BD8", border: "#898C92" });
+  const [dom, setDom] = useState<{ i: number; tier: number }[]>([]);
+  const zoomLabel = useRef<HTMLButtonElement>(null);
+  const [sized, setSized] = useState(false);
+  const [drag, setDrag] = useState(false);
+  const drawIn = useRef({ frames, renders, selected, onVisible });
+  drawIn.current = { frames, renders, selected, onVisible };
+
+  const byId = useMemo(() => new Map(frames.map((f, i) => [f.id, i])), [frames]);
+  const bounds = useMemo(() => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const f of frames) {
+      x0 = Math.min(x0, f.x);
+      y0 = Math.min(y0, f.y);
+      x1 = Math.max(x1, f.x + f.w);
+      y1 = Math.max(y1, f.y + f.h);
+    }
+    return frames.length ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 1, h: 1 };
+  }, [frames]);
+  const fitView = (): View => {
+    const { w, h } = size.current;
+    const z = clamp(Math.min(w / (bounds.w + PAD * 2), h / (bounds.h + PAD * 2), 1), 1e-4, 1);
+    return { z, x: (w - bounds.w * z) / 2 - bounds.x * z, y: (h - bounds.h * z) / 2 - bounds.y * z };
+  };
+  const minZ = () => Math.min(0.001, fitView().z / 2);
+
+  const apply = () => {
+    raf.current = 0;
+    const { w, h } = size.current;
+    const l = layer.current;
+    if (!w || !l) return;
+    const { x, y, z } = view.current;
+    const { frames, renders, selected, onVisible } = drawIn.current;
+    l.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+    l.style.setProperty("--z", String(z));
+    if (zoomLabel.current) zoomLabel.current.textContent = pct(z); // a ref, not state: pan frames must not re-render the canvas
+    const dpr = window.devicePixelRatio || 1;
+    const mx = w / 2, my = h / 2;
+    const seen: number[] = [], cand: number[] = [], flat: number[] = [];
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i]!;
+      const sx = f.x * z + x, sy = f.y * z + y, sw = f.w * z, sh = f.h * z;
+      if (sx > w + mx || sy > h + my || sx + sw < -mx || sy + sh < -my) continue;
+      const vis = !(sx > w || sy > h || sx + sw < 0 || sy + sh < 0);
+      if (vis) seen.push(i);
+      if (sw >= MIN_DOM_PX) cand.push(i);
+      else if (vis) flat.push(i);
+    }
+    const dist = (i: number) => {
+      const f = frames[i]!;
+      return Math.hypot(f.x * z + x + (f.w * z) / 2 - w / 2, f.y * z + y + (f.h * z) / 2 - h / 2);
+    };
+    // The nearest frames get an element each; the rest that are on screen fall back to a rectangle.
+    let near = cand;
+    if (cand.length > MAX_DOM) {
+      cand.sort((a, b) => dist(a) - dist(b));
+      near = cand.slice(0, MAX_DOM);
+      for (const i of cand.slice(MAX_DOM)) {
+        const f = frames[i]!;
+        const sx = f.x * z + x, sy = f.y * z + y;
+        if (!(sx > w || sy > h || sx + f.w * z < 0 || sy + f.h * z < 0)) flat.push(i);
+      }
+    }
+    const list = near.map((i) => ({ i, tier: ((px) => (px <= 256 ? 0 : px <= frames[i]!.w ? 1 : 2))(frames[i]!.w * z * dpr) }));
+    const domSig = list.map((d) => `${d.i}:${d.tier}`).join(",");
+    if (domSig !== sig.current.dom) {
+      sig.current.dom = domSig;
+      setDom(list);
+    }
+    // shortcut: this sorts every visible frame at far zoom on each animation frame; fine for 5,000, index the frames spatially beyond that.
+    if (seen.length > 400) seen.sort((a, b) => dist(a) - dist(b));
+    const ids = seen.slice(0, 400).map((i) => frames[i]!.id);
+    const visSig = ids.join(",");
+    if (visSig !== sig.current.vis) {
+      sig.current.vis = visSig;
+      onVisible(ids);
+    }
+
+    const c = rects.current;
+    const ctx = c?.getContext("2d");
+    if (c && ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const col = colors.current;
+      for (const i of flat) {
+        const f = frames[i]!;
+        const st = renders.get(f.id)?.status;
+        ctx.globalAlpha = st === "ok" ? 0.4 : st === "failed" ? 0.5 : 1;
+        ctx.fillStyle = st === "ok" ? col.muted : st === "failed" ? col.error : col.line;
+        ctx.fillRect(f.x * z + x, f.y * z + y, Math.max(f.w * z, 1), Math.max(f.h * z, 1));
+      }
+      const s = selected === null ? undefined : frames[byId.get(selected) ?? -1];
+      if (s) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = col.accent;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(s.x * z + x - 1, s.y * z + y - 1, Math.max(s.w * z, 1) + 2, Math.max(s.h * z, 1) + 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+    drawMini(dpr);
+  };
+
+  const drawMini = (dpr: number) => {
+    const c = mini.current;
+    const ctx = c?.getContext("2d");
+    if (!c || !ctx) return;
+    const W = 184, H = 120, pad = 6;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const s = Math.min((W - pad * 2) / bounds.w, (H - pad * 2) / bounds.h);
+    const ox = (W - bounds.w * s) / 2 - bounds.x * s, oy = (H - bounds.h * s) / 2 - bounds.y * s;
+    ctx.fillStyle = colors.current.border;
+    ctx.globalAlpha = 0.5;
+    for (const f of drawIn.current.frames) ctx.fillRect(f.x * s + ox, f.y * s + oy, Math.max(f.w * s, 1), Math.max(f.h * s, 1));
+    ctx.globalAlpha = 1;
+    const { x, y, z } = view.current;
+    const { w, h } = size.current;
+    ctx.strokeStyle = colors.current.accent;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect((-x / z) * s + ox, (-y / z) * s + oy, (w / z) * s, (h / z) * s);
+  };
+  const miniToWorld = (e: { clientX: number; clientY: number }) => {
+    const r = mini.current!.getBoundingClientRect();
+    const s = Math.min((184 - 12) / bounds.w, (120 - 12) / bounds.h);
+    return { x: (e.clientX - r.left - (184 - bounds.w * s) / 2) / s + bounds.x, y: (e.clientY - r.top - (120 - bounds.h * s) / 2) / s + bounds.y };
+  };
+
+  const schedule = () => {
+    if (!raf.current) raf.current = requestAnimationFrame(apply);
+  };
+  const zoomAt = (px: number, py: number, k: number) => {
+    const v = view.current;
+    const z = clamp(v.z * k, minZ(), MAX_ZOOM);
+    k = z / v.z;
+    view.current = { z, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+    schedule();
+  };
+  const fit = () => {
+    view.current = fitView();
+    schedule();
+  };
+
+  // Size, colours and the native wheel listener (React's is passive, so it cannot stop the page from scrolling).
+  useEffect(() => {
+    const el = box.current!;
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
+    colors.current = { muted: v("--muted", "#5C6066"), line: v("--line", "#DDDEDA"), error: v("--error", "#B3261E"), accent: v("--accent", "#2F4BD8"), border: v("--border", "#898C92") };
+    const resize = () => {
+      const { width, height } = el.getBoundingClientRect();
+      size.current = { w: width, h: height };
+      const dpr = window.devicePixelRatio || 1;
+      const c = rects.current!;
+      c.width = Math.round(width * dpr);
+      c.height = Math.round(height * dpr);
+      c.style.width = `${width}px`;
+      c.style.height = `${height}px`;
+      const m = mini.current!;
+      m.width = Math.round(184 * dpr);
+      m.height = Math.round(120 * dpr);
+      setSized(width > 0);
+      schedule();
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const k = e.deltaMode === 1 ? 33 : 1;
+      if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-clamp(e.deltaY * k, -60, 60) * 0.01));
+      else {
+        view.current = { ...view.current, x: view.current.x - e.deltaX * k, y: view.current.y - e.deltaY * k };
+        schedule();
+      }
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("wheel", wheel);
+      cancelAnimationFrame(raf.current);
+      raf.current = 0;
+    };
+  }, [bounds]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (e.key === "f") fit();
+      else if (e.key === "Escape") onSelect(null);
+      else if (e.key === "+" || e.key === "=") zoomAt(size.current.w / 2, size.current.h / 2, 1.25);
+      else if (e.key === "-") zoomAt(size.current.w / 2, size.current.h / 2, 1 / 1.25);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  // A new set of frames starts at "fit".
+  useEffect(() => {
+    sig.current = { dom: "", vis: "" };
+    if (sized) fit();
+  }, [frames, sized]);
+  // Redraw when render state or selection changes (the element list re-renders by itself).
+  useEffect(schedule, [renders, selected]);
+  useEffect(() => {
+    const i = focus ? byId.get(focus.id) : undefined;
+    const f = i === undefined ? undefined : frames[i];
+    if (!f) return;
+    // Two frames later: opening the inspect panel narrows the canvas, and the centre must be that of the narrower one.
+    const go = () => {
+      const { w, h } = size.current;
+      const v = view.current;
+      const sw = f.w * v.z;
+      const z = sw >= w * 0.2 && sw <= w * 0.9 && f.h * v.z <= h * 0.9 ? v.z : clamp(Math.min((w * 0.7) / f.w, (h * 0.7) / f.h), minZ(), 1);
+      view.current = { z, x: w / 2 - (f.x + f.w / 2) * z, y: h / 2 - (f.y + f.h / 2) * z };
+      schedule();
+    };
+    const id = requestAnimationFrame(() => requestAnimationFrame(go));
+    return () => cancelAnimationFrame(id);
+  }, [focus]);
+
+  const gesture = useRef<{ sx: number; sy: number; vx: number; vy: number; moved: boolean } | null>(null);
+  const down = (e: RPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    gesture.current = { sx: e.clientX, sy: e.clientY, vx: view.current.x, vy: view.current.y, moved: false };
+  };
+  const move = (e: RPointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (!g) return;
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
+    if (!g.moved && Math.hypot(dx, dy) > 3) {
+      g.moved = true;
+      setDrag(true);
+    }
+    if (g.moved) {
+      view.current = { ...view.current, x: g.vx + dx, y: g.vy + dy };
+      schedule();
+    }
+  };
+  const up = (e: RPointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    gesture.current = null;
+    setDrag(false);
+    if (!g || g.moved) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const { x, y, z } = view.current;
+    const wx = (e.clientX - r.left - x) / z, wy = (e.clientY - r.top - y) / z;
+    for (let i = frames.length - 1; i >= 0; i--) {
+      const f = frames[i]!;
+      if (wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h) return onSelect(f.id);
+    }
+    onSelect(null);
+  };
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+
+  return (
+    <div ref={box} className={`cv${drag ? " drag" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (gesture.current = null)}>
+      <canvas ref={rects} aria-hidden="true" />
+      <div ref={layer} className="layer" data-testid="layer">
+        {dom.map(({ i, tier }) => {
+          const f = frames[i];
+          if (!f) return null;
+          const r = renders.get(f.id);
+          const url = r?.status === "ok" && r.png ? imgUrl(repoId, r.png, SIZES[tier]!) : undefined;
+          return (
+            <div
+              key={f.id}
+              className={`fr${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}`}
+              data-label={`${f.title} · ${f.w}×${f.h}`}
+              style={{ left: f.x, top: f.y, width: f.w, height: f.h, backgroundImage: url && `url(${url})` }}
+            />
+          );
+        })}
+      </div>
+      <div className="zoom" onPointerDown={stop} onPointerUp={stop}>
+        <button aria-label="Zoom out" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1 / 1.25)}>−</button>
+        <button ref={zoomLabel} aria-label="Fit all frames" title="Fit all frames (F)" onClick={fit} />
+        <button aria-label="Zoom in" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1.25)}>+</button>
+      </div>
+      <div
+        className="mini"
+        aria-hidden="true"
+        onPointerDown={stop}
+        onPointerUp={(e) => {
+          e.stopPropagation();
+          const p = miniToWorld(e);
+          const v = view.current;
+          view.current = { ...v, x: size.current.w / 2 - p.x * v.z, y: size.current.h / 2 - p.y * v.z };
+          schedule();
+        }}
+      >
+        <canvas ref={mini} style={{ width: 184, height: 120 }} />
+      </div>
+    </div>
+  );
+}
