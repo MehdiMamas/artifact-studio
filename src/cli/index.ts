@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
@@ -9,8 +11,9 @@ import { validate } from "../core/format/validate.ts";
 import { planRender } from "../core/render/jobs.ts";
 import { Renderer } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
+import { buildApp } from "../server/app.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -47,6 +50,27 @@ if (cmd === "gc") {
     db.close();
   }
   process.exit(0);
+}
+
+if (cmd === "serve") {
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: "string" }, data: { type: "string" } } });
+  const dir = resolve(positionals[0] ?? ".");
+  const port = Number(values.port ?? 7420);
+  if (!existsSync(dir) || !Number.isInteger(port) || port < 0 || port > 65535) {
+    console.error(`studio: no such directory or bad port.\n${usage}`);
+    process.exit(2);
+  }
+  // One data folder per served folder, so two projects never share a database.
+  const data = values.data ?? join(homedir(), ".artifact-studio", `${basename(dir)}-${createHash("sha1").update(dir).digest("hex").slice(0, 8)}`);
+  mkdirSync(data, { recursive: true });
+  const { app, close } = await buildApp({ dir, data, webDir: join(import.meta.dirname, "../../dist/web") });
+  await app.listen({ host: "127.0.0.1", port });
+  const addr = app.server.address();
+  console.log(`studio: serving ${dir} at http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}`);
+  const stop = () => void close().then(() => process.exit(0));
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  await new Promise(() => {});
 }
 
 if (cmd === "render") {

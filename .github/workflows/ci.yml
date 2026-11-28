@@ -32,3 +32,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build
+      - name: E4, the viewer at 5,000 frames (stubbed renders)
+        run: npm run e4

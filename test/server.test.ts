@@ -1,0 +1,93 @@
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildApp } from "../src/server/app.ts";
+import type { ArtifactRow, FrameDetail, SnapshotResponse } from "../src/server/types.ts";
+
+const tmp = mkdtempSync(join(tmpdir(), "studio-server-"));
+const dir = join(tmp, "shop");
+const R = "/api/repos/local/shop";
+const A = `${R}/artifacts/shop-blueprint`;
+const host = { host: "127.0.0.1:7420" };
+let srv: Awaited<ReturnType<typeof buildApp>>;
+
+beforeAll(async () => {
+  cpSync("test/fixtures/valid", dir, { recursive: true });
+  srv = await buildApp({ dir, data: join(tmp, "data") });
+});
+afterAll(async () => {
+  await srv.close();
+  rmSync(tmp, { recursive: true, force: true });
+});
+const get = (url: string) => srv.app.inject({ method: "GET", url, headers: host });
+
+describe("local server", () => {
+  it("lists artifacts and serves a snapshot with frames queued before any render", async () => {
+    const list = (await get(`${R}/artifacts`)).json<{ artifacts: ArtifactRow[] }>();
+    expect(list.artifacts[0]).toMatchObject({ id: "shop-blueprint", frameCount: 6, valid: true });
+    const snap = (await get(`${A}/snapshot`)).json<SnapshotResponse>();
+    expect(snap.page.id).toBe("v2");
+    expect(snap.frames).toHaveLength(5);
+    expect(snap.frames.every((f) => f.render.status === "queued")).toBe(true);
+    expect((await get(`${A}/snapshot?page=v1`)).json<SnapshotResponse>().frames).toHaveLength(1);
+  });
+
+  it("answers 404 for another repository, artifact, page, frame or ref", async () => {
+    for (const url of ["/api/repos/other/shop/artifacts", "/api/repos/local/nope/artifacts", `${R}/artifacts/x/snapshot`, `${A}/snapshot?page=zz`, `${A}/snapshot?ref=main`, `${A}/frames/zz`])
+      expect((await get(url)).statusCode, url).toBe(404);
+  });
+
+  it("rejects traversal and malformed image parameters", async () => {
+    const h = "0".repeat(64);
+    for (const url of ["/img/1/..%2F..%2Fsecret", "/img/1/not-a-hash", `/img/../${h}`, `/img/1/${h}?size=huge`, `/img/x/${h}`, `${A}/frames/..%2F..%2Fx`]) {
+      const res = await get(url);
+      expect(res.statusCode, url).toBeGreaterThanOrEqual(400);
+      expect(res.statusCode, url).toBeLessThan(500);
+    }
+  });
+
+  it("answers 404 for a hash that was never rendered", async () => {
+    expect((await get(`/img/1/${"a".repeat(64)}?size=thumb`)).statusCode).toBe(404);
+  });
+
+  it("refuses a request whose Host is not loopback", async () => {
+    const res = await srv.app.inject({ method: "GET", url: `${R}/artifacts`, headers: { host: "evil.example" } });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("renders the frames asked for, then serves their images immutably at three sizes", async () => {
+    const res = await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart"] } });
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toEqual({ queued: 1, cached: 0 });
+    let png: string | undefined;
+    for (let i = 0; i < 300 && !png; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      png = (await get(`${A}/snapshot`)).json<SnapshotResponse>().frames.find((f) => f.id === "cart")?.render.png;
+    }
+    expect(png).toMatch(/^[0-9a-f]{64}$/);
+    for (const size of ["thumb", "1x", "2x"]) {
+      const img = await get(`/img/1/${png}?size=${size}`);
+      expect(img.statusCode, size).toBe(200);
+      expect(img.headers["content-type"]).toBe("image/png");
+      expect(img.headers["cache-control"]).toBe("private, max-age=31536000, immutable");
+      expect(img.rawPayload.subarray(1, 4).toString()).toBe("PNG");
+    }
+    const detail = (await get(`${A}/frames/cart`)).json<FrameDetail>();
+    expect(detail.render.status).toBe("ok");
+    // Asking again finds it cached instead of queueing a second render.
+    const again = await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart"] } });
+    expect(again.json()).toEqual({ queued: 0, cached: 1 });
+  }, 60_000);
+
+  it("streams render progress as server-sent events", async () => {
+    await srv.app.listen({ host: "127.0.0.1", port: 0 });
+    const port = (srv.app.server.address() as { port: number }).port;
+    const res = await fetch(`http://127.0.0.1:${port}${R}/events`);
+    expect(res.headers.get("content-type")).toBe("text/event-stream");
+    const reader = res.body!.getReader();
+    const { value } = await reader.read();
+    expect(new TextDecoder().decode(value)).toContain("event: progress");
+    await reader.cancel();
+  });
+});
