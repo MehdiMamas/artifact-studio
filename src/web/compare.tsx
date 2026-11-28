@@ -4,6 +4,7 @@ import type { CommitInfo, CommitsResponse, CompareFrame, CompareResponse, FrameR
 import { imgUrl } from "./api.ts";
 import type { api } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
+import { Branches, Timeline } from "./history.tsx";
 
 type Client = ReturnType<typeof api>;
 type Cls = CompareFrame["class"];
@@ -32,9 +33,12 @@ const setQuery = (o: Record<string, string | null>) => {
   for (const [k, v] of Object.entries(o)) v === null ? p.delete(k) : p.set(k, v);
   history.replaceState(null, "", `?${p}`);
 };
+export const enterCompare = (a: string, b: string) => setQuery({ compare: "1", a, b, frame: null, view: null, at: null, filter: null });
 export const leaveCompare = () => setQuery({ compare: null, a: null, b: null, frame: null, view: null, at: null, filter: null });
 const day = (c?: CommitInfo | null) => (!c ? "" : !c.date ? "uncommitted" : new Date(c.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
 const tag = (side: "A" | "B", c?: CommitInfo | null) => (c ? `${side} · ${c.short} · ${day(c)}` : `${side} · no base`);
+// An invalid manifest is refused with its findings; show them under the message.
+const why = (e: Error & { body?: { findings?: { code: string; message: string }[] } }) => [e.message, ...(e.body?.findings ?? []).map((f) => `${f.code} · ${f.message}`)].join("\n");
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { client: Client; artifact: string; page: string; repoId: number; crumb: string; onExit: () => void }) {
@@ -55,6 +59,7 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
   });
   const [filter, setFilter] = useState<Set<string>>(() => new Set((query().get("filter") ?? "").split(",").filter(Boolean)));
   const [dim, setDim] = useState(false);
+  const [hist, setHist] = useState<"timeline" | "branches" | null>(null);
   const timer = useRef(0);
 
   useEffect(() => {
@@ -84,7 +89,7 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
         setError(undefined);
         if (d.status === "pending") again = window.setTimeout(() => setTick((t) => t + 1), 1000);
       })
-      .catch((e: Error) => alive && setError(e.message));
+      .catch((e: Error) => alive && setError(why(e)));
     return () => {
       alive = false;
       clearTimeout(again);
@@ -149,6 +154,8 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
       {commits?.commits.map((c) => (
         <option key={c.sha} value={c.sha}>{c.short} · {day(c)} · {c.subject}</option>
       ))}
+      {/* A branch or a commit picked from History may not be in the first 50 of the timeline. */}
+      {pair && !["none", "WORKTREE"].includes(pair[side]) && !commits?.commits.some((c) => c.sha === pair[side]) && <option value={pair[side]}>{(side === "a" ? data?.base : data?.head)?.short ?? pair[side]} · {pair[side]}</option>}
     </>
   );
 
@@ -184,8 +191,17 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
             <span aria-hidden="true">⇄</span>
             <label className="side">B <select className="pick" aria-label="Newer commit B" value={pair.b} onChange={(e) => setPair({ ...pair, b: e.target.value })}>{opts("b")}</select></label>
             <button className="btn" disabled={pair.a === "none" || pair.b === "WORKTREE"} title="Swap A and B" onClick={() => setPair({ a: pair.b, b: pair.a })}>Swap</button>
+            {data?.parents && data.parents.length > 1 && (
+              <label className="side">Parent <select className="pick" aria-label="Compare the merge with parent" value={data.parents.some((p) => p.sha === pair.a) ? pair.a : ""} onChange={(e) => setPair({ ...pair, a: e.target.value })}>
+                {!data.parents.some((p) => p.sha === pair.a) && <option value="">other</option>}
+                {data.parents.map((p) => <option key={p.sha} value={p.sha}>{p.short}{p.name ? ` (${p.name})` : ""}</option>)}
+              </select></label>
+            )}
+            <button className={`btn${hist ? " on" : ""}`} aria-pressed={!!hist} onClick={() => setHist(hist ? null : "timeline")}>History</button>
           </>
         )}
+        {data?.mergeBase && data.mergeBase.behind > 0 && <span className="chip" title="Where the two histories meet">merge base {data.mergeBase.short} · B is {data.mergeBase.ahead} ahead, {data.mergeBase.behind} behind A</span>}
+        {(data?.head.orphan || data?.base?.orphan) && <span className="chip err" title="No branch contains this commit; a force-push may have left it behind">{data.head.orphan ? "B" : "A"} not on any branch</span>}
         {data?.status === "pending" && data.pending && <span className="chip busy" role="status">Rendering {data.pending.done} of {data.pending.total} frames</span>}
         <span className="count" />
         <button className="btn p" onClick={onExit}>Exit compare</button>
@@ -202,7 +218,10 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
 
       {data && (
         <>
-          <nav className="rail" aria-label="Changed frames">
+          <nav className="rail" aria-label={hist ? "History" : "Changed frames"}>
+            {hist === "timeline" && <Timeline client={client} artifact={artifact} viewing={pair?.b} onCompare={(a, b) => { setPair({ a, b }); setHist(null); }} onBranches={() => setHist("branches")} />}
+            {hist === "branches" && <Branches client={client} artifact={artifact} onCompare={(a, b) => { setPair({ a, b }); setHist(null); }} onBack={() => setHist("timeline")} />}
+            {!hist && <>
             <div className="chips">
               {CHIPS.filter((c) => data.summary[c.key] > 0).map((c) => (
                 <button key={c.cls} className={`chip k-${c.cls}${filter.has(c.cls) ? " on" : ""}`} aria-pressed={filter.has(c.cls)} onClick={() => toggle(c.cls)}>{LABEL[c.cls]} {data.summary[c.key]}</button>
@@ -219,6 +238,7 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
               </button>
             ))}
             {!shown.length && <p className="muted small">{changed.length ? "Nothing matches the filter." : "No frame changed."}</p>}
+            </>}
           </nav>
           <Canvas frames={frames} renders={renders} repoId={repoId} selected={null} focus={null} marks={marks} onSelect={(id) => id && openFrame(id.replace(/~a$/, ""))} onVisible={() => {}} />
         </>
