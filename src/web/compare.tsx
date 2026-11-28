@@ -33,7 +33,7 @@ const setQuery = (o: Record<string, string | null>) => {
   history.replaceState(null, "", `?${p}`);
 };
 export const leaveCompare = () => setQuery({ compare: null, a: null, b: null, frame: null, view: null, at: null, filter: null });
-const day = (c?: CommitInfo | null) => (c ? new Date(c.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+const day = (c?: CommitInfo | null) => (!c ? "" : !c.date ? "uncommitted" : new Date(c.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
 const tag = (side: "A" | "B", c?: CommitInfo | null) => (c ? `${side} · ${c.short} · ${day(c)}` : `${side} · no base`);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -115,7 +115,9 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
     const rn = new Map<string, RenderInfo>();
     const mk = new Map<string, string>();
     const row = (id: string, title: string, s: { x: number; y: number; w: number; h: number }, render: RenderInfo): FrameRow => ({ id, title, kind: "html", src: "", x: s.x, y: s.y, w: s.w, h: s.h, render });
-    for (const f of data?.frames ?? []) {
+    // Removed frames go last so a renamed frame's added twin at the same spot does not cover them.
+    const order = [...(data?.frames ?? [])].sort((x, y) => Number(x.class === "removed") - Number(y.class === "removed"));
+    for (const f of order) {
       const s = f.b ?? f.a;
       if (!s) continue;
       // A moved frame leaves a dashed outline where it was.
@@ -192,6 +194,11 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
       {error && <div className="msg" role="alert"><h1>Cannot compare</h1><pre className="mono">{error}</pre></div>}
       {!data && !error && <div className="msg" role="status">Comparing…</div>}
       {data?.banner && <div className="banner" role="status">{data.banner}</div>}
+      {data && [...data.findings.base, ...data.findings.head].length > 0 && (
+        <div className="banner" role="status">
+          {[...new Map([...data.findings.base, ...data.findings.head].map((x) => [`${x.code} ${x.message}`, x])).values()].map((x, k) => <div key={k}>{x.code} · {x.message}</div>)}
+        </div>
+      )}
 
       {data && (
         <>
@@ -221,7 +228,7 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
 }
 
 const movedBy = (a: Box, b: Box) =>
-  [b.x - a.x && `${Math.abs(b.x - a.x)} px ${b.x > a.x ? "right" : "left"}`, b.y - a.y && `${Math.abs(b.y - a.y)} px ${b.y > a.y ? "down" : "up"}`].filter(Boolean).join(" and ");
+  [b.x - a.x && `${Math.abs(b.x - a.x).toLocaleString("en-US")} px ${b.x > a.x ? "right" : "left"}`, b.y - a.y && `${Math.abs(b.y - a.y).toLocaleString("en-US")} px ${b.y > a.y ? "down" : "up"}`].filter(Boolean).join(" and ");
 
 function describe(f: CompareFrame, data: CompareResponse): string {
   const sz = (s?: { w: number; h: number }) => (s ? `${s.w} × ${s.h}` : "");
