@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/web",
     "test": "vitest run",
     "fixture:repo": "node test/fixtures/build-repo.ts",
+    "e3": "node scripts/e3.ts",
     "e4": "node scripts/e4.ts",
     "screens": "node scripts/screens.ts"
   },
@@ -40,6 +41,7 @@
     "fastify": "5.12.8",
     "markdown-it": "15.0.3",
     "parse5": "^8.1.1",
+    "pixelmatch": "8.0.0",
     "playwright": "1.65.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

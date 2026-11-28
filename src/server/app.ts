@@ -6,8 +6,10 @@ import { basename, join, resolve } from "node:path";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
+import { registerCompare } from "./compare.ts";
 import { openDb } from "../core/db/db.ts";
 import { enqueue, MAX_ATTEMPTS, startWorker } from "../core/db/jobs.ts";
+import type { Priority } from "../core/db/jobs.ts";
 import { renderCached } from "../core/render/cache.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { Plan } from "../core/render/jobs.ts";
@@ -61,6 +63,7 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
 
   // shortcut: the folder is read at start and again on each "render all" request, so edits made while the server runs show after the next one or a restart; add a file watcher if that is too slow to notice.
   let plan: Plan = planRender(dir);
+  // shortcut: byKey, treeOf and the compare checkouts and plans are never trimmed (an entry is a job or a few files); restart the server or delete <data>/checkouts to reclaim them, and add an LRU when one session renders thousands of commits.
   const byKey = new Map<string, FrameJob>();
   const waiting = new Set<string>();
   let done = 0;
@@ -87,7 +90,9 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
   };
   const depBlobOf = (root: string, rel: string) => blobAt(resolve(root, ...rel.split("/")), () => depBlob(root, rel));
   // The source blob is in the key: an edited frame is a new job, a finished one is never run twice.
-  const keyOf = (j: FrameJob) => `render:${j.artifact}/${j.pageId}/${j.frame.id}:${srcBlobOf(j)}`;
+  const keyOf = (j: FrameJob, tree = TREE) => `render:${tree === TREE ? "" : `@${tree}:`}${j.artifact}/${j.pageId}/${j.frame.id}:${srcBlobOf(j)}`;
+  // Jobs for a commit's tree (comparing) render into that tree's rows, not the working tree's.
+  const treeOf = new Map<string, string>();
   const info = (r: RenderResult): RenderInfo => ({ status: r.status, png: strip(r.png), snapshot: strip(r.snapshot) });
 
   const worker = startWorker(
@@ -98,11 +103,13 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
         let ok = false;
         try {
           if (!fj) throw new Error("this frame is no longer in the folder");
-          const res = await renderCached(db, cs, renderer, fj, { repoId: REPO_ID, treeSha: TREE });
-          emit({ type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: info(res) });
+          const res = await renderCached(db, cs, renderer, fj, { repoId: REPO_ID, treeSha: treeOf.get(job.key) ?? TREE });
+          // A tree's frame is not the working tree's frame: the viewer only needs to ask the comparison again.
+          if (treeOf.has(job.key)) emit({ type: "compare" });
+          else emit({ type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: info(res) });
           ok = true;
           // A file it uses may have changed while it rendered; the key does not cover those, so look again. Once per chain, so a render that never compares fresh cannot loop.
-          if (res.status === "ok" && !job.key.endsWith(":again") && renderState(fj.pageId, [fj]).get(fj.frame.id)?.status === "queued") {
+          if (res.status === "ok" && !treeOf.has(job.key) && !job.key.endsWith(":again") && renderState(fj.pageId, [fj]).get(fj.frame.id)?.status === "queued") {
             const key = `${job.key}:again`;
             byKey.set(key, fj);
             db.prepare("DELETE FROM jobs WHERE key = ? AND state = 'done'").run(key);
@@ -141,10 +148,28 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
       const src = r ? srcBlobOf(j) : "";
       const same = r !== undefined && r.srcBlob === src;
       const fresh = same && r.rstate === "ok" && r.deps !== null && renderKey(r.engine!, j.frame.w, j.frame.h, src, (JSON.parse(r.deps) as Dep[]).map((d) => (d.local ? { path: d.path, blob: depBlobOf(j.root, d.path) } : d))) === r.renderKey;
-      if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot) });
+      if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey! });
       else out.set(j.frame.id, { status: same && r.state === "failed" ? "failed" : "queued" });
     }
     return out;
+  }
+
+  /** Queues one frame (of the working tree, or of a commit's tree); returns whether it was not already waiting. */
+  function enqueueJob(j: FrameJob, priority: Priority, tree = TREE): boolean {
+    const key = keyOf(j, tree);
+    byKey.set(key, j);
+    if (tree !== TREE) treeOf.set(key, tree);
+    const fresh = !waiting.has(key);
+    // A frame that is already waiting only moves up; it is not counted twice.
+    if (fresh) {
+      // enqueue keeps a finished job with this key, but this frame is stale again (a dependency went back to a state it was rendered in before): run it again.
+      db.prepare("DELETE FROM jobs WHERE key = ? AND state = 'done'").run(key);
+      waiting.add(key);
+      total++;
+    }
+    enqueue(db, { kind: "render", key, repoId: REPO_ID, priority });
+    worker.wake();
+    return fresh;
   }
 
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
@@ -288,17 +313,7 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
             cached++; // rendered, or failed for this exact source: a failure repeats until the file changes
             continue;
           }
-          const key = keyOf(j);
-          byKey.set(key, j);
-          // A frame that is already waiting only moves up; it is not counted twice.
-          if (!waiting.has(key)) {
-            // enqueue keeps a finished job with this key, but this frame is stale again (a dependency went back to a state it was rendered in before): run it again.
-            db.prepare("DELETE FROM jobs WHERE key = ? AND state = 'done'").run(key);
-            waiting.add(key);
-            total++;
-            queued++;
-          }
-          enqueue(db, { kind: "render", key, repoId: REPO_ID, priority });
+          queued += enqueueJob(j, priority) ? 1 : 0;
         }
       }
       worker.wake();
@@ -326,6 +341,14 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
     };
     streams.add(end);
     req.raw.on("close", end);
+  });
+
+  registerCompare({
+    app, db, cs, repoId: REPO_ID, dir, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
+    replan: () => (plan = planRender(dir)),
+    engine: () => renderer.engineId(),
+    worktree: (pageId, jobs) => renderState(pageId, jobs),
+    queue: (j, priority, tree) => enqueueJob(j, priority, tree),
   });
 
   if (opts.webDir && existsSync(opts.webDir)) await app.register(fastifyStatic, { root: resolve(opts.webDir), wildcard: false });

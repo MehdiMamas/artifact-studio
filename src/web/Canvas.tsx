@@ -17,6 +17,8 @@ interface Props {
   selected: string | null;
   focus: { id: string; n: number } | null;
   onSelect: (id: string | null) => void;
+  /** Compare mode: a class per frame id, drawn as an outline colour through `.mk-<class>`. */
+  marks?: Map<string, string>;
   /** The frames in view, nearest the centre first (at most 400), when that set changes. */
   onVisible: (ids: string[]) => void;
 }
@@ -29,7 +31,7 @@ const SIZES = ["thumb", "1x", "2x"] as const;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const pct = (z: number) => `${z < 0.01 ? (z * 100).toFixed(1) : Math.round(z * 100)}%`;
 
-export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible }: Props) {
+export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const rects = useRef<HTMLCanvasElement>(null);
@@ -39,12 +41,13 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   const raf = useRef(0);
   const sig = useRef({ dom: "", vis: "" });
   const colors = useRef({ muted: "#5C6066", line: "#DDDEDA", error: "#B3261E", accent: "#2F4BD8", border: "#898C92" });
+  const markColors = useRef<Record<string, string>>({});
   const [dom, setDom] = useState<{ i: number; tier: number }[]>([]);
   const zoomLabel = useRef<HTMLButtonElement>(null);
   const [sized, setSized] = useState(false);
   const [drag, setDrag] = useState(false);
-  const drawIn = useRef({ frames, renders, selected, onVisible });
-  drawIn.current = { frames, renders, selected, onVisible };
+  const drawIn = useRef({ frames, renders, selected, onVisible, marks });
+  drawIn.current = { frames, renders, selected, onVisible, marks };
 
   const byId = useMemo(() => new Map(frames.map((f, i) => [f.id, i])), [frames]);
   const bounds = useMemo(() => {
@@ -70,7 +73,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     const l = layer.current;
     if (!w || !l) return;
     const { x, y, z } = view.current;
-    const { frames, renders, selected, onVisible } = drawIn.current;
+    const { frames, renders, selected, onVisible, marks } = drawIn.current;
     l.style.transform = `translate(${x}px,${y}px) scale(${z})`;
     l.style.setProperty("--z", String(z));
     if (zoomLabel.current) zoomLabel.current.textContent = pct(z); // a ref, not state: pan frames must not re-render the canvas
@@ -127,7 +130,18 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
         const st = renders.get(f.id)?.status;
         ctx.globalAlpha = st === "ok" ? 0.4 : st === "failed" ? 0.5 : 1;
         ctx.fillStyle = st === "ok" ? col.muted : st === "failed" ? col.error : col.line;
-        ctx.fillRect(f.x * z + x, f.y * z + y, Math.max(f.w * z, 1), Math.max(f.h * z, 1));
+        const mk = marks?.get(f.id);
+        const edge = mk && markColors.current[mk];
+        if (mk === "dim") ctx.globalAlpha = 0.35;
+        if (mk !== "ghost") ctx.fillRect(f.x * z + x, f.y * z + y, Math.max(f.w * z, 1), Math.max(f.h * z, 1));
+        if (edge) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = edge;
+          ctx.lineWidth = 2;
+          if (mk === "ghost" || mk === "moved") ctx.setLineDash([6, 4]);
+          ctx.strokeRect(f.x * z + x, f.y * z + y, Math.max(f.w * z, 1), Math.max(f.h * z, 1));
+          ctx.setLineDash([]);
+        }
       }
       const s = selected === null ? undefined : frames[byId.get(selected) ?? -1];
       if (s) {
@@ -187,6 +201,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     const cs = getComputedStyle(document.documentElement);
     const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
     colors.current = { muted: v("--muted", "#5C6066"), line: v("--line", "#DDDEDA"), error: v("--error", "#B3261E"), accent: v("--accent", "#2F4BD8"), border: v("--border", "#898C92") };
+    markColors.current = { added: v("--dg-ok", "#6FD08C"), removed: v("--dg-error", "#FF8A80"), failed: v("--dg-error", "#FF8A80"), modified: v("--dg-warn", "#F2C14E"), resized: v("--dg-warn", "#F2C14E"), moved: v("--dg-accent", "#9DB0FF"), ghost: v("--dg-accent", "#9DB0FF"), "source-only": v("--dg-line", "#8C93A1") };
     const resize = () => {
       const { width, height } = el.getBoundingClientRect();
       size.current = { w: width, h: height };
@@ -241,7 +256,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     if (sized) fit();
   }, [frames, sized]);
   // Redraw when render state or selection changes (the element list re-renders by itself).
-  useEffect(schedule, [renders, selected]);
+  useEffect(schedule, [renders, selected, marks]);
   useEffect(() => {
     const i = focus ? byId.get(focus.id) : undefined;
     const f = i === undefined ? undefined : frames[i];
@@ -306,7 +321,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
           return (
             <div
               key={f.id}
-              className={`fr${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}`}
+              className={`fr${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}${marks?.has(f.id) ? ` mk-${marks.get(f.id)}` : ""}`}
               data-label={`${f.title} · ${f.w}×${f.h}`}
               style={{ left: f.x, top: f.y, width: f.w, height: f.h, backgroundImage: url && `url(${url})` }}
             />
