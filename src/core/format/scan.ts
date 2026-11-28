@@ -1,0 +1,179 @@
+// Source-only checks on one frame file: V012, V013, V014, V016, V017.
+// HTML and SVG are parsed with parse5 (WHATWG parser), so the scan sees the same tree and decoded attributes a browser does.
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, extname, relative, resolve, sep } from "node:path";
+import { parse } from "parse5";
+import type { DefaultTreeAdapterMap } from "parse5";
+
+const DATA_MAX = 32 * 1024;
+const ASSET_MAX = 10 * 1024 * 1024;
+const ASSETS_PER_FRAME = 200;
+
+export interface Hit {
+  code: string;
+  line?: number;
+  message: string;
+}
+
+interface Ref {
+  url: string;
+  idx: number;
+  link: boolean;
+}
+
+/** True when the real path of p (links resolved) is inside the real artifact root. */
+export function realInside(root: string, p: string): boolean {
+  try {
+    const r = relative(realpathSync(root), realpathSync(p));
+    return r !== ".." && !r.startsWith(`..${sep}`) && !/^[a-z]:/i.test(r);
+  } catch {
+    return false;
+  }
+}
+
+// Line starts are indexed once per text, so many hits in a big frame stay linear.
+let lineText: string | undefined;
+let lineStarts: number[] = [];
+const lineOf = (text: string, idx: number) => {
+  if (text !== lineText) {
+    lineText = text;
+    lineStarts = [0];
+    for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) lineStarts.push(i + 1);
+  }
+  let lo = 0, hi = lineStarts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (lineStarts[mid]! <= idx) lo = mid; else hi = mid - 1;
+  }
+  return lo + 1;
+};
+
+const cssRefs = (text: string): Ref[] => {
+  const out: Ref[] = [];
+  // Each url( ends at the next ")"; that position is reused while still ahead, so many unclosed url( stay linear.
+  let close = -1;
+  for (const m of text.matchAll(/url\(/gi)) {
+    const from = m.index + 4;
+    if (close < from && (close = text.indexOf(")", from)) === -1) break;
+    let v = text.slice(from, close).trim();
+    if (/^(["']).*\1$/s.test(v)) v = v.slice(1, -1);
+    out.push({ url: v, idx: m.index, link: false });
+  }
+  // Bounded value length keeps many unclosed quotes from going quadratic.
+  for (const m of text.matchAll(/@import\s+(["'])([^"'\n]{0,2048})\1/gi)) out.push({ url: m[2]!, idx: m.index, link: false });
+  return out;
+};
+
+type PNode = DefaultTreeAdapterMap["node"];
+const URL_ATTRS = new Set(["href", "src", "poster", "action", "formaction", "data", "xlink:href"]);
+
+function htmlScan(text: string, hits: Hit[]): Ref[] {
+  const refs: Ref[] = [];
+  const bad = (idx: number, what: string) =>
+    hits.push({ code: "V012", line: lineOf(text, idx), message: `${what} is not allowed in a frame; remove it.` });
+  // Iterative walk (no recursion limit on deep nesting) over the whole tree, <template> content included.
+  const stack: PNode[] = [parse(text, { sourceCodeLocationInfo: true })];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if ("content" in n) stack.push(n.content);
+    if ("childNodes" in n) for (let i = n.childNodes.length - 1; i >= 0; i--) stack.push(n.childNodes[i]!);
+    if (!("tagName" in n)) continue;
+    const idx = n.sourceCodeLocation?.startOffset ?? 0;
+    // Local name: SVG/MathML elements may carry a prefix, e.g. <x:script>.
+    const tag = n.tagName.slice(n.tagName.lastIndexOf(":") + 1).toLowerCase();
+    if (tag === "script" || tag === "iframe" || tag === "object" || tag === "embed") bad(idx, `<${tag}>`);
+    const attrs = n.attrs.map((a) => ({ name: (a.prefix ? `${a.prefix}:${a.name}` : a.name).toLowerCase(), value: a.value }));
+    for (const a of attrs) {
+      if (a.name.startsWith("on")) bad(idx, `Event handler attribute ${a.name}`);
+      if (URL_ATTRS.has(a.name)) refs.push({ url: a.value, idx, link: tag === "a" && a.name === "href" });
+      if (a.name === "srcset")
+        for (const c of a.value.split(",")) refs.push({ url: c.trim().split(/\s+/)[0] ?? "", idx, link: false });
+    }
+    if (tag === "meta" && attrs.some((a) => a.name === "http-equiv" && a.value.trim().toLowerCase() === "refresh"))
+      bad(idx, "<meta http-equiv=refresh>");
+  }
+  return refs;
+}
+
+// Markdown: inline links/images, reference definitions, autolinks. Raw HTML is not scanned: the renderer uses markdown-it with html:false, so it never runs.
+function mdScan(text: string): Ref[] {
+  // Link labels are bounded (CommonMark caps them at 999 chars), so many unclosed "[" stay linear.
+  const inline = [...text.matchAll(/(!?)\[[^\]]{0,999}\]\(\s*<?([^)\s>]*)/g)].map((m) => ({ url: m[2]!, idx: m.index, link: m[1] === "" }));
+  const defs = [...text.matchAll(/^ {0,3}\[[^\]\n]{1,999}\]:[ \t]*<?([^\s>]*)/gm)].map((m) => ({ url: m[1]!, idx: m.index, link: false }));
+  const autos = [...text.matchAll(/<([a-z][a-z0-9+.-]*:[^\s<>]*)>/gi)].map((m) => ({ url: m[1]!, idx: m.index, link: false }));
+  return [...inline, ...defs, ...autos];
+}
+
+export function scanFrame(opts: {
+  root: string; // artifact root
+  file: string; // absolute frame file
+  frameFiles: Set<string>; // absolute paths of all frames on the page
+}): Hit[] {
+  const { root, file, frameFiles } = opts;
+  const hits: Hit[] = [];
+  if (!realInside(root, file)) return [{ code: "V014", message: "Frame file resolves outside the artifact root through a link; keep it inside." }];
+  const buf = readFileSync(file);
+  const ext = extname(file).toLowerCase();
+  if ([".html", ".svg", ".md"].includes(ext) && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff) || buf.includes(0)))
+    return [{ code: "V012", message: "Frame must be UTF-8 text; UTF-16 or binary content hides code from the scan." }];
+  const text = buf.toString("utf8");
+  if (ext === ".svg" && /<!(doctype|entity)/i.test(text))
+    return [{ code: "V012", line: lineOf(text, text.search(/<!(doctype|entity)/i)), message: "DOCTYPE/ENTITY is not allowed in an SVG frame; remove it." }];
+  let refs: Ref[] = [];
+  if (ext === ".html" || ext === ".svg") refs = [...htmlScan(text, hits), ...cssRefs(text)];
+  else if (ext === ".md") refs = mdScan(text);
+  else if (ext === ".puml") {
+    for (const m of text.matchAll(/^\s*!include\w*/gim))
+      hits.push({ code: "V013", line: lineOf(text, m.index), message: "!include is not allowed in PlantUML; put the diagram in one file." });
+  }
+
+  const assets = new Set<string>();
+  const seenCss = new Set<string>();
+  const inside = (p: string) => {
+    const r = relative(root, p);
+    return r !== ".." && !r.startsWith(`..${sep}`) && !/^[a-z]:/i.test(r);
+  };
+
+  const handle = (r: Ref, from: string, src: string, nested: boolean) => {
+    // As the WHATWG URL parser does: drop leading C0 controls/spaces and tab/newline/CR anywhere, so "java\tscript:" is seen.
+    const u = r.url.replace(/^[\u0000- ]+/, "").replace(/[\t\n\r]/g, "").trim();
+    const line = nested ? undefined : lineOf(src, r.idx);
+    const where = nested ? ` (in ${relative(root, from).split(sep).join("/")})` : "";
+    const hit = (code: string, message: string) => hits.push({ code, line, message: message + where });
+    if (u === "" || u.startsWith("#")) return;
+    if (/^javascript:/i.test(u)) return hit("V012", "javascript: URL is not allowed; remove it.");
+    if (/^data:/i.test(u)) {
+      if (u.length > DATA_MAX) hit("V013", "data: URI is over 32 kB; move it to a file under shared/.");
+      return;
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(u) || /^[/\\]/.test(u))
+      return hit("V013", `URL "${u.slice(0, 60)}" is external or absolute; use a relative path to a file in the artifact.`);
+    let rel = u.replace(/[?#].*$/, "");
+    try {
+      rel = decodeURIComponent(rel);
+    } catch {
+      /* keep raw */
+    }
+    const target = resolve(dirname(from), rel);
+    if (!inside(target)) return hit("V014", `Path "${u}" resolves outside the artifact root; keep files inside it.`);
+    if (!existsSync(target) || statSync(target).isDirectory())
+      return hit("V016", `"${u}" points to a file that does not exist; add the file or fix the path.`);
+    if (!realInside(root, target)) return hit("V014", `Path "${u}" resolves outside the artifact root through a link; keep files inside it.`);
+    if (r.link) {
+      if (!frameFiles.has(target)) hit("V016", `Link "${u}" is not a frame of this page; add a frame for it or fix the link.`);
+      return;
+    }
+    if (assets.has(target)) return;
+    assets.add(target);
+    if (statSync(target).size > ASSET_MAX) return hit("V017", `Asset "${u}" is over 10 MB; shrink it.`);
+    if (extname(target).toLowerCase() === ".css" && !seenCss.has(target)) {
+      seenCss.add(target);
+      const css = readFileSync(target, "utf8");
+      for (const c of cssRefs(css)) handle(c, target, css, true);
+    }
+  };
+
+  for (const r of refs) handle(r, file, text, false);
+  if (assets.size > ASSETS_PER_FRAME) hits.push({ code: "V017", message: `Frame uses ${assets.size} assets; the limit is ${ASSETS_PER_FRAME}.` });
+  return hits;
+}

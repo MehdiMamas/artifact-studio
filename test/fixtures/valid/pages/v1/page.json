@@ -1,0 +1,7 @@
+{
+  "id": "v1",
+  "title": "v1 · 2026-11-20",
+  "frames": [
+    { "id": "cover", "title": "Start here", "src": "frames/cover.md", "x": 0, "y": 0, "w": 960, "h": 600 }
+  ]
+}

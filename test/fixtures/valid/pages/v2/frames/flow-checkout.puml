@@ -1,0 +1,6 @@
+@startuml
+actor Shopper
+Shopper -> Web : Pay
+Web -> API : POST /orders
+API --> Web : 201 order
+@enduml
