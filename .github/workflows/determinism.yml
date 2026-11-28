@@ -1,0 +1,42 @@
+# E1: the same 12 frames rendered 20 times each on two separate runners must give one PNG hash per frame, the same on both.
+name: Determinism
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["src/core/render/**", "scripts/determinism.ts", ".github/workflows/determinism.yml", "package-lock.json"]
+permissions:
+  contents: read
+jobs:
+  render:
+    strategy:
+      matrix:
+        runner: [a, b]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
+      options: --ipc=host
+    env:
+      STUDIO_ENGINE: playwright-v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
+      XDG_CACHE_HOME: /__w/.studio-cache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends default-jre-headless > /dev/null
+      - run: npm ci
+      - run: node scripts/determinism.ts 20 | tee hashes-${{ matrix.runner }}.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hashes-${{ matrix.runner }}
+          path: hashes-${{ matrix.runner }}.txt
+  compare:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - run: diff hashes-a.txt hashes-b.txt && echo "Both runners gave identical hashes for all frames."

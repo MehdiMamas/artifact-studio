@@ -3,6 +3,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { writeFixture } from "../core/fixture/generate.ts";
 import { validate } from "../core/format/validate.ts";
+import { planRender } from "../core/render/jobs.ts";
+import { Renderer } from "../core/render/render.ts";
 
 const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio fixture --frames <N> [out-dir]";
 const [cmd, ...rest] = process.argv.slice(2);
@@ -24,6 +26,40 @@ if (cmd === "fixture") {
   }
   console.log(`wrote ${n} frame(s) to ${out}`);
   process.exit(0);
+}
+
+if (cmd === "render") {
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { out: { type: "string" }, json: { type: "boolean" } } });
+  const dir = positionals[0] ?? ".";
+  if (!existsSync(dir)) {
+    console.error(`studio: no such directory: ${dir}`);
+    process.exit(2);
+  }
+  const out = values.out ?? "renders";
+  const plan = planRender(dir);
+  const r = new Renderer({ outDir: out });
+  const t0 = performance.now();
+  const results = [...plan.blocked];
+  try {
+    results.push(
+      ...(await r.renderAll(plan.jobs, (x) => {
+        if (!values.json) console.error(`${x.status === "ok" ? "ok    " : "failed"} ${x.page}/${x.frameId} ${x.ms} ms, ${x.diagnostics.length} diagnostic(s)`);
+      })),
+    );
+  } finally {
+    await r.close();
+  }
+  const failed = results.filter((x) => x.status === "failed").length;
+  const empty = plan.artifacts === 0;
+  if (values.json) console.log(JSON.stringify({ engine: r.engine, frames: results.length, failed, out, results }, null, 2));
+  else {
+    for (const x of results) {
+      for (const f of x.findings) console.log(`error ${f.code} ${f.file}${f.line ? `:${f.line}` : ""} ${f.message}`);
+      for (const d of x.diagnostics) console.log(`${d.kind === "objective" ? "error" : "check"} ${d.code} ${x.page}/${x.frameId}${d.line ? ` line ${d.line}` : ""} ${d.message}`);
+    }
+    console.log(empty ? "no artifact.json found" : `${results.length} frame(s), ${failed} failed, in ${Math.round(performance.now() - t0)} ms; engine ${r.engine || "not started"}${r.engine.startsWith("local-") ? " (unpinned)" : ""}; images in ${out}`);
+  }
+  process.exit(failed > 0 || empty ? 1 : 0);
 }
 
 if (cmd !== "validate") {

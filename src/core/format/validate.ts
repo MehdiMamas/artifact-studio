@@ -1,4 +1,4 @@
-// Validator V001-V020 (V021 needs the renderers and comes with issue C).
+// Validator V001-V020; V021 (PlantUML syntax) is raised by the renderer, src/core/render/plantuml.ts.
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

@@ -1,0 +1,61 @@
+// Turns a folder into render jobs: validate first, so frames with errors fail with their findings instead of rendering.
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { validate } from "../format/validate.ts";
+import type { Artifact, Finding, Page } from "../format/types.ts";
+import type { FrameJob, RenderResult } from "./render.ts";
+
+export interface Plan {
+  jobs: FrameJob[];
+  /** Frames the validator stopped, already as failed results. */
+  blocked: RenderResult[];
+  findings: Finding[];
+  artifacts: number;
+}
+
+const json = <T>(p: string): T => JSON.parse(readFileSync(p, "utf8").replace(/^﻿/, "")) as T;
+const fwd = (p: string) => p.split(sep).join("/");
+
+export function planRender(dir: string): Plan {
+  const top = resolve(dir);
+  const { findings, artifacts } = validate(top);
+  const errors = findings.filter((f) => f.severity === "error");
+  const manifests = readdirSync(top, { recursive: true, encoding: "utf8" })
+    .filter((f) => (f === "artifact.json" || f.endsWith(`${sep}artifact.json`)) && !/(^|[\\/])(node_modules|\.git)[\\/]/.test(f))
+    .map((f) => join(top, f))
+    .sort();
+  const jobs: FrameJob[] = [];
+  const blocked: RenderResult[] = [];
+  for (const manifest of manifests) {
+    const root = dirname(manifest);
+    const rel = fwd(relative(top, root));
+    const under = (f: Finding) => rel === "" || f.file === rel || f.file.startsWith(`${rel}/`);
+    const mine = errors.filter(under);
+    // An error with no page (bad manifest, nested root) means nothing in this artifact can be trusted.
+    if (mine.some((f) => !f.page)) continue;
+    let art: Artifact;
+    try {
+      art = json<Artifact>(manifest);
+    } catch {
+      continue;
+    }
+    const pages: Page[] = [];
+    for (const pid of art.pages ?? []) {
+      try {
+        pages.push(json<Page>(join(root, "pages", pid, "page.json")));
+      } catch {
+        /* the validator already reported it */
+      }
+    }
+    const frameIndex = new Map<string, string>();
+    for (const p of pages) for (const f of p.frames ?? []) frameIndex.set(fwd(relative(root, resolve(root, "pages", p.id, f.src))), `${p.id}/${f.id}`);
+    for (const p of pages)
+      for (const f of p.frames ?? []) {
+        const stop = mine.filter((x) => x.page === p.id && (x.frameId === f.id || !x.frameId));
+        if (stop.length)
+          blocked.push({ artifact: art.id, page: p.id, frameId: f.id, status: "failed", engine: "", width: f.w, height: f.h, diagnostics: [], findings: stop, cached: false, ms: 0 });
+        else jobs.push({ root, artifact: art.id, pageId: p.id, frame: f, frameIndex });
+      }
+  }
+  return { jobs, blocked, findings, artifacts };
+}

@@ -1,0 +1,409 @@
+// Deterministic render: one frame source -> PNG (2x, 1x, thumbnail), DOM snapshot, diagnostics.
+// One browser, a fresh context per frame, page JavaScript off, every request answered from the artifact or aborted.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { extname, join, posix, relative, resolve, sep } from "node:path";
+import { gzipSync } from "node:zlib";
+import MarkdownIt from "markdown-it";
+import { chromium } from "playwright";
+import type { Browser, BrowserContext, Page as PwPage, Route } from "playwright";
+import sharp from "sharp";
+import { realInside } from "../format/scan.ts";
+import type { Finding, Frame } from "../format/types.ts";
+import { diag, diagnose } from "./diagnose.ts";
+import type { Diagnostic } from "./diagnose.ts";
+import { compilePuml } from "./plantuml.ts";
+import { COLLECT, htmlLines } from "./snapshot.ts";
+import type { SnapNode, Snapshot } from "./snapshot.ts";
+
+/** Bump when anything that changes pixels or snapshots changes (flags, collector, pre-compile). */
+export const ENGINE_VERSION = "1";
+export const ORIGIN = "http://frame.invalid";
+export const CSP = "script-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
+const SETTLE_MS = 10_000;
+const HARD_KILL_MS = 30_000;
+const ASSET_MAX = 10 * 1024 * 1024;
+const ASSETS_MAX = 200;
+const RESTART_EVERY = 200;
+const SELF_CHECK_EVERY = 50;
+export const CHROMIUM_ARGS = ["--font-render-hinting=none", "--disable-lcd-text", "--disable-gpu", "--hide-scrollbars", "--force-color-profile=srgb"];
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
+  ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".json": "application/json",
+};
+
+export const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
+/** Git blob id, so keys match `git hash-object` and the stored history in #15. */
+export const blobSha = (b: Uint8Array) => createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex");
+
+export interface FrameJob {
+  root: string;
+  /** Artifact id, used for the output folder. */
+  artifact?: string;
+  pageId: string;
+  frame: Frame;
+  /** Artifact-relative path ("pages/v2/frames/cart.html") -> "v2/cart", for snapshot links. */
+  frameIndex?: Map<string, string>;
+}
+
+export interface RenderResult {
+  artifact?: string;
+  page: string;
+  frameId: string;
+  status: "ok" | "failed";
+  renderKey?: string;
+  engine: string;
+  png?: string;
+  png1x?: string;
+  thumb?: string;
+  snapshot?: string;
+  width: number;
+  height: number;
+  diagnostics: Diagnostic[];
+  /** Validator errors that stopped the render (V001-V021). */
+  findings: Finding[];
+  cached: boolean;
+  ms: number;
+}
+
+/** What one render produced, before it is stored. */
+export interface Rendered {
+  result: RenderResult;
+  png?: Buffer;
+  snap?: Snapshot;
+}
+
+const md = new MarkdownIt({ html: false, linkify: false });
+// Every block carries its source line, so snapshot nodes join to the .md line.
+md.core.ruler.push("src_line", (state) => {
+  for (const t of state.tokens) if (t.map && t.nesting >= 0 && t.type !== "inline") t.attrSet("data-src-line", String(t.map[0] + 1));
+});
+const MD_CSS =
+  "body{margin:0;padding:32px 40px;font:16px/1.6 system-ui,sans-serif;color:#17181A;background:#FFFFFF}img{max-width:100%}table{border-collapse:collapse}th,td{border:1px solid #DDDEDA;padding:4px 8px;text-align:left}code,pre{font-family:ui-monospace,monospace}";
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const centred = (img: string, title: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>html,body{margin:0;height:100%;background:#FFFFFF}body{display:grid;place-items:center}img{max-width:100%;max-height:100%}</style></head><body><img src="${esc(img)}" alt="${esc(title)}"></body></html>`;
+
+interface Prepared {
+  /** Artifact-relative path the main document is served at. */
+  mainPath: string;
+  main: Buffer;
+  /** Derived files (PlantUML output) served from memory, keyed by artifact-relative path. */
+  virtual: Map<string, Buffer>;
+  lines: (n: SnapNode, byPath: Map<string, number>) => number | undefined;
+  byPath: Map<string, number>;
+}
+
+async function prepare(job: FrameJob, srcRel: string, bytes: Buffer): Promise<Prepared | Finding> {
+  const ext = extname(srcRel).toLowerCase();
+  const noLines = () => undefined;
+  if (ext === ".html") {
+    return { mainPath: srcRel, main: bytes, virtual: new Map(), byPath: htmlLines(bytes.toString("utf8")), lines: (n, m) => m.get(n.path) };
+  }
+  if (ext === ".md") {
+    const css = existsSync(join(job.root, "shared", "markdown.css")) ? `<link rel="stylesheet" href="/shared/markdown.css">` : `<style>${MD_CSS}</style>`;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(job.frame.title)}</title>${css}</head><body><main>${md.render(bytes.toString("utf8"))}</main></body></html>`;
+    // Nearest block with a data-src-line gives the .md line.
+    return { mainPath: srcRel, main: Buffer.from(html), virtual: new Map(), byPath: new Map(), lines: (n) => n.facts.srcLine };
+  }
+  if (ext === ".svg") {
+    return { mainPath: `${srcRel}.html`, main: Buffer.from(centred(posix.basename(srcRel), job.frame.title)), virtual: new Map(), byPath: new Map(), lines: noLines };
+  }
+  // .puml
+  const r = await compilePuml(bytes.toString("utf8"));
+  if (!r.ok) {
+    if (r.crashed) throw new ProcessExit(r.message);
+    return { code: "V021", severity: "error", file: srcRel, line: r.line, page: job.pageId, frameId: job.frame.id, message: `${r.message}. Fix the diagram source.` };
+  }
+  return {
+    mainPath: `${srcRel}.html`,
+    main: Buffer.from(centred(`${posix.basename(srcRel)}.svg`, job.frame.title)),
+    virtual: new Map([[`${srcRel}.svg`, r.svg]]),
+    byPath: new Map(),
+    lines: noLines,
+  };
+}
+
+class ProcessExit extends Error {}
+class SettleTimeout extends Error {}
+
+const withTimeout = <T>(p: Promise<T>, ms: number, err: () => Error): Promise<T> => {
+  let t: NodeJS.Timeout | undefined;
+  return Promise.race([p, new Promise<T>((_, rej) => (t = setTimeout(() => rej(err()), ms)))]).finally(() => clearTimeout(t));
+};
+
+export interface RendererOptions {
+  /** Folder for PNGs and snapshots; nothing is written when unset. */
+  outDir?: string;
+  /** Frames rendered at once; default CPU count - 1. */
+  concurrency?: number;
+}
+
+export class Renderer {
+  private browser: Browser | undefined;
+  private launched = 0;
+  engine = "";
+  private opts: RendererOptions;
+  constructor(opts: RendererOptions = {}) {
+    this.opts = opts;
+  }
+
+  private async open(): Promise<Browser> {
+    if (this.browser?.isConnected()) return this.browser;
+    this.browser = await chromium.launch({ args: CHROMIUM_ARGS });
+    this.launched = 0;
+    // A pinned image sets STUDIO_ENGINE (image digest); anything else is an unpinned local engine with its own id.
+    this.engine = process.env.STUDIO_ENGINE ? `${process.env.STUDIO_ENGINE}+r${ENGINE_VERSION}` : `local-${process.platform}-chromium-${this.browser.version()}+r${ENGINE_VERSION}`;
+    return this.browser;
+  }
+
+  async close(): Promise<void> {
+    await this.browser?.close().catch(() => {});
+    this.browser = undefined;
+  }
+
+  /** Renders one frame. Timeouts and crashes are retried once, then the frame fails. */
+  async renderFrame(job: FrameJob): Promise<Rendered> {
+    const t0 = performance.now();
+    let last: Diagnostic | undefined;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await withTimeout(this.attempt(job, t0), HARD_KILL_MS, () => new ProcessExit(`render took over ${HARD_KILL_MS / 1000} s`));
+        if (r.result.status === "ok" || r.result.findings.length) return r;
+      } catch (e) {
+        if (e instanceof SettleTimeout) last = diag("D013", job.frame.id, `The page did not settle within ${SETTLE_MS / 1000} s (load and fonts); retried once.`);
+        else if (e instanceof ProcessExit || !this.browser?.isConnected()) {
+          last = diag("D016", job.frame.id, `The ${e instanceof ProcessExit ? "renderer" : "browser"} process exited (${(e as Error).message}); retried once.`);
+          if (!(e instanceof ProcessExit) || /took over/.test(e.message)) await this.close();
+        } else throw e;
+      }
+    }
+    return { result: this.failed(job, t0, last ? [last] : [], []) };
+  }
+
+  private failed(job: FrameJob, t0: number, diagnostics: Diagnostic[], findings: Finding[]): RenderResult {
+    return {
+      artifact: job.artifact, page: job.pageId, frameId: job.frame.id, status: "failed", engine: this.engine, width: job.frame.w, height: job.frame.h,
+      diagnostics, findings, cached: false, ms: Math.round(performance.now() - t0),
+    };
+  }
+
+  private async attempt(job: FrameJob, t0: number): Promise<Rendered> {
+    const { root, frame } = job;
+    const srcAbs = resolve(root, "pages", job.pageId, frame.src);
+    const srcRel = relative(root, srcAbs).split(sep).join("/");
+    if (!realInside(root, srcAbs)) {
+      const f: Finding = { code: "V014", severity: "error", file: srcRel, page: job.pageId, frameId: frame.id, message: "Frame source resolves outside the artifact root." };
+      return { result: this.failed(job, t0, [], [f]) };
+    }
+    const srcBytes = readFileSync(srcAbs);
+    const prep = await prepare(job, srcRel, srcBytes);
+    if ("code" in prep) return { result: this.failed(job, t0, [], [prep]) };
+
+    const browser = await this.open();
+    this.launched++;
+    const ctx = await browser.newContext({
+      viewport: { width: frame.w, height: frame.h },
+      deviceScaleFactor: 2,
+      locale: "en-US",
+      timezoneId: "UTC",
+      colorScheme: "light",
+      reducedMotion: "reduce",
+      javaScriptEnabled: false,
+      permissions: [],
+      serviceWorkers: "block",
+      acceptDownloads: false,
+    });
+    try {
+      const requests: Snapshot["requests"] = [];
+      const nav = { done: false };
+      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, nav));
+      const page = await ctx.newPage();
+      await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
+      const png = await page.screenshot({ clip: { x: 0, y: 0, width: frame.w, height: frame.h }, animations: "disabled", caret: "hide", type: "png" });
+      const raw = (await page.evaluate(COLLECT)) as Omit<Snapshot, "v" | "frame" | "requests" | "links"> & { frame: { scrollW: number; scrollH: number } };
+      const nodes = raw.nodes.map((n) => this.withSource(n, raw.nodes, srcRel, prep));
+      const snap: Snapshot = {
+        v: 1,
+        frame: { w: frame.w, h: frame.h, ...raw.frame },
+        lang: raw.lang,
+        nodes,
+        links: this.links(nodes, prep.mainPath, job.frameIndex),
+        requests,
+        fonts: raw.fonts,
+        truncated: raw.truncated,
+      };
+      const platformFonts = await this.platformFonts(ctx, page, nodes);
+      const stats = await sharp(png).stats();
+      const blank = stats.channels.every((c) => c.min === c.max);
+      const diagnostics = diagnose({ frameId: frame.id, snapshot: snap, blank, platformFonts });
+      const renderKey = sha256(
+        `engine:${this.engine}\nsize:${frame.w}x${frame.h}@2\nsrc:${blobSha(srcBytes)}\n` +
+          [...requests].sort((a, b) => a.path.localeCompare(b.path)).map((r) => `${r.path}:${r.blob}`).join("\n"),
+      );
+      return {
+        png,
+        snap,
+        result: {
+          artifact: job.artifact, page: job.pageId, frameId: frame.id, status: "ok", renderKey, engine: this.engine, png: `sha256:${sha256(png)}`,
+          width: frame.w, height: frame.h, diagnostics, findings: [], cached: false, ms: Math.round(performance.now() - t0),
+        },
+      };
+    } finally {
+      await ctx.close().catch(() => {});
+    }
+  }
+
+  private async settle(page: PwPage, url: string) {
+    const start = performance.now();
+    try {
+      await page.goto(url, { waitUntil: "load", timeout: SETTLE_MS });
+    } catch (e) {
+      if ((e as Error).name === "TimeoutError") throw new SettleTimeout();
+      throw e;
+    }
+    // Page JavaScript is off, so timers and animation frames never run; the screenshot itself waits for a fresh compositor frame.
+    await withTimeout(page.evaluate("document.fonts.ready.then(() => 1)"), Math.max(1, SETTLE_MS - (performance.now() - start)), () => new SettleTimeout());
+  }
+
+  /** Answers http://frame.invalid/<path> from the artifact (or derived files) with the CSP; aborts everything else. */
+  private async serve(route: Route, root: string, prep: Prepared, log: Snapshot["requests"], nav: { done: boolean }) {
+    const req = route.request();
+    const url = new URL(req.url());
+    const deny = (status: Snapshot["requests"][number]["status"], path: string) => {
+      log.push({ path, blob: "", status });
+      return route.abort("blockedbyclient");
+    };
+    // A second top-level navigation (meta refresh, form, target=_top) is answered 204, which leaves the rendered page in place; an abort would swap in an error page.
+    if (req.isNavigationRequest() && req.frame() === req.frame().page().mainFrame()) {
+      if (nav.done) {
+        log.push({ path: url.href.slice(0, 200), blob: "", status: "blocked" });
+        return route.fulfill({ status: 204, body: "" });
+      }
+      nav.done = true;
+    }
+    if (url.origin !== ORIGIN) return deny("blocked", url.href.slice(0, 200));
+    // URL parsing already removed "..", so the path stays under the origin root.
+    const rel = decodeURIComponent(url.pathname.slice(1));
+    const headers = { "content-security-policy": CSP, "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    const type = TYPES[extname(rel.endsWith(".html") ? rel : rel).toLowerCase()] ?? "application/octet-stream";
+    if (rel === prep.mainPath) return route.fulfill({ status: 200, body: prep.main, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+    const v = prep.virtual.get(rel);
+    if (v) return route.fulfill({ status: 200, body: v, headers: { ...headers, "content-type": type } });
+    const abs = resolve(root, ...rel.split("/"));
+    if (!existsSync(abs) || !statSync(abs).isFile()) return deny("missing", rel);
+    if (!realInside(root, abs)) return deny("blocked", rel);
+    if (statSync(abs).size > ASSET_MAX || log.length >= ASSETS_MAX) return deny("too-large", rel);
+    const body = readFileSync(abs);
+    log.push({ path: rel, blob: blobSha(body), status: "ok" });
+    return route.fulfill({ status: 200, body, headers: { ...headers, "content-type": type } });
+  }
+
+  private withSource(n: SnapNode, all: SnapNode[], file: string, prep: Prepared): SnapNode {
+    let line: number | undefined;
+    // Nodes the source does not hold directly (implied tags, markdown inline) take the nearest ancestor's line.
+    for (let p: SnapNode | undefined = n; p && line === undefined; p = p.parent === null ? undefined : all[p.parent]) line = prep.lines(p, prep.byPath);
+    return { ...n, src: line === undefined ? { file } : { file, line } };
+  }
+
+  private links(nodes: SnapNode[], mainPath: string, index?: Map<string, string>): Snapshot["links"] {
+    const out: Snapshot["links"] = [];
+    for (const n of nodes) {
+      const href = n.facts.href;
+      if (href === undefined) continue;
+      let target: string | undefined;
+      try {
+        const u = new URL(href, `${ORIGIN}/${mainPath}`);
+        if (u.origin === ORIGIN) target = index?.get(decodeURIComponent(u.pathname.slice(1)));
+      } catch {
+        /* unparsable href: kept without a frame */
+      }
+      out.push({ node: n.i, href, ...(target ? { frame: target } : {}), box: n.box });
+    }
+    return out;
+  }
+
+  /** Fonts the browser used, per requested non-generic family without a web font (one node each). */
+  private async platformFonts(ctx: BrowserContext, page: PwPage, nodes: SnapNode[]): Promise<Map<string, string[]>> {
+    const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z]+|emoji|math|fangsong)$/i;
+    const pick = new Map<string, SnapNode>();
+    for (const n of nodes) {
+      if (!n.text) continue;
+      const fam = n.style.fontFamily.split(",")[0]!.trim().replace(/^["']|["']$/g, "");
+      if (!GENERIC.test(fam) && !pick.has(fam)) pick.set(fam, n);
+    }
+    const out = new Map<string, string[]>();
+    if (!pick.size) return out;
+    const cdp = await ctx.newCDPSession(page);
+    try {
+      await cdp.send("DOM.enable");
+      await cdp.send("CSS.enable");
+      const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+      for (const [fam, n] of pick) {
+        const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: n.path });
+        if (!nodeId) continue;
+        const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+        out.set(fam, fonts.map((f) => f.familyName));
+      }
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+    return out;
+  }
+
+  /** Writes PNG (2x), 1x, 256 px thumbnail and gzipped snapshot; fills their SHA-256 into the result. */
+  async store(r: Rendered): Promise<RenderResult> {
+    const res = r.result;
+    if (!r.png || !r.snap) return res;
+    const png1x = await sharp(r.png).resize({ width: res.width }).png().toBuffer();
+    const thumb = await sharp(r.png).resize({ width: 256 }).png().toBuffer();
+    const snap = gzipSync(JSON.stringify(r.snap), { level: 9 });
+    res.png1x = `sha256:${sha256(png1x)}`;
+    res.thumb = `sha256:${sha256(thumb)}`;
+    res.snapshot = `sha256:${sha256(snap)}`;
+    // shortcut: files go under readable page/frame names; the content-addressed store (by SHA-256) and render cache come with #15.
+    if (this.opts.outDir) {
+      const dir = join(this.opts.outDir, res.artifact ?? "", res.page);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${res.frameId}.png`), r.png);
+      writeFileSync(join(dir, `${res.frameId}.1x.png`), png1x);
+      writeFileSync(join(dir, `${res.frameId}.thumb.png`), thumb);
+      writeFileSync(join(dir, `${res.frameId}.snapshot.json.gz`), snap);
+    }
+    return res;
+  }
+
+  /**
+   * Renders jobs on a pool (CPU count - 1 at once), restarting the browser every 200 frames.
+   * One frame in 50 is rendered twice; different PNGs add D014.
+   */
+  async renderAll(jobs: FrameJob[], onResult?: (r: RenderResult) => void): Promise<RenderResult[]> {
+    const n = Math.max(1, this.opts.concurrency ?? availableParallelism() - 1);
+    const results: RenderResult[] = new Array(jobs.length);
+    for (let start = 0; start < jobs.length; start += RESTART_EVERY) {
+      const chunk = jobs.slice(start, start + RESTART_EVERY);
+      let next = 0;
+      const worker = async () => {
+        while (next < chunk.length) {
+          const k = next++;
+          const idx = start + k;
+          const job = chunk[k]!;
+          const r = await this.renderFrame(job);
+          if (idx % SELF_CHECK_EVERY === 0 && r.result.status === "ok") {
+            const again = await this.renderFrame(job);
+            if (again.result.png !== r.result.png)
+              r.result.diagnostics.push(diag("D014", job.frame.id, `Rendering twice gave different images (${r.result.png} vs ${again.result.png ?? "failed"}); the engine is not deterministic here.`));
+          }
+          results[idx] = await this.store(r);
+          onResult?.(results[idx]!);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(n, chunk.length) }, worker));
+      await this.close();
+    }
+    return results;
+  }
+}
