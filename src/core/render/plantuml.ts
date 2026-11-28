@@ -58,7 +58,7 @@ export async function compilePuml(source: string): Promise<PumlResult> {
     p.on("close", (code) => {
       clearTimeout(timer);
       const text = Buffer.concat(err).toString("utf8").trim();
-      if (timedOut) return done({ ok: false, message: `PlantUML took over ${TIMEOUT_MS / 1000} s; simplify the diagram.` });
+      if (timedOut) return done({ ok: false, crashed: true, message: `PlantUML took over ${TIMEOUT_MS / 1000} s; simplify the diagram.` });
       if (code === 0) return done({ ok: true, svg: Buffer.concat(out) });
       // stderr is "ERROR\n<line>\n<message>..." or contains "Error line N".
       const m = /Error line (\d+)/.exec(text) ?? /^ERROR\r?\n(\d+)/.exec(text);

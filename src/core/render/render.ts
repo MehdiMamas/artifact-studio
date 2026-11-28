@@ -85,7 +85,7 @@ const MD_CSS =
   "body{margin:0;padding:32px 40px;font:16px/1.6 system-ui,sans-serif;color:#17181A;background:#FFFFFF}img{max-width:100%}table{border-collapse:collapse}th,td{border:1px solid #DDDEDA;padding:4px 8px;text-align:left}code,pre{font-family:ui-monospace,monospace}";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const centred = (img: string, title: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>html,body{margin:0;height:100%;background:#FFFFFF}body{display:grid;place-items:center}img{max-width:100%;max-height:100%}</style></head><body><img src="${esc(img)}" alt="${esc(title)}"></body></html>`;
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>html,body{margin:0;height:100%;background:#FFFFFF}body{display:grid;place-items:center}img{max-width:100vw;max-height:100vh}</style></head><body><img src="${esc(img)}" alt="${esc(title)}"></body></html>`;
 
 interface Prepared {
   /** Artifact-relative path the main document is served at. */
@@ -144,6 +144,7 @@ export interface RendererOptions {
 
 export class Renderer {
   private browser: Browser | undefined;
+  private launching: Promise<Browser> | undefined;
   private launched = 0;
   engine = "";
   private opts: RendererOptions;
@@ -151,8 +152,14 @@ export class Renderer {
     this.opts = opts;
   }
 
-  private async open(): Promise<Browser> {
-    if (this.browser?.isConnected()) return this.browser;
+  private open(): Promise<Browser> {
+    if (this.browser?.isConnected()) return Promise.resolve(this.browser);
+    // Workers start together; one shared launch keeps it to one browser.
+    this.launching ??= this.launch().finally(() => (this.launching = undefined));
+    return this.launching;
+  }
+
+  private async launch(): Promise<Browser> {
     this.browser = await chromium.launch({ args: CHROMIUM_ARGS });
     this.launched = 0;
     // A pinned image sets STUDIO_ENGINE (image digest); anything else is an unpinned local engine with its own id.
@@ -175,7 +182,7 @@ export class Renderer {
         if (r.result.status === "ok" || r.result.findings.length) return r;
       } catch (e) {
         if (e instanceof SettleTimeout) last = diag("D013", job.frame.id, `The page did not settle within ${SETTLE_MS / 1000} s (load and fonts); retried once.`);
-        else if (e instanceof ProcessExit || !this.browser?.isConnected()) {
+        else if (e instanceof ProcessExit || (this.browser && !this.browser.isConnected())) {
           last = diag("D016", job.frame.id, `The ${e instanceof ProcessExit ? "renderer" : "browser"} process exited (${(e as Error).message}); retried once.`);
           if (!(e instanceof ProcessExit) || /took over/.test(e.message)) await this.close();
         } else throw e;
@@ -287,7 +294,12 @@ export class Renderer {
     }
     if (url.origin !== ORIGIN) return deny("blocked", url.href.slice(0, 200));
     // URL parsing already removed "..", so the path stays under the origin root.
-    const rel = decodeURIComponent(url.pathname.slice(1));
+    let rel: string;
+    try {
+      rel = decodeURIComponent(url.pathname.slice(1));
+    } catch {
+      return deny("blocked", url.pathname.slice(0, 200)); // a malformed %-escape would otherwise throw inside Playwright's route handler
+    }
     const headers = { "content-security-policy": CSP, "cache-control": "no-store", "x-content-type-options": "nosniff" };
     const type = TYPES[extname(rel.endsWith(".html") ? rel : rel).toLowerCase()] ?? "application/octet-stream";
     if (rel === prep.mainPath) return route.fulfill({ status: 200, body: prep.main, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });

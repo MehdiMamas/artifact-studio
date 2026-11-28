@@ -11,6 +11,8 @@ export interface Diagnostic {
   file?: string;
   line?: number;
   message: string;
+  /** D007 only: false when the text sits over an image or gradient, so contrast was not measured. */
+  measured?: boolean;
 }
 
 export const KIND: Record<string, Kind> = {
@@ -68,7 +70,9 @@ export function diagnose({ frameId, snapshot: s, blank, platformFonts }: Diagnos
       d("D002", `<${n.tag}> is partly outside the frame (box ${x},${y} ${bw}×${bh}).`, n);
     if (n.clipped) d("D003", `Text in <${n.tag}> is cut off by its box; give it room or wrap it.`, n);
     if (n.tag === "img" && n.facts.natural && n.facts.natural[0] === 0) d("D005", `Image did not load; check its src.`, n);
-    if (n.text && n.facts.visible && !n.facts.ancestorBlend && n.style.background !== "image") {
+    if (n.text && n.facts.visible && !n.facts.ancestorBlend && n.style.background === "image")
+      out.push({ ...diag("D007", frameId, `Contrast not measured: text in <${n.tag}> is over an image or gradient.`, n), measured: false });
+    else if (n.text && n.facts.visible && !n.facts.ancestorBlend) {
       const ratio = contrast(n.style.color, n.style.background);
       const large = n.style.fontSize >= 24 || (n.style.fontSize >= 19 && n.style.fontWeight >= 700);
       const need = large ? 3 : 4.5;
@@ -77,8 +81,7 @@ export function diagnose({ frameId, snapshot: s, blank, platformFonts }: Diagnos
     if (n.tag === "img" && n.facts.alt === null) d("D008", `Image has no alt; add alt text, or alt="" if it is decoration.`, n);
     if ((n.a11y.role === "link" || n.a11y.role === "button") && !n.a11y.name) d("D008", `${n.a11y.role} has no accessible name; add text or aria-label.`, n);
     if (n.facts.control && !n.facts.labelled) d("D008", `Form control <${n.tag}> has no label; add a <label> or aria-label.`, n);
-    // Inline links inside running text are exempt (WCAG 2.5.8).
-    if (w <= 480 && (n.a11y.role === "link" || n.a11y.role === "button") && n.style.display !== "inline" && (bw < 24 || bh < 24))
+    if (w <= 480 && (n.a11y.role === "link" || n.a11y.role === "button") && (bw < 24 || bh < 24))
       d("D010", `${n.a11y.role} is ${bw}×${bh} px, under the 24×24 touch target.`, n);
   }
   const root = nodes[0];

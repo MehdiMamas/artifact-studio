@@ -49,17 +49,20 @@ if (cmd === "render") {
   } finally {
     await r.close();
   }
+  // Errors with no page stop a whole artifact before any frame is planned; they still fail the run.
+  const stopped = plan.findings.filter((f) => f.severity === "error" && !f.page);
   const failed = results.filter((x) => x.status === "failed").length;
-  const empty = plan.artifacts === 0;
-  if (values.json) console.log(JSON.stringify({ engine: r.engine, frames: results.length, failed, out, results }, null, 2));
+  const empty = plan.artifacts === 0 && !stopped.length;
+  if (values.json) console.log(JSON.stringify({ engine: r.engine, frames: results.length, failed, stopped, out, results }, null, 2));
   else {
+    for (const f of stopped) console.log(`error ${f.code} ${f.file}${f.line ? `:${f.line}` : ""} ${f.message}`);
     for (const x of results) {
       for (const f of x.findings) console.log(`error ${f.code} ${f.file}${f.line ? `:${f.line}` : ""} ${f.message}`);
-      for (const d of x.diagnostics) console.log(`${d.kind === "objective" ? "error" : "check"} ${d.code} ${x.page}/${x.frameId}${d.line ? ` line ${d.line}` : ""} ${d.message}`);
+      for (const d of x.diagnostics) console.log(`${d.measured === false ? "note " : d.kind === "objective" ? "error" : "check"} ${d.code} ${x.page}/${x.frameId}${d.line ? ` line ${d.line}` : ""} ${d.message}`);
     }
     console.log(empty ? "no artifact.json found" : `${results.length} frame(s), ${failed} failed, in ${Math.round(performance.now() - t0)} ms; engine ${r.engine || "not started"}${r.engine.startsWith("local-") ? " (unpinned)" : ""}; images in ${out}`);
   }
-  process.exit(failed > 0 || empty ? 1 : 0);
+  process.exit(failed > 0 || stopped.length || empty ? 1 : 0);
 }
 
 if (cmd !== "validate") {

@@ -69,6 +69,12 @@ export const COLLECT = `(() => {
     return { hex: "#" + p.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase(), a: p.length > 3 ? p[3] : 1 };
   };
   const px = (s) => parseFloat(s) || 0;
+  // Semi-transparent text: the colour seen is the text blended over the background.
+  const blendOver = (c, bg) => {
+    if (c.a >= 0.99 || bg === "image") return c.hex;
+    const ch = (h, k) => parseInt(h.slice(k, k + 2), 16);
+    return "#" + [1, 3, 5].map((k) => Math.round(ch(c.hex, k) * c.a + ch(bg, k) * (1 - c.a)).toString(16).padStart(2, "0")).join("").toUpperCase();
+  };
   const SKIP = new Set(["head", "script", "style", "meta", "link", "title", "template", "noscript", "base"]);
   const roleOf = (el) => {
     const r = el.getAttribute("role");
@@ -150,7 +156,7 @@ export const COLLECT = `(() => {
       text,
       style: {
         fontFamily: cs.fontFamily, fontSize: px(cs.fontSize), fontWeight: Number(cs.fontWeight) || 400, lineHeight: cs.lineHeight,
-        color: (rgb(cs.color) || { hex: "#000000" }).hex, background: bg || "#FFFFFF",
+        color: blendOver(rgb(cs.color) || { hex: "#000000", a: 1 }, bg || "#FFFFFF"), background: bg || "#FFFFFF",
         padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px),
         margin: [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px),
         border: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].map(px),

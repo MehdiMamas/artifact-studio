@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { chromium } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { writeFixture } from "../src/core/fixture/generate.ts";
 import { compareLines } from "../src/core/render/diagnose.ts";
 import { planRender } from "../src/core/render/jobs.ts";
@@ -98,7 +98,7 @@ describe("render outputs", () => {
 
 describe("diagnostics", () => {
   it("a clean frame has none", async () => {
-    expect(codes(await one(`<main style="padding:20px"><h1 style="margin:0">Title</h1><p>Body text.</p><a href="#x">Read more</a></main>`))).toEqual([]);
+    expect(codes(await one(`<main style="padding:20px"><h1 style="margin:0">Title</h1><p>Body text.</p><a href="#x" style="display:inline-block;padding:6px 8px">Read more</a></main>`))).toEqual([]);
   }, 30_000);
 
   const cases: [string, string, { w?: number; h?: number; head?: string }?][] = [
@@ -111,6 +111,8 @@ describe("diagnostics", () => {
     ["D007", `<p style="color:#CCCCCC">pale text</p>`],
     ["D008", `<button></button>`],
     ["D010", `<a href="#a" style="display:inline-block;width:12px;height:12px;font-size:8px">a</a>`],
+    ["D010", `<p>Read <a href="#a">x</a> here.</p>`],
+    ["D007", `<p style="color:rgba(0,0,0,0.2)">faint see-through text</p>`],
     ["D011", `<div style="height:20px">a</div><div style="height:20px;margin-left:2px">b</div>`],
     ["D012", ``],
     ["D015", Array.from({ length: 5100 }, () => "<i>.</i>").join("")],
@@ -135,6 +137,17 @@ describe("diagnostics", () => {
     const narrow = (await one(text, { w: 120, h: 600 })).snap!;
     expect(compareLines("f", wide, narrow).map((d) => d.code)).toEqual(["D009"]);
     expect(compareLines("f", wide, wide)).toEqual([]);
+  }, 30_000);
+
+  it("D007 reports text over a gradient as not measured, not as a failure", async () => {
+    const d = (await one(`<p style="background:linear-gradient(#000,#fff);color:#777">over a gradient</p>`)).result.diagnostics.filter((x) => x.code === "D007");
+    expect(d.map((x) => x.measured)).toEqual([false]);
+  }, 30_000);
+
+  it("a viewBox-only SVG fits its frame (no D001/D002)", async () => {
+    const root = art({ "pages/p/a.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100"/></svg>` });
+    const x = await r.renderFrame(job(root, "a.svg", 400, 300));
+    expect(codes(x).filter((c) => c === "D001" || c === "D002")).toEqual([]);
   }, 30_000);
 
   it("diagnostics point at the source line", async () => {
@@ -168,13 +181,15 @@ describe("sandbox: hostile frames render inert", () => {
     ["meta refresh", `<p>x</p>`, `<meta http-equiv="refresh" content="0;url=${base}/r">`],
     ["form and javascript: link", `<form action="${base}/post" method="post"><input name="a" aria-label="a" value="1"><button>go</button></form><a href="javascript:${PWN}">x</a>`],
     ["base href and srcset", `<img srcset="${base}/1x.png 1x, ${base}/2x.png 2x" alt=""><video poster="${base}/poster.png"></video>`, `<base href="${base}/">`],
+    ["malformed %-escape", `<table background="%E0%A4%A"><tr><td>x</td></tr></table><p style="background:image-set('%E0%A4%A' 1x)">y</p>`],
     ["../ escape", `<img src="../../../../../../secret.png" alt=""><img src="/..%2f..%2f..%2fsecret.png" alt=""><link rel="stylesheet" href="%2e%2e/%2e%2e/%2e%2e/x.css">`],
   ];
-  it("ten hostile HTML frames: no outside request, no DOM change", async () => {
+  it("eleven hostile HTML frames: no outside request, no DOM change, denials logged", async () => {
     for (const [name, body, head] of hostile()) {
       const x = await one(body, { head });
       expect([name, x.result.status]).toEqual([name, "ok"]);
       expect([name, x.snap!.nodes.some((n) => n.facts.id === "pwned")]).toEqual([name, false]);
+      if (name === "external image" || name === "meta refresh") expect([name, x.snap!.requests.some((q) => q.status === "blocked")]).toEqual([name, true]);
       for (const q of x.snap!.requests) if (q.status === "ok") expect([name, q.path.startsWith("pages/") || q.path.startsWith("shared/")]).toEqual([name, true]);
     }
     expect(hits).toBe(0);
@@ -246,3 +261,26 @@ it("studio render CLI writes PNG, 1x, thumbnail and snapshot and exits 0 on the 
   expect(j).toMatchObject({ frames: 6, failed: 0 });
   expect(readdirSync(join(out, "shop-blueprint", "v2")).sort().join(",")).toContain("cart.1x.png,cart.png,cart.snapshot.json.gz,cart.thumb.png");
 }, 120_000);
+
+it("renderAll starts one browser for all workers", async () => {
+  const root = art(Object.fromEntries([1, 2, 3, 4].map((k) => [`pages/p/f${k}.html`, page(`<p>${k}</p>`)])));
+  const many = new Renderer({ concurrency: 4 });
+  const spy = vi.spyOn(chromium, "launch");
+  try {
+    const out = await many.renderAll([1, 2, 3, 4].map((k) => job(root, `f${k}.html`, 400, 300, `f${k}`)));
+    expect(out.map((x) => x.status)).toEqual(["ok", "ok", "ok", "ok"]);
+    expect(spy).toHaveBeenCalledTimes(1);
+  } finally {
+    spy.mockRestore();
+    await many.close();
+  }
+}, 60_000);
+
+it("studio render fails, with the finding, when an artifact.json is broken", () => {
+  const dir = tmp();
+  mkdirSync(join(dir, "bad"));
+  writeFileSync(join(dir, "bad", "artifact.json"), "{");
+  const p = spawnSync(process.execPath, [CLI, "render", dir, "--out", tmp()], { encoding: "utf8", timeout: 60_000 });
+  expect(p.status).toBe(1);
+  expect(p.stdout).toMatch(/^error V\d{3} /m);
+}, 60_000);
