@@ -99,7 +99,7 @@ li i{font-style:normal;color:var(--muted)}
 <h3>Costs and limits</h3>
 <p>Sign-in requires a GitHub account. Sessions are a signed, HttpOnly, SameSite=Lax cookie holding a session id; user tokens are encrypted at rest and refreshed; the App's private key is read from a file outside the repository. The local product has no sign-in: it binds to 127.0.0.1 and serves only the repository it was started in.</p>
 <h3>Validation</h3>
-<p>M5 tests with two GitHub accounts: account B, not a collaborator, receives the "no access" screen for A's private project and a 404 from every API and image URL; removing the App from a repository makes it unreadable within one webhook delivery.</p>
+<p>M5 tests with two GitHub accounts: account B, not a collaborator, receives the "no access" screen for A's private project and a 404 from every API and image URL; removing the App from a repository makes it unreadable within one webhook delivery, or at the next 60 s poll without webhooks.</p>
 </article>
 
 <article data-decision="d11-hosting" data-status="superseded" data-superseded-by="d11-selfhost">
