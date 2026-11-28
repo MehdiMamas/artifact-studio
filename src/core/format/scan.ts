@@ -1,7 +1,9 @@
 // Source-only checks on one frame file: V012, V013, V014, V016, V017.
-// shortcut: linear hand tokenizer, not an HTML parser; upgrade to parse5 if a real frame fools it.
+// HTML and SVG are parsed with parse5 (WHATWG parser), so the scan sees the same tree and decoded attributes a browser does.
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, relative, resolve, sep } from "node:path";
+import { parse } from "parse5";
+import type { DefaultTreeAdapterMap } from "parse5";
 
 const DATA_MAX = 32 * 1024;
 const ASSET_MAX = 10 * 1024 * 1024;
@@ -17,64 +19,6 @@ interface Ref {
   url: string;
   idx: number;
   link: boolean;
-}
-
-const NAME = /[a-zA-Z][\w:-]*/y;
-
-// Linear tag tokenizer following the HTML spec's attribute states: a quote opens a value only in
-// "before attribute value" (right after a name's "="); elsewhere quotes and "=" are plain text. An unterminated
-// tag or quoted value ends the scan, as a browser would swallow the rest of the file into it.
-const St = { TagName: 0, BeforeName: 1, Name: 2, AfterName: 3, BeforeValue: 4, Unquoted: 5 } as const;
-const WS = /[\t\n\f\r ]/;
-function* tags(text: string): Generator<{ name: string; attrs: string; index: number }> {
-  let i = 0;
-  while ((i = text.indexOf("<", i)) !== -1) {
-    NAME.lastIndex = i + 1;
-    const m = NAME.exec(text);
-    if (!m) {
-      i++;
-      continue;
-    }
-    const start = i + 1 + m[0].length;
-    let j = start;
-    let st: number = St.TagName;
-    while (j < text.length && text[j] !== ">") {
-      const c = text[j]!;
-      const ws = WS.test(c);
-      switch (st) {
-        case St.TagName: // rest of the tag name, e.g. the ="x of <p="x>
-          if (ws || c === "/") st = St.BeforeName;
-          break;
-        case St.BeforeName: // "=" here starts a name, it is not an assignment
-          if (!ws && c !== "/") st = St.Name;
-          break;
-        case St.Name:
-          if (ws) st = St.AfterName;
-          else if (c === "/") st = St.BeforeName;
-          else if (c === "=") st = St.BeforeValue;
-          break;
-        case St.AfterName:
-          if (c === "/") st = St.BeforeName;
-          else if (c === "=") st = St.BeforeValue;
-          else if (!ws) st = St.Name;
-          break;
-        case St.BeforeValue:
-          if (c === '"' || c === "'") {
-            j = text.indexOf(c, j + 1);
-            if (j === -1) return;
-            st = St.BeforeName; // after a quoted value anything but ws, "/" or ">" starts a new name
-          } else if (!ws) st = St.Unquoted;
-          break;
-        case St.Unquoted: // quotes and "=" are plain text here
-          if (ws) st = St.BeforeName;
-          break;
-      }
-      j++;
-    }
-    if (j >= text.length) return;
-    yield { name: m[0], attrs: text.slice(start, j), index: i };
-    i = j + 1;
-  }
 }
 
 /** True when the real path of p (links resolved) is inside the real artifact root. */
@@ -111,36 +55,43 @@ const cssRefs = (text: string): Ref[] => {
   return out;
 };
 
+type PNode = DefaultTreeAdapterMap["node"];
+const URL_ATTRS = new Set(["href", "src", "poster", "action", "formaction", "data", "xlink:href"]);
+
 function htmlScan(text: string, hits: Hit[]): Ref[] {
   const refs: Ref[] = [];
   const bad = (idx: number, what: string) =>
     hits.push({ code: "V012", line: lineOf(text, idx), message: `${what} is not allowed in a frame; remove it.` });
-  for (const t of tags(text)) {
-    const tag = t.name.toLowerCase();
-    if (tag === "script" || tag === "iframe" || tag === "object" || tag === "embed") bad(t.index, `<${tag}>`);
-    const attrs = [...t.attrs.matchAll(/([^\s"'<>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g)].map((a) => ({
-      name: a[1]!.toLowerCase(),
-      value: (a[2] ?? "").replace(/^["']|["']$/g, ""),
-    }));
+  // Iterative walk (no recursion limit on deep nesting) over the whole tree, <template> content included.
+  const stack: PNode[] = [parse(text, { sourceCodeLocationInfo: true })];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if ("content" in n) stack.push(n.content);
+    if ("childNodes" in n) for (let i = n.childNodes.length - 1; i >= 0; i--) stack.push(n.childNodes[i]!);
+    if (!("tagName" in n)) continue;
+    const idx = n.sourceCodeLocation?.startOffset ?? 0;
+    // Local name: SVG/MathML elements may carry a prefix, e.g. <x:script>.
+    const tag = n.tagName.slice(n.tagName.lastIndexOf(":") + 1).toLowerCase();
+    if (tag === "script" || tag === "iframe" || tag === "object" || tag === "embed") bad(idx, `<${tag}>`);
+    const attrs = n.attrs.map((a) => ({ name: (a.prefix ? `${a.prefix}:${a.name}` : a.name).toLowerCase(), value: a.value }));
     for (const a of attrs) {
-      if (a.name.startsWith("on")) bad(t.index, `Event handler attribute ${a.name}`);
-      if (["href", "src", "poster", "action", "data", "xlink:href"].includes(a.name))
-        refs.push({ url: a.value, idx: t.index, link: tag === "a" && a.name === "href" });
+      if (a.name.startsWith("on")) bad(idx, `Event handler attribute ${a.name}`);
+      if (URL_ATTRS.has(a.name)) refs.push({ url: a.value, idx, link: tag === "a" && a.name === "href" });
       if (a.name === "srcset")
-        for (const c of a.value.split(",")) refs.push({ url: c.trim().split(/\s+/)[0] ?? "", idx: t.index, link: false });
+        for (const c of a.value.split(",")) refs.push({ url: c.trim().split(/\s+/)[0] ?? "", idx, link: false });
     }
-    if (tag === "meta" && attrs.some((a) => a.name === "http-equiv" && a.value.toLowerCase() === "refresh"))
-      bad(t.index, "<meta http-equiv=refresh>");
+    if (tag === "meta" && attrs.some((a) => a.name === "http-equiv" && a.value.trim().toLowerCase() === "refresh"))
+      bad(idx, "<meta http-equiv=refresh>");
   }
   return refs;
 }
 
-// Markdown: inline links/images, reference definitions, autolinks; raw HTML goes through htmlScan.
-function mdScan(text: string, hits: Hit[]): Ref[] {
+// Markdown: inline links/images, reference definitions, autolinks. Raw HTML is not scanned: the renderer uses markdown-it with html:false, so it never runs.
+function mdScan(text: string): Ref[] {
   const inline = [...text.matchAll(/(!?)\[[^\]]*\]\(\s*<?([^)\s>]*)/g)].map((m) => ({ url: m[2]!, idx: m.index, link: m[1] === "" }));
   const defs = [...text.matchAll(/^ {0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]*)/gm)].map((m) => ({ url: m[1]!, idx: m.index, link: false }));
   const autos = [...text.matchAll(/<([a-z][a-z0-9+.-]*:[^\s<>]*)>/gi)].map((m) => ({ url: m[1]!, idx: m.index, link: false }));
-  return [...inline, ...defs, ...autos, ...htmlScan(text, hits)];
+  return [...inline, ...defs, ...autos];
 }
 
 export function scanFrame(opts: {
@@ -151,11 +102,16 @@ export function scanFrame(opts: {
   const { root, file, frameFiles } = opts;
   const hits: Hit[] = [];
   if (!realInside(root, file)) return [{ code: "V014", message: "Frame file resolves outside the artifact root through a link; keep it inside." }];
-  const text = readFileSync(file, "utf8");
+  const buf = readFileSync(file);
   const ext = extname(file).toLowerCase();
+  if ([".html", ".svg", ".md"].includes(ext) && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff) || buf.includes(0)))
+    return [{ code: "V012", message: "Frame must be UTF-8 text; UTF-16 or binary content hides code from the scan." }];
+  const text = buf.toString("utf8");
+  if (ext === ".svg" && /<!(doctype|entity)/i.test(text))
+    return [{ code: "V012", line: lineOf(text, text.search(/<!(doctype|entity)/i)), message: "DOCTYPE/ENTITY is not allowed in an SVG frame; remove it." }];
   let refs: Ref[] = [];
   if (ext === ".html" || ext === ".svg") refs = [...htmlScan(text, hits), ...cssRefs(text)];
-  else if (ext === ".md") refs = mdScan(text, hits);
+  else if (ext === ".md") refs = mdScan(text);
   else if (ext === ".puml") {
     for (const m of text.matchAll(/^\s*!include\w*/gim))
       hits.push({ code: "V013", line: lineOf(text, m.index), message: "!include is not allowed in PlantUML; put the diagram in one file." });
@@ -169,7 +125,8 @@ export function scanFrame(opts: {
   };
 
   const handle = (r: Ref, from: string, src: string, nested: boolean) => {
-    const u = r.url.trim();
+    // As the WHATWG URL parser does: drop leading C0 controls/spaces and tab/newline/CR anywhere, so "java\tscript:" is seen.
+    const u = r.url.replace(/^[\u0000- ]+/, "").replace(/[\t\n\r]/g, "").trim();
     const line = nested ? undefined : lineOf(src, r.idx);
     const where = nested ? ` (in ${relative(root, from).split(sep).join("/")})` : "";
     const hit = (code: string, message: string) => hits.push({ code, line, message: message + where });

@@ -179,6 +179,55 @@ describe("hardening", () => {
     expect(lines.at(-1)).toBe(40001);
   });
 
+  // Bypasses a browser would run but a hand tokenizer misses.
+  it.each([
+    ["raw-text style", `<style><a x="</style><script>alert(1)</script>`],
+    ["raw-text title", `<title><a x="</title><img src=x onerror=alert(1)><p y="">`],
+    ["comment", `<!-- <a x=" --><script>alert(1)</script>`],
+    ["dot in tag name", `<p.a=" onclick=alert(1) ">`],
+    ["nbsp in value", `<p a=b c=" onclick=alert(1) ">`],
+    ["vt in value", `<p a=b\u000bc=" onclick=alert(1) ">`],
+    ["char-ref scheme", `<form action="&#x6A;avascript:alert(1)"><button>`],
+    ["tab in scheme", `<a href="java\tscript:alert(1)">x</a>`],
+    ["newline in scheme", `<a href="\u0001 java\nscript:alert(1)">x</a>`],
+    ["char-ref refresh", `<meta http-equiv="&#114;efresh" content="0;url=x">`],
+    ["formaction", `<button formaction="javascript:alert(1)">`],
+    ["template content", `<template><script>1</script></template>`],
+  ])("html bypass: %s gives V012", (_n, frame) => {
+    const s = sample();
+    s.addFrame("frames/a.html", frame);
+    expect(codes(s)).toContain("V012");
+  });
+
+  it.each([
+    ["prefixed script", `<x:script xmlns:x="http://www.w3.org/2000/svg">alert(1)</x:script>`],
+    ["script in svg style", `<svg xmlns="http://www.w3.org/2000/svg"><style><script>alert(1)</script></style></svg>`],
+    ["entity", `<!DOCTYPE svg [<!ENTITY x "&#60;script ...&#62;">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>`],
+    ["doctype", `<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>`],
+  ])("svg bypass: %s gives V012", (_n, frame) => {
+    const s = sample();
+    s.addFrame("frames/a.svg", frame);
+    expect(codes(s)).toContain("V012");
+  });
+
+  it.each([
+    ["UTF-16 LE BOM", Buffer.from("﻿<p>x</p>", "utf16le")],
+    ["UTF-16 BE BOM", Buffer.from([0xfe, 0xff, 0, 0x3c, 0, 0x70])],
+    ["NUL byte", Buffer.from("<p>x</p>\0<script>1</script>")],
+  ])("frame with %s gives V012", (_n, bytes) => {
+    for (const f of ["frames/a.html", "frames/a.svg", "frames/a.md"]) {
+      const s = sample();
+      s.addFrame(f, bytes);
+      expect(codes(s)).toContain("V012");
+    }
+  });
+
+  it("markup text inside an attribute value is not a tag", () => {
+    const s = sample();
+    s.addFrame("frames/a.html", `<p title="<script>">x</p>`);
+    expect(codes(s)).not.toContain("V012");
+  });
+
   it("still finds tags after quotes and attributes", () => {
     const s = sample();
     s.addFrame("frames/a.html", html(`<p title='a>b' onclick="x">hi</p><script>1</script>`));
@@ -186,16 +235,17 @@ describe("hardening", () => {
   });
 
   it.each([
-    ["raw <script>", "<script>alert(1)</script>", "V012"],
-    ["raw on* handler", '<p onclick="x">hi</p>', "V012"],
-    ["raw remote src", '<img src="https://e.com/x.png">', "V013"],
+    // Raw HTML in markdown is not scanned: the renderer uses markdown-it with html:false, so it never runs.
+    ["raw <script>", "<script>alert(1)</script>", null],
+    ["raw on* handler", '<p onclick="x">hi</p>', null],
+    ["raw remote src", '<img src="https://e.com/x.png">', null],
     ["reference definition, remote", "[a][id]\n\n[id]: https://e.com/x\n", "V013"],
     ["reference definition, outside", "[a][id]\n\n[id]: ../../../../x.png\n", "V014"],
     ["autolink", "see <https://e.com/x>\n", "V013"],
   ])("markdown %s gives %s", (_n, md, code) => {
     const s = sample();
     s.addFrame("frames/a.md", md);
-    expect(codes(s)).toEqual([code]);
+    expect(codes(s)).toEqual(code ? [code] : []);
   });
 
   it("a directory link out of the root gives V014 and leaks nothing", () => {
