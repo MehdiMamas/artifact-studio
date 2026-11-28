@@ -22,7 +22,14 @@ if (!existsSync(dir)) {
   process.exit(2);
 }
 
-const { findings, artifacts } = validate(dir, { base: values.base });
+let result: ReturnType<typeof validate>;
+try {
+  result = validate(dir, { base: values.base });
+} catch (e) {
+  console.error(`studio: ${(e as Error).message}`);
+  process.exit(2);
+}
+const { findings, artifacts } = result;
 const errors = findings.filter((f) => f.severity === "error").length;
 const warnings = findings.length - errors;
 // An empty run is a failure: a typo in the path must not look like a pass.

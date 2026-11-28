@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -128,5 +128,85 @@ describe("studio validate CLI", () => {
     const s = sample();
     expect(run(s.tmp, "--json").status).toBe(0); // tmp contains art/
     expect(run(join(s.art, "shared")).status).toBe(1);
+  });
+});
+
+describe("hardening", () => {
+  const codes = (s: S) => [...new Set(validate(s.art).findings.map((f) => f.code))];
+
+  it("scans a 60k unterminated-tag frame in under 1 s", () => {
+    const s = sample();
+    s.addFrame("frames/a.html", "<a ".repeat(60000)); // no ">" anywhere, or the first tag matches to the end
+    const t = Date.now();
+    validate(s.art);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
+  it("still finds tags after quotes and attributes", () => {
+    const s = sample();
+    s.addFrame("frames/a.html", html(`<p title='a>b' onclick="x">hi</p><script>1</script>`));
+    expect(validate(s.art).findings.map((f) => f.message).join("\n")).toMatch(/onclick[\s\S]*<script>/);
+  });
+
+  it.each([
+    ["raw <script>", "<script>alert(1)</script>", "V012"],
+    ["raw on* handler", '<p onclick="x">hi</p>', "V012"],
+    ["raw remote src", '<img src="https://e.com/x.png">', "V013"],
+    ["reference definition, remote", "[a][id]\n\n[id]: https://e.com/x\n", "V013"],
+    ["reference definition, outside", "[a][id]\n\n[id]: ../../../../x.png\n", "V014"],
+    ["autolink", "see <https://e.com/x>\n", "V013"],
+  ])("markdown %s gives %s", (_n, md, code) => {
+    const s = sample();
+    s.addFrame("frames/a.md", md);
+    expect(codes(s)).toEqual([code]);
+  });
+
+  it("a directory link out of the root gives V014 and leaks nothing", () => {
+    const s = sample();
+    const out = join(s.tmp, "outside");
+    mkdirSync(out);
+    writeFileSync(join(out, "secret.md"), "SECRETCONTENT");
+    writeFileSync(join(out, "x.png"), "png");
+    writeFileSync(join(out, "bad.css"), "a{background:url(https://e.com/SECRETURL)}");
+    symlinkSync(out, join(s.art, "pages/v1/frames/link"), "junction");
+    s.edit((p) => p.frames.push({ id: "lnk", title: "L", src: "frames/link/secret.md", x: 0, y: 900, w: 400, h: 300 }));
+    s.addFrame("frames/a.html", html('<img src="link/x.png"><link rel="stylesheet" href="link/bad.css">'));
+    const { findings } = validate(s.art);
+    expect(findings.filter((f) => f.code === "V014").length).toBeGreaterThanOrEqual(3);
+    expect(findings.map((f) => f.code)).not.toContain("V013");
+    expect(JSON.stringify(findings)).not.toMatch(/SECRET/);
+  });
+
+  it("--base with a non-object frames list does not crash", () => {
+    const s = sample();
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: s.art, stdio: "ignore" });
+    g("init", "-q");
+    s.w("pages/v1/page.json", '{"id":"v1","frames":5}');
+    g("add", ".");
+    g("commit", "-q", "-m", "old");
+    cpSync(join(VALID, "pages/v1/page.json"), join(s.art, "pages/v1/page.json"));
+    expect(() => validate(s.art, { base: "HEAD" })).not.toThrow();
+  });
+
+  it("rejects a --base that looks like an option", () => {
+    expect(() => validate(VALID, { base: "--output=x" })).toThrow(/git revision/);
+    const r = spawnSync(process.execPath, [CLI, "validate", VALID, "--base=--output=x"], { encoding: "utf8" });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/git revision/);
+  });
+
+  it("does not read a css asset over 10 MB, caps manifests, strips a BOM", () => {
+    const s = sample();
+    s.w("pages/v1/shared/big.css", `a{background:url(https://e.com/x)}` + " ".repeat(10 * 1024 * 1024));
+    s.addFrame("frames/a.html", html('<link rel="stylesheet" href="../shared/big.css">'));
+    expect(codes(s)).toEqual(["V017"]);
+
+    const t = sample();
+    t.w("pages/v1/page.json", " ".repeat(1024 * 1024 + 1));
+    expect(validate(t.art).findings[0]).toMatchObject({ code: "V001", message: expect.stringContaining("1 MB") });
+
+    const u = sample();
+    u.w("artifact.json", "﻿" + readFileSync(join(u.art, "artifact.json"), "utf8"));
+    expect(validate(u.art).findings).toEqual([]);
   });
 });

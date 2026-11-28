@@ -3,7 +3,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
-import { scanFrame } from "./scan.ts";
+import { realInside, scanFrame } from "./scan.ts";
 import type { Artifact, Finding, Frame, Page, Severity } from "./types.ts";
 
 const SCHEMA_DIR = resolve(import.meta.dirname, "../../../schema");
@@ -14,6 +14,7 @@ const checkPage = ajv.compile(schema("page.v1.json"));
 
 const EXTS = new Set([".html", ".md", ".svg", ".puml"]);
 const SOURCE_MAX = 2 * 1024 * 1024;
+const JSON_MAX = 1024 * 1024;
 const SKIP_DIRS = new Set([".git", "node_modules"]);
 
 const posix = (p: string) => p.split(sep).join("/");
@@ -41,6 +42,7 @@ export interface Options {
 }
 
 export function validate(rootDir: string, opts: Options = {}): { findings: Finding[]; artifacts: number } {
+  if (opts.base?.startsWith("-")) throw new Error(`--base "${opts.base}" must be a git revision, not an option.`);
   const top = resolve(rootDir);
   const findings: Finding[] = [];
   const rel = (abs: string) => posix(relative(top, abs));
@@ -53,9 +55,17 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
   ) => findings.push({ code, severity, file: rel(abs), ...extra, message });
 
   // Reads and parses a manifest; V001 on bad JSON (message carries line and column).
-  const readJson = (abs: string, page?: string): unknown => {
+  const readJson = (abs: string, root: string, page?: string): unknown => {
     try {
-      return JSON.parse(readFileSync(abs, "utf8"));
+      if (!realInside(root, abs)) {
+        add("V014", "error", abs, "File resolves outside the artifact root through a link; keep it inside.", { page });
+        return undefined;
+      }
+      if (statSync(abs).size > JSON_MAX) {
+        add("V001", "error", abs, "Not valid JSON: file is over 1 MB; shrink it.", { page });
+        return undefined;
+      }
+      return JSON.parse(readFileSync(abs, "utf8").replace(/^﻿/, ""));
     } catch (e) {
       const msg = (e as Error).message;
       const m = /line (\d+) column (\d+)/.exec(msg);
@@ -101,7 +111,7 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
       add("V020", "error", manifest, "This artifact root is inside another artifact root; move it out or delete it.");
       continue;
     }
-    const data = readJson(manifest) as Artifact | undefined;
+    const data = readJson(manifest, root) as Artifact | undefined;
     if (data === undefined) continue;
     const sv = (data as Partial<Artifact> | null)?.schemaVersion;
     if (sv !== 1) {
@@ -141,7 +151,7 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
       add("V005", "error", a.manifest, `Page "${pid}" is listed but pages/${pid}/page.json is missing; add it or remove the page from pages.`, { page: pid });
       return;
     }
-    const page = readJson(pageFile, pid) as Page | undefined;
+    const page = readJson(pageFile, a.root, pid) as Page | undefined;
     if (page === undefined || schemaErrors(checkPage, page, pageFile, pid)) return;
     if (page.id !== pid) {
       add("V005", "error", pageFile, `Page id "${page.id}" must equal its folder name "${pid}".`, { page: pid });
@@ -196,6 +206,10 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
         add("V007", "error", pageFile, `Frame "${f.id}" src "${f.src}" does not exist; add the file or fix src.`, ctx);
         continue;
       }
+      if (!realInside(a.root, file)) {
+        add("V014", "error", pageFile, `Frame "${f.id}" src "${f.src}" resolves outside the artifact root through a link; keep it inside.`, ctx);
+        continue;
+      }
       if (statSync(file).size > SOURCE_MAX) {
         err("V017", `Frame source is over 2 MB; split it or shrink it.`);
         continue;
@@ -229,6 +243,7 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
         let before: Page | undefined;
         try {
           before = JSON.parse(old) as Page;
+          if (!Array.isArray(before?.frames)) before = undefined;
         } catch {
           /* old commit invalid: nothing to compare */
         }
