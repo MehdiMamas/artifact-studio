@@ -30,7 +30,7 @@ li i{font-style:normal;color:var(--muted)}
 .st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
 </style>
 </helmet>
-<div data-page="v2" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2530px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2540px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">Decisions 7 to 13 · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Decisions 7 to 13: diffing, agents, reviews, sign-in, self-hosting, build order, blueprint repository</h1>
 <p style="max-width:1050px">Same record shape as <a href="v2-Decisions.dc.html">Decisions 1 to 6</a>. Sources on <a href="v2-Sources.dc.html">Sources</a>.</p>
@@ -133,9 +133,9 @@ li i{font-style:normal;color:var(--muted)}
 </ul>
 <h3>Costs and limits</h3>
 <p>No hosting cost. Each operator needs a machine with Docker (or Node), about 1 GB of free memory while rendering, and does their own backup of <code>studio.db</code> and updates. If hosting comes back it must be free and under <code>mehdimamas.dev</code>; that domain's DNS is at Google, not Cloudflare. See <a href="v2-Deploy.dc.html">Deploy</a>.</p>
-<p>Webhooks are optional. Without a public HTTPS URL a run polls each connected repository with <code>git fetch</code> every 60 s, so push to viewable is 90 s or less there; with a public URL, webhooks give under 60 s. GitHub sign-in works on localhost, because the OAuth callback may be <code>http://127.0.0.1</code>. For friends to open someone's install, the operator gives it a public HTTPS URL; how (reverse proxy, tunnel, their own server) is the operator's choice.</p>
+<p>Webhooks are optional. Without a public HTTPS URL a run polls each connected repository with <code>git fetch</code> every 60 s, so push to viewable takes about 2 min (60 s poll + up to 60 s render) there; with a public URL, webhooks give under 60 s. GitHub sign-in works on localhost, because the OAuth callback may be <code>http://127.0.0.1</code>. For friends to open someone's install, the operator gives it a public HTTPS URL; how (reverse proxy, tunnel, their own server) is the operator's choice.</p>
 <h3>Validation</h3>
-<p>M5: on a clean machine both <code>docker compose up -d</code> and <code>npx artifact-studio serve</code> reach a working install; a second person creates their own GitHub App from the manifest; with no public URL a push is viewable in 90 s or less by polling, and sign-in works on localhost.</p>
+<p>M5: on a clean machine both <code>docker compose up -d</code> and <code>npx artifact-studio serve</code> reach a working install; a second person creates their own GitHub App from the manifest; with no public URL a push is viewable in about 2 min (60 s poll + up to 60 s render) by polling, and sign-in works on localhost.</p>
 </article>
 
 
@@ -176,7 +176,7 @@ li i{font-style:normal;color:var(--muted)}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2530}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2540}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};
