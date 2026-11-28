@@ -56,7 +56,22 @@ export function realInside(root: string, p: string): boolean {
   }
 }
 
-const lineOf = (text: string, idx: number) => text.slice(0, idx).split("\n").length;
+// Line starts are indexed once per text, so many hits in a big frame stay linear.
+let lineText: string | undefined;
+let lineStarts: number[] = [];
+const lineOf = (text: string, idx: number) => {
+  if (text !== lineText) {
+    lineText = text;
+    lineStarts = [0];
+    for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) lineStarts.push(i + 1);
+  }
+  let lo = 0, hi = lineStarts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (lineStarts[mid]! <= idx) lo = mid; else hi = mid - 1;
+  }
+  return lo + 1;
+};
 
 const cssRefs = (text: string): Ref[] => {
   const out: Ref[] = [];

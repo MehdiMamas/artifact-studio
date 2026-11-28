@@ -142,6 +142,17 @@ describe("hardening", () => {
     expect(Date.now() - t).toBeLessThan(1000);
   });
 
+  it("reports 40k findings in a big frame in under 1 s, with right line numbers", () => {
+    const s = sample();
+    s.addFrame("frames/a.html", "<p>x</p>\n" + "<script></script>\n".repeat(40000));
+    const t = Date.now();
+    const lines = validate(s.art).findings.filter((f) => f.code === "V012").map((f) => f.line);
+    expect(Date.now() - t).toBeLessThan(1000);
+    expect(lines.length).toBe(40000);
+    expect(lines[0]).toBe(2);
+    expect(lines.at(-1)).toBe(40001);
+  });
+
   it("still finds tags after quotes and attributes", () => {
     const s = sample();
     s.addFrame("frames/a.html", html(`<p title='a>b' onclick="x">hi</p><script>1</script>`));
