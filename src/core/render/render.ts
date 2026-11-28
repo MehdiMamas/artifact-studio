@@ -13,6 +13,7 @@ import { realInside } from "../format/scan.ts";
 import type { Finding, Frame } from "../format/types.ts";
 import { diag, diagnose } from "./diagnose.ts";
 import type { Diagnostic } from "./diagnose.ts";
+import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
@@ -38,6 +39,36 @@ const TYPES: Record<string, string> = {
 export const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 /** Git blob id, so keys match `git hash-object` and the stored history in #15. */
 export const blobSha = (b: Uint8Array) => createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex");
+
+type ReqStatus = Snapshot["requests"][number]["status"];
+/** One thing a render read besides its source. `local` deps are artifact paths whose blob can be read again; the rest (outside URLs, blocked navigations) follow from the source alone. */
+export interface Dep {
+  path: string;
+  blob: string;
+  local: boolean;
+}
+
+/** Render key: engine, size, source blob and dependency blobs. Built from blob ids, so a frame whose inputs did not change keeps its key across commits. */
+export const renderKey = (engine: string, w: number, h: number, srcBlob: string, deps: Pick<Dep, "path" | "blob">[]) =>
+  sha256(`engine:${engine}\nsize:${w}x${h}@2\nsrc:${srcBlob}\n` + [...deps].sort((a, b) => a.path.localeCompare(b.path)).map((r) => `${r.path}:${r.blob}`).join("\n"));
+
+/** Reads an artifact-relative path the way the frame server answers it. */
+export function readDep(root: string, rel: string): { status: ReqStatus; body?: Buffer } {
+  const abs = resolve(root, ...rel.split("/"));
+  // A link inside the root is judged by its target without saying whether an outside target exists.
+  if (!lstatSync(abs, { throwIfNoEntry: false })) return { status: "missing" };
+  if (!existsSync(abs) || !realInside(root, abs)) return { status: "blocked" };
+  const st = statSync(abs);
+  if (!st.isFile()) return { status: "missing" };
+  if (st.size > ASSET_MAX) return { status: "too-large" };
+  return { status: "ok", body: readFileSync(abs) };
+}
+
+/** The blob a local dep has in this checkout now ("" when it would not be served). */
+export const depBlob = (root: string, rel: string) => {
+  const d = readDep(root, rel);
+  return d.body ? blobSha(d.body) : "";
+};
 
 export interface FrameJob {
   root: string;
@@ -74,6 +105,9 @@ export interface Rendered {
   result: RenderResult;
   png?: Buffer;
   snap?: Snapshot;
+  /** Source blob and what the render read, for the render cache. */
+  srcBlob?: string;
+  deps?: Dep[];
 }
 
 const md = new MarkdownIt({ html: false, linkify: false });
@@ -167,6 +201,12 @@ export class Renderer {
     return this.browser;
   }
 
+  /** Engine id; launches the browser when no pinned image names it. */
+  async engineId(): Promise<string> {
+    if (!this.engine) await this.open();
+    return this.engine;
+  }
+
   async close(): Promise<void> {
     await this.browser?.close().catch(() => {});
     this.browser = undefined;
@@ -226,8 +266,11 @@ export class Renderer {
     });
     try {
       const requests: Snapshot["requests"] = [];
+      const deps: Dep[] = [];
+      // The markdown wrapper looks for shared/markdown.css before any request, so its absence is an input too.
+      if (extname(srcRel).toLowerCase() === ".md" && !existsSync(join(root, "shared", "markdown.css"))) deps.push({ path: "shared/markdown.css", blob: "", local: true });
       const nav = { done: false };
-      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, nav));
+      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, deps, nav));
       const page = await ctx.newPage();
       await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
       const png = await page.screenshot({ clip: { x: 0, y: 0, width: frame.w, height: frame.h }, animations: "disabled", caret: "hide", type: "png" });
@@ -247,15 +290,14 @@ export class Renderer {
       const stats = await sharp(png, { limitInputPixels: false }).stats();
       const blank = stats.channels.every((c) => c.min === c.max);
       const diagnostics = diagnose({ frameId: frame.id, snapshot: snap, blank, platformFonts });
-      const renderKey = sha256(
-        `engine:${this.engine}\nsize:${frame.w}x${frame.h}@2\nsrc:${blobSha(srcBytes)}\n` +
-          [...requests].sort((a, b) => a.path.localeCompare(b.path)).map((r) => `${r.path}:${r.blob}`).join("\n"),
-      );
+      const srcBlob = blobSha(srcBytes);
       return {
         png,
         snap,
+        srcBlob,
+        deps,
         result: {
-          artifact: job.artifact, page: job.pageId, frameId: frame.id, status: "ok", renderKey, engine: this.engine, png: `sha256:${sha256(png)}`,
+          artifact: job.artifact, page: job.pageId, frameId: frame.id, status: "ok", renderKey: renderKey(this.engine, frame.w, frame.h, srcBlob, deps), engine: this.engine, png: `sha256:${sha256(png)}`,
           width: frame.w, height: frame.h, diagnostics, findings: [], cached: false, ms: Math.round(performance.now() - t0),
         },
       };
@@ -277,17 +319,19 @@ export class Renderer {
   }
 
   /** Answers http://frame.invalid/<path> from the artifact (or derived files) with the CSP; aborts everything else. */
-  private async serve(route: Route, root: string, prep: Prepared, log: Snapshot["requests"], nav: { done: boolean }) {
+  private async serve(route: Route, root: string, prep: Prepared, log: Snapshot["requests"], deps: Dep[], nav: { done: boolean }) {
     const req = route.request();
     const url = new URL(req.url());
-    const deny = (status: Snapshot["requests"][number]["status"], path: string) => {
+    const deny = (status: ReqStatus, path: string, local = false) => {
       log.push({ path, blob: "", status });
+      deps.push({ path, blob: "", local });
       return route.abort("blockedbyclient");
     };
     // A second top-level navigation (meta refresh, form, target=_top) is answered 204, which leaves the rendered page in place; an abort would swap in an error page.
     if (req.isNavigationRequest() && req.frame() === req.frame().page().mainFrame()) {
       if (nav.done) {
         log.push({ path: url.href.slice(0, 200), blob: "", status: "blocked" });
+        deps.push({ path: url.href.slice(0, 200), blob: "", local: false });
         return route.fulfill({ status: 204, body: "" });
       }
       nav.done = true;
@@ -305,14 +349,14 @@ export class Renderer {
     if (rel === prep.mainPath) return route.fulfill({ status: 200, body: prep.main, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
     const v = prep.virtual.get(rel);
     if (v) return route.fulfill({ status: 200, body: v, headers: { ...headers, "content-type": type } });
-    const abs = resolve(root, ...rel.split("/"));
-    // A link inside the root is judged by its target without saying whether an outside target exists.
-    if (!lstatSync(abs, { throwIfNoEntry: false })) return deny("missing", rel);
-    if (!existsSync(abs) || !realInside(root, abs)) return deny("blocked", rel);
-    if (!statSync(abs).isFile()) return deny("missing", rel);
-    if (statSync(abs).size > ASSET_MAX || log.filter((q) => q.status === "ok").length >= ASSETS_MAX) return deny("too-large", rel);
-    const body = readFileSync(abs);
-    log.push({ path: rel, blob: blobSha(body), status: "ok" });
+    const d = readDep(root, rel);
+    if (!d.body) return deny(d.status, rel, true);
+    // Past the cap a file is denied, so its key entry reads "" while a cache check reads the real blob: such frames miss and re-render.
+    if (log.filter((q) => q.status === "ok").length >= ASSETS_MAX) return deny("too-large", rel, true);
+    const body = d.body;
+    const blob = blobSha(body);
+    log.push({ path: rel, blob, status: "ok" });
+    deps.push({ path: rel, blob, local: true });
     return route.fulfill({ status: 200, body, headers: { ...headers, "content-type": type } });
   }
 
@@ -368,8 +412,8 @@ export class Renderer {
     return out;
   }
 
-  /** Writes PNG (2x), 1x, 256 px thumbnail and gzipped snapshot; fills their SHA-256 into the result. */
-  async store(r: Rendered): Promise<RenderResult> {
+  /** Makes the 1x PNG, 256 px thumbnail and gzipped snapshot; fills their SHA-256 into the result and writes all four to the content store and/or outDir. */
+  async store(r: Rendered, cs?: ContentStore): Promise<RenderResult> {
     const res = r.result;
     if (!r.png || !r.snap) return res;
     const png1x = await sharp(r.png, { limitInputPixels: false }).resize({ width: res.width }).png().toBuffer();
@@ -378,7 +422,8 @@ export class Renderer {
     res.png1x = `sha256:${sha256(png1x)}`;
     res.thumb = `sha256:${sha256(thumb)}`;
     res.snapshot = `sha256:${sha256(snap)}`;
-    // shortcut: files go under readable page/frame names; the content-addressed store (by SHA-256) and render cache come with #15.
+    if (cs) for (const b of [r.png, png1x, thumb, snap]) cs.put(b);
+    // `studio render --out` keeps readable page/frame names for people; the server reads the content store.
     if (this.opts.outDir) {
       const dir = join(this.opts.outDir, res.artifact ?? "", res.page);
       mkdirSync(dir, { recursive: true });
