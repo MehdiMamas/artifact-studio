@@ -4,6 +4,8 @@ export interface RenderInfo {
   /** Hash without the "sha256:" prefix; /img/:repoId/:hash?size=thumb|1x|2x takes the png hash. */
   png?: string;
   snapshot?: string;
+  /** Render key (source and dependency blobs); the comparison uses it to see a source-only change. */
+  key?: string;
 }
 
 export interface FrameRow {
@@ -44,6 +46,51 @@ export interface FrameDetail {
   lastChanged: string;
 }
 
+export interface CommitInfo {
+  sha: string;
+  short: string;
+  date: string;
+  subject: string;
+}
+
+export interface CompareFrame {
+  id: string;
+  title: string;
+  class: "added" | "removed" | "modified" | "resized" | "moved" | "source-only" | "failed" | "unchanged" | "pending";
+  moved: boolean;
+  a?: { x: number; y: number; w: number; h: number; png?: string };
+  b?: { x: number; y: number; w: number; h: number; png?: string };
+  pixels?: { changed: number; ratio: number; regions: { x: number; y: number; w: number; h: number }[] };
+}
+
+export interface CompareResponse {
+  base: CommitInfo | null;
+  head: CommitInfo;
+  page: { id: string; title: string };
+  mergeBase: null;
+  status: "complete" | "pending";
+  pending?: { done: number; total: number };
+  banner?: string;
+  summary: { added: number; removed: number; modified: number; resized: number; moved: number; sourceOnly: number; failed: number; unchanged: number };
+  frames: CompareFrame[];
+}
+
+export interface CommitsResponse {
+  git: boolean;
+  dirty: boolean;
+  commits: (CommitInfo & { parents: string[] })[];
+}
+
+export interface SourceDiffResponse {
+  frame: string;
+  file: string;
+  fields: { name: string; a: string; b: string }[];
+  diff: string;
+  deps: { path: string; diff: string; add: number; del: number }[];
+  unchangedDeps: number;
+}
+
 export type ServerEvent =
+  | { type: "compare" }
   | { type: "progress"; done: number; total: number }
   | { type: "frame"; artifact: string; page: string; frameId: string; render: RenderInfo };
