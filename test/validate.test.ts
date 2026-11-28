@@ -134,6 +134,26 @@ describe("studio validate CLI", () => {
 describe("hardening", () => {
   const codes = (s: S) => [...new Set(validate(s.art).findings.map((f) => f.code))];
 
+  it("a quote inside an unquoted value does not hide later tags", () => {
+    for (const frame of [
+      `<p class=a'b>x</p>\n<script>alert(1)</script>`,
+      `<p class=a'b>x</p>\n<script>1</script><p title='z'>`,
+      `<p class=a"b>x</p>\n<script>1</script>`,
+    ]) {
+      const s = sample();
+      s.addFrame("frames/a.html", frame);
+      expect(codes(s)).toContain("V012");
+    }
+  });
+
+  it("scans 50k unterminated quoted values in under 1 s", () => {
+    const s = sample();
+    s.addFrame("frames/a.html", `<a title="`.repeat(50000));
+    const t = Date.now();
+    validate(s.art);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
   it("scans a 60k unterminated-tag frame in under 1 s", () => {
     const s = sample();
     s.addFrame("frames/a.html", "<a ".repeat(60000)); // no ">" anywhere, or the first tag matches to the end

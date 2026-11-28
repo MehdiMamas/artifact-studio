@@ -21,7 +21,9 @@ interface Ref {
 
 const NAME = /[a-zA-Z][\w:-]*/y;
 
-// Linear tag tokenizer: a tag ends at the first ">" outside quotes; an unterminated tag or quote ends the scan.
+// Linear tag tokenizer: a tag ends at the first ">" outside quotes. As in HTML, a quote opens a value only
+// right after "=" (so class=a'b is a plain value); an unterminated tag or quoted value ends the scan, as a browser
+// would swallow the rest of the file into it.
 function* tags(text: string): Generator<{ name: string; attrs: string; index: number }> {
   let i = 0;
   while ((i = text.indexOf("<", i)) !== -1) {
@@ -33,11 +35,15 @@ function* tags(text: string): Generator<{ name: string; attrs: string; index: nu
     }
     const start = i + 1 + m[0].length;
     let j = start;
+    let afterEq = false;
     while (j < text.length && text[j] !== ">") {
-      if (text[j] === '"' || text[j] === "'") {
-        j = text.indexOf(text[j]!, j + 1);
+      const c = text[j]!;
+      if (afterEq && (c === '"' || c === "'")) {
+        j = text.indexOf(c, j + 1);
         if (j === -1) return;
-      }
+        afterEq = false;
+      } else if (c === "=") afterEq = true;
+      else if (!/\s/.test(c)) afterEq = false;
       j++;
     }
     if (j >= text.length) return;
