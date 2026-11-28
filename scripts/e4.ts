@@ -94,6 +94,7 @@ try {
   const fps = 1000 / median;
   console.log(`E4 frames=${FRAMES} stubbed=${stubbed} samples=${dt.length} distinct-image-urls=${imgs.size} median=${median.toFixed(1)}ms (${fps.toFixed(0)} fps) p95=${p95.toFixed(1)}ms max-elements=${m.maxEls}`);
   if (m.maxEls > 300) (failed = true), console.error(`FAIL: ${m.maxEls} elements in the page (limit 300)`);
+  if (imgs.size < 50) (failed = true), console.error(`FAIL: ${imgs.size} distinct image URLs (need at least 50)`);
   if (fps < 30) (failed = true), console.error(`FAIL: median ${fps.toFixed(0)} fps (limit 30)`);
 } finally {
   await browser.close();

@@ -7,7 +7,7 @@ import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
 import { openDb } from "../core/db/db.ts";
-import { enqueue, startWorker } from "../core/db/jobs.ts";
+import { enqueue, MAX_ATTEMPTS, startWorker } from "../core/db/jobs.ts";
 import { renderCached } from "../core/render/cache.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { Plan } from "../core/render/jobs.ts";
@@ -77,6 +77,7 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
       seen.set(abs, { mtimeMs: st.mtimeMs, size: st.size, sha });
       return sha;
     } catch {
+      seen.delete(abs);
       return "";
     }
   };
@@ -94,13 +95,24 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
     {
       render: async (job) => {
         const fj = byKey.get(job.key);
+        let ok = false;
         try {
           if (!fj) throw new Error("this frame is no longer in the folder");
           const res = await renderCached(db, cs, renderer, fj, { repoId: REPO_ID, treeSha: TREE });
           emit({ type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: info(res) });
+          ok = true;
+          // A file it uses may have changed while it rendered; the key does not cover those, so look again. Once per chain, so a render that never compares fresh cannot loop.
+          if (res.status === "ok" && !job.key.endsWith(":again") && renderState(fj.pageId, [fj]).get(fj.frame.id)?.status === "queued") {
+            const key = `${job.key}:again`;
+            byKey.set(key, fj);
+            db.prepare("DELETE FROM jobs WHERE key = ? AND state = 'done'").run(key);
+            waiting.add(key);
+            total++;
+            enqueue(db, { kind: "render", key, repoId: REPO_ID, priority: 3 });
+          }
         } finally {
-          // A frame that failed or vanished is finished as far as the chip goes; a retry of it is not counted again.
-          if (waiting.delete(job.key)) {
+          // A frame is counted once it is finished: rendered, or failed on its last attempt (the queue retries it before that).
+          if ((ok || job.attempts >= MAX_ATTEMPTS) && waiting.delete(job.key)) {
             done++;
             emit({ type: "progress", done, total });
             if (done >= total) {
@@ -260,7 +272,10 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
       const body = req.body ?? {};
       if (!artifactOf(req.params.artifact)?.valid) return reply.code(404).send(gone("No such artifact."));
       // Asking for everything is the moment to read the folder again.
-      if (!body.frames) plan = planRender(dir);
+      if (!body.frames) {
+        plan = planRender(dir);
+        for (const abs of seen.keys()) if (!existsSync(abs)) seen.delete(abs);
+      }
       const want = body.frames ? new Set(body.frames) : undefined;
       const priority = body.priority === "viewport" || want ? 0 : 3;
       let queued = 0;

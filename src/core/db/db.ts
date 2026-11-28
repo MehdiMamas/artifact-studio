@@ -30,7 +30,10 @@ export function openDb(file: string): DatabaseSync {
       db.exec("PRAGMA journal_mode = WAL");
       break;
     } catch (e) {
-      if (!/locked|busy/i.test((e as Error).message) || Date.now() > end) throw e;
+      if (!/locked|busy/i.test((e as Error).message) || Date.now() > end) {
+        db.close();
+        throw e;
+      }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
     }
   }

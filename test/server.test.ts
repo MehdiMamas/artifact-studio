@@ -1,6 +1,7 @@
-import { appendFileSync, cpSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Renderer } from "../src/core/render/render.ts";
 import { buildApp } from "../src/server/app.ts";
@@ -86,6 +87,19 @@ describe("local server", () => {
     expect(stale.json()).toEqual({ queued: 1, cached: 0 });
   }, 60_000);
 
+  it("sees a same-size edit that only changes the file's mtime", async () => {
+    const file = join(dir, "pages", "v2", "frames", "cart-empty.html");
+    const status = async () => (await get(`${A}/snapshot`)).json<SnapshotResponse>().frames.find((f) => f.id === "cart-empty")?.render.status;
+    await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart-empty"] } });
+    for (let i = 0; i < 300 && (await status()) !== "ok"; i++) await new Promise((r) => setTimeout(r, 100));
+    expect(await status()).toBe("ok");
+    const text = readFileSync(file, "utf8");
+    writeFileSync(file, text.replace(/[a-y](?=[^<>]*<)/, (c) => String.fromCharCode(c.charCodeAt(0) + 1)));
+    const t = new Date(Date.now() + 60_000);
+    utimesSync(file, t, t);
+    expect(await status()).toBe("queued");
+  }, 60_000);
+
   it("refuses a POST whose Origin is not loopback", async () => {
     const post = (origin: string) => srv.app.inject({ method: "POST", url: `${A}/render`, headers: { ...host, origin }, payload: { frames: [] } });
     expect((await post("https://evil.example")).statusCode).toBe(403);
@@ -111,6 +125,9 @@ describe("render progress events", () => {
     // A renderer that always fails: every queued frame still counts as finished, so the chip clears.
     const broken = { engineId: async () => "x", renderFrame: async () => { throw new Error("no engine"); }, close: async () => {} } as unknown as Renderer;
     const s = await buildApp({ dir, data, renderer: broken });
+    // The queue waits 10 s and 20 s before a retry; skip the wait so all three attempts run inside the test.
+    const side = new DatabaseSync(join(data, "studio.db"), { timeout: 5000 });
+    const skip = setInterval(() => side.exec("UPDATE jobs SET runAfter = 0 WHERE state = 'queued'"), 100);
     try {
       await s.app.listen({ host: "127.0.0.1", port: 0 });
       const base = `http://127.0.0.1:${(s.app.server.address() as { port: number }).port}`;
@@ -130,6 +147,8 @@ describe("render progress events", () => {
       expect(seen.some((e) => e.total > 0)).toBe(true);
       expect(seen.at(-1)).toEqual({ type: "progress", done: 0, total: 0 });
     } finally {
+      clearInterval(skip);
+      side.close();
       await s.close();
     }
   }, 30_000);
