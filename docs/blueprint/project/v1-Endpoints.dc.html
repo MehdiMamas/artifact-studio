@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HTTP API and events</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:4px 10px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{font:12px/1.5 var(--font-mono);white-space:nowrap}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+</style>
+</helmet>
+<div data-page="v1" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2260px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">F · HTTP API and events · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>HTTP API: what the viewer calls, and when</h1>
+<p style="max-width:1180px">One Fastify server serves the web app, this JSON API, images and the MCP endpoint. Short names below: <code>R</code> = <code>/api/repos/:owner/:repo</code>, <code>A</code> = <code>R/artifacts/:artifact</code>. Local mode uses the same routes with owner <code>local</code> and the folder name as repo, and has no sign-in. <code>ref</code> is a branch, tag or SHA (locally also <code>WORKTREE</code>); the server resolves it to a full SHA first and every response states that SHA. Errors use one shape, on <a href="v1-Errors.dc.html">Errors</a>; who may call what, on <a href="v1-Security.dc.html">Security</a>.</p>
+
+<h2>Endpoints the user journeys exercise</h2>
+<table>
+<tr><th>Method and path</th><th>Input</th><th>Output (200 unless stated)</th><th>Auth</th><th>Called when</th></tr>
+<tr data-endpoint="GET /auth/github/start" data-called-when="The user presses Sign in with GitHub"><td>GET /auth/github/start</td><td><code>return</code> (path only)</td><td>302 to GitHub with <code>state</code> (random, kept in a 10-minute cookie)</td><td>none</td><td>The user presses Sign in with GitHub</td></tr>
+<tr data-endpoint="GET /auth/github/callback" data-called-when="GitHub redirects back after the user authorises"><td>GET /auth/github/callback</td><td><code>code</code>, <code>state</code></td><td>Sets the session cookie; 302 to <code>return</code>, or <code>/welcome</code> on first sign-in</td><td>state check</td><td>GitHub redirects back after the user authorises</td></tr>
+<tr data-endpoint="GET /api/me" data-called-when="The app starts, and after any 401"><td>GET /api/me</td><td>none</td><td><code>login</code>, <code>name</code>, <code>avatarInitials</code>; 401 when the session ended</td><td>session</td><td>The app starts, and after any 401</td></tr>
+<tr data-endpoint="GET /api/installations" data-called-when="The Connect and Choose repositories screens open"><td>GET /api/installations</td><td>none</td><td>Installations and the repositories each grants: <code>fullName</code>, <code>private</code>, <code>artifactCount</code> (null until indexed), <code>connected</code></td><td>session</td><td>The Connect and Choose repositories screens open</td></tr>
+<tr data-endpoint="POST /api/repos" data-called-when="The user presses Add project"><td>POST /api/repos</td><td><code>fullNames[]</code></td><td>201, project rows; starts a clone job per repository</td><td>session + GitHub read on each</td><td>The user presses Add project</td></tr>
+<tr data-endpoint="GET /api/repos" data-called-when="The Projects screen opens"><td>GET /api/repos</td><td>none</td><td>Projects: <code>fullName</code>, <code>defaultBranch</code>, <code>head</code>, <code>artifactCount</code>, <code>review</code>, <code>syncState</code></td><td>session</td><td>The Projects screen opens</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/artifacts" data-called-when="A project opens or the ref changes"><td>GET R/artifacts</td><td><code>ref</code></td><td>Artifacts at that commit: <code>id</code>, <code>root</code>, <code>title</code>, <code>pages[]</code>, <code>frameCount</code>, <code>lastChanged</code>, <code>valid</code></td><td>session + repo</td><td>A project opens or the ref changes</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/snapshot" data-called-when="The canvas opens, or the page or ref changes"><td>GET A/snapshot</td><td><code>ref</code>, <code>page</code></td><td>Everything the canvas draws (shape below). 422 with findings when the manifest is invalid</td><td>session + repo</td><td>The canvas opens, or the page or ref changes</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/commits" data-called-when="The History panel or the ref picker opens"><td>GET R/commits</td><td><code>ref</code>, <code>artifact</code>, <code>all</code> (0 or 1), <code>before</code>, <code>limit</code> ≤ 100</td><td>Commits touching the artifact root: <code>sha</code>, <code>parents[]</code>, <code>message</code>, <code>author</code>, <code>date</code>, <code>valid</code>, <code>changedFrames</code> (null until compared)</td><td>session + repo</td><td>The History panel or the ref picker opens</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/compare" data-called-when="Two commits are chosen for comparison"><td>GET A/compare</td><td><code>base</code> (a SHA, or <code>none</code> to compare against nothing), <code>head</code>, <code>page</code></td><td>Classified frames (shape below); <code>status: "pending"</code> while renders are missing</td><td>session + repo</td><td>Two commits are chosen for comparison</td></tr>
+<tr data-endpoint="GET /img/:repoId/:hash" data-called-when="A frame image scrolls into view or the divider opens"><td>GET /img/:repoId/:hash</td><td><code>size</code> = thumb, 1x, 2x or snapshot (the DOM snapshot JSON)</td><td>PNG, <code>Cache-Control: private, max-age=31536000, immutable</code>. 404 if the hash is not rendered for this repository</td><td>session + repo</td><td>A frame image scrolls into view or the divider opens</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/source-diff" data-called-when="The Source view of a compared frame opens"><td>GET A/source-diff</td><td><code>base</code>, <code>head</code>, <code>frame</code></td><td>Unified diff of the frame file, manifest row before and after, changed dependencies with their diffs</td><td>session + repo</td><td>The Source view of a compared frame opens</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/frames/:frameId" data-called-when="A frame is selected"><td>GET A/frames/:frameId</td><td><code>ref</code>, <code>page</code></td><td>Manifest row, render result, diagnostics, request log, hash of the DOM snapshot (fetched from <code>/img/…/:hash?size=snapshot</code>)</td><td>session + repo</td><td>A frame is selected</td></tr>
+<tr data-endpoint="POST /api/repos/:owner/:repo/artifacts/:artifact/render" data-called-when="A commit opens with frames not yet rendered, or the user presses Retry render"><td>POST A/render</td><td><code>ref</code>, <code>page</code>, <code>frames[]</code> (optional), <code>priority</code> = viewport or all</td><td>202, <code>jobId</code>, counts <code>queued</code>, <code>cached</code></td><td>session + repo</td><td>A commit opens with frames not yet rendered, or the user presses Retry render</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/events" data-called-when="Any project screen is open"><td>GET R/events</td><td>none (server-sent events)</td><td>Event stream, contract below</td><td>session + repo</td><td>Any project screen is open</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/comments" data-called-when="The Comments panel opens"><td>GET A/comments</td><td><code>ref</code>, <code>frame</code> (optional), <code>state</code></td><td>Comments with their anchor and whether the frame image changed since they were written</td><td>session + repo</td><td>The Comments panel opens</td></tr>
+<tr data-endpoint="POST /api/repos/:owner/:repo/artifacts/:artifact/comments" data-called-when="The user presses Post comment"><td>POST A/comments</td><td><code>sha</code> (full), <code>page</code>, <code>frame</code>, <code>body</code> 1 to 4,000 chars, optional <code>elementPath</code>, <code>x</code>, <code>y</code></td><td>201, the comment</td><td>session + repo</td><td>The user presses Post comment</td></tr>
+<tr data-endpoint="PATCH /api/comments/:id" data-called-when="The user resolves or reopens a comment"><td>PATCH /api/comments/:id</td><td><code>state</code> = open or resolved, <code>expectedState</code>; the server sets <code>resolvedSha</code> to the commit being viewed</td><td>The comment</td><td>session + repo</td><td>The user resolves or reopens a comment</td></tr>
+<tr data-endpoint="POST /api/repos/:owner/:repo/artifacts/:artifact/reviews" data-called-when="The user confirms the review dialog"><td>POST A/reviews</td><td><code>sha</code> (full), <code>verdict</code> = approved or changes_requested, <code>note</code></td><td>201, the review with the image hash of every frame. 409 while frames are still rendering</td><td>session + repo</td><td>The user confirms the review dialog</td></tr>
+<tr data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/reviews" data-called-when="The canvas opens (review chip) and after a new commit arrives"><td>GET A/reviews</td><td><code>ref</code></td><td>Status at that commit: none, changes_requested, approved or stale, with <code>changedFrames[]</code> when stale, and past reviews</td><td>session + repo</td><td>The canvas opens (review chip) and after a new commit arrives</td></tr>
+<tr data-endpoint="POST /webhooks/github" data-called-when="GitHub delivers push, installation or installation_repositories"><td>POST /webhooks/github</td><td>GitHub payload, <code>X-Hub-Signature-256</code></td><td>202 at once; work is queued. 401 on a bad signature</td><td>HMAC</td><td>GitHub delivers push, installation or installation_repositories</td></tr>
+</table>
+
+<h2>Other endpoints</h2>
+<table>
+<tr><th>Method and path</th><th>Input</th><th>Output</th><th>Auth</th><th>Called when</th></tr>
+<tr><td>GET R/refs</td><td>none</td><td>Branches and tags with head SHA, ahead and behind the default branch</td><td>session + repo</td><td>The ref picker opens</td></tr>
+<tr><td>GET A/frames/:frameId/source</td><td><code>ref</code>, <code>page</code>, <code>file</code> (optional dependency)</td><td>Text, blob SHA, path; 413 over 2 MB</td><td>session + repo</td><td>The Source panel opens</td></tr>
+<tr><td>GET A/search</td><td><code>ref</code>, <code>q</code> 1 to 100 chars</td><td>Frames whose title, id, section or rendered text matches, ranked</td><td>session + repo</td><td>The user types in search (debounced 150 ms)</td></tr>
+<tr><td>GET A/reviews.json</td><td>none</td><td>Every comment and review of the artifact, for export</td><td>session + repo</td><td>The user exports reviews</td></tr>
+<tr><td>DELETE /api/repos/:repoId</td><td>none</td><td>204; clone, renders and reviews of that project are deleted</td><td>session + repo</td><td>Disconnect repository is confirmed</td></tr>
+<tr><td>GET, POST, DELETE /api/tokens</td><td><code>name</code>, <code>repos[]</code></td><td>Agent tokens; the secret is shown once on creation</td><td>session</td><td>Settings, Repositories and tokens</td></tr>
+<tr><td>POST /auth/signout</td><td>none</td><td>204, cookie cleared</td><td>session</td><td>Sign out</td></tr>
+<tr><td>POST /mcp</td><td>MCP Streamable HTTP</td><td>See <a href="v1-Mcp.dc.html">MCP contracts</a></td><td>agent token</td><td>An agent calls a tool</td></tr>
+<tr><td>GET /healthz</td><td>none</td><td><code>ok</code>, queue depth, engine version</td><td>none</td><td>Uptime monitor, every minute</td></tr>
+</table>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>Snapshot response (GET A/snapshot)</h2>
+<pre>{
+  "repo": { "id": 12, "fullName": "acme/shop" },
+  "artifact": { "id": "shop-blueprint", "root": "blueprint",
+                "title": "Shop blueprint", "pages": ["v2", "v1"] },
+  "commit": { "sha": "a3f9c21e…", "short": "a3f9c21",
+              "date": "2026-11-28T10:12:00Z", "message": "Add guest checkout" },
+  "page": { "id": "v2", "title": "v2 · 2026-11-28", "sections": [ … ] },
+  "frames": [
+    { "id": "cart", "title": "Cart", "kind": "html", "src": "frames/cart.html",
+      "x": 1040, "y": 0, "w": 1440, "h": 900, "section": "cart",
+      "render": { "status": "ok", "png": "9b1f…", "snapshot": "c04a…",
+                  "errors": 0, "warnings": 1 } }
+  ],
+  "findings": [],
+  "review": { "status": "none" }
+}</pre>
+<p><code>render.status</code> is <code>ok</code>, <code>failed</code>, <code>queued</code> or <code>rendering</code>. The response is cached by the browser under the full SHA only when every frame is <code>ok</code> or <code>failed</code>.</p>
+<h2>Conventions</h2>
+<p>JSON in and out, UTF-8, times in ISO 8601 UTC. State-changing requests need the <code>X-Studio-Csrf</code> header (value from <code>/api/me</code>). Lists page with <code>before</code> and <code>limit</code>. Limits per session: 600 requests a minute, 30 comment posts a minute; over the limit returns 429 with <code>Retry-After</code>. Anything addressed by a full SHA or content hash never changes and is cached for a year; anything addressed by a branch name is <code>no-cache</code> with an <code>ETag</code>.</p>
+</div>
+<div>
+<h2>Compare response (GET A/compare)</h2>
+<pre>{
+  "base": { "sha": "a1b2c3d4…", "short": "a1b2c3d", "date": "2026-11-27T16:40:00Z" },
+  "head": { "sha": "a3f9c21e…", "short": "a3f9c21", "date": "2026-11-28T10:12:00Z" },
+  "page": "v2", "mergeBase": null, "status": "complete",
+  "summary": { "added": 2, "removed": 1, "modified": 3, "resized": 1,
+               "moved": 1, "sourceOnly": 1, "failed": 0, "unchanged": 103 },
+  "frames": [
+    { "id": "cart", "class": "modified", "moved": false,
+      "a": { "png": "71ce…", "x": 1040, "y": 0, "w": 1440, "h": 900 },
+      "b": { "png": "9b1f…", "x": 1040, "y": 0, "w": 1440, "h": 900 },
+      "pixels": { "changed": 31104, "ratio": 0.024,
+                  "regions": [[96, 412, 520, 64]] } }
+  ]
+}</pre>
+<p>Classes and their order of precedence are defined on <a href="v1-Diffing.dc.html">Diffing</a>. Unchanged frames are listed with <code>class</code> only.</p>
+<h2>Events (GET R/events, server-sent)</h2>
+<table>
+<tr><th>Event</th><th>Data</th><th>The viewer does</th></tr>
+<tr><td>commit.new</td><td><code>ref</code>, <code>sha</code>, <code>artifacts[]</code></td><td>Shows "New commit on main" with a link; never moves the user</td></tr>
+<tr><td>render.frame</td><td><code>sha</code>, <code>page</code>, <code>frame</code>, <code>status</code>, <code>png</code></td><td>Swaps that frame's skeleton for its image</td></tr>
+<tr><td>render.progress</td><td><code>sha</code>, <code>done</code>, <code>total</code>, <code>failed</code></td><td>Updates "Rendering 38 of 112 frames"</td></tr>
+<tr><td>compare.ready</td><td><code>base</code>, <code>head</code>, <code>page</code></td><td>Refetches the comparison</td></tr>
+<tr><td>review.changed</td><td><code>artifact</code>, <code>sha</code>, <code>status</code></td><td>Updates the review chip and comment counts</td></tr>
+<tr><td>repo.sync</td><td><code>state</code> = cloning, ready, error or disconnected</td><td>Updates the project row</td></tr>
+<tr><td>access.revoked</td><td>none</td><td>Shows the no-access screen</td></tr>
+</table>
+<p style="margin-top:8px">Events carry ids; the browser reconnects with <code>Last-Event-ID</code> and the server replays up to the last 500 events per repository kept in memory. After a longer gap the viewer refetches the snapshot. A comment line is sent every 25 s to keep proxies from closing the stream.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2260}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

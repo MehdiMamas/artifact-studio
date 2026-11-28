@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Colour tokens</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+td:nth-child(2),td:nth-child(3),td:nth-child(4){font:12px var(--font-mono);white-space:nowrap}
+.sw{display:inline-block;width:44px;height:24px;border-radius:4px;border:1px solid var(--border);vertical-align:middle}
+</style>
+</helmet>
+<div data-page="v1" data-section="design" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1280px;min-height:1300px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">C · Colour tokens · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Colour tokens</h1>
+<p style="max-width:1000px">Every colour in the product and on this canvas is one of these 25 values from <b>docs/blueprint/tokens.css</b>. "Checked on" is the token it is measured against: 4.5:1 for text, 3:1 for interface parts. Backgrounds are measured against the text that sits on them. <code style="font-family:var(--font-mono)">--line</code> is a decorative hairline that carries no meaning, so it is measured only as a background.</p>
+<table>
+<thead><tr><th></th><th>Token</th><th>Value</th><th>Checked on</th><th>Use</th><th>Reason</th></tr></thead>
+<tbody>
+<tr data-token="--bg" data-value="#F4F4F2" data-on="--ink" data-use="text" data-reason="Neutral warm grey canvas so frames of any colour, including white, stay visible."><td><span class="sw" style="background:var(--bg)"></span></td><td>--bg</td><td>#F4F4F2</td><td>--ink</td><td>Canvas and page background</td><td>Neutral warm grey so frames of any colour, including white, stay visible.</td></tr>
+<tr data-token="--surface" data-value="#FFFFFF" data-on="--ink" data-use="text" data-reason="Panels, rows and inputs sit one step above the canvas."><td><span class="sw" style="background:var(--surface)"></span></td><td>--surface</td><td>#FFFFFF</td><td>--ink</td><td>Panels, top bar, inputs, cards</td><td>One step above the canvas; no third surface level exists.</td></tr>
+<tr data-token="--ink" data-value="#17181A" data-on="--bg" data-use="text" data-reason="Primary text; near black is softer than pure black on grey."><td><span class="sw" style="background:var(--ink)"></span></td><td>--ink</td><td>#17181A</td><td>--bg</td><td>Primary text, icons</td><td>Near black; softer than pure black on a grey ground.</td></tr>
+<tr data-token="--muted" data-value="#5C6066" data-on="--bg" data-use="text" data-reason="Secondary text and metadata; still passes 4.5:1 on the canvas grey."><td><span class="sw" style="background:var(--muted)"></span></td><td>--muted</td><td>#5C6066</td><td>--bg</td><td>Secondary text, metadata, "unchanged"</td><td>Lightest grey that still passes 4.5:1 on the canvas.</td></tr>
+<tr data-token="--line" data-value="#DDDEDA" data-on="--ink" data-use="text" data-reason="Decorative hairline between rows; never the only boundary of a control."><td><span class="sw" style="background:var(--line)"></span></td><td>--line</td><td>#DDDEDA</td><td>--ink</td><td>Row dividers, panel separators</td><td>Decorative only; never the sole boundary of a control.</td></tr>
+<tr data-token="--border" data-value="#898C92" data-on="--bg" data-use="ui" data-reason="Boundary of inputs, buttons and unselected frames; 3:1 on the canvas."><td><span class="sw" style="background:var(--border)"></span></td><td>--border</td><td>#898C92</td><td>--bg</td><td>Control borders, frame outline</td><td>Meets 3:1 on the canvas so a control is found without colour.</td></tr>
+<tr data-token="--accent" data-value="#2F4BD8" data-on="--bg" data-use="text" data-reason="Selection, links, primary action and moved; the hue that does not collide with the change colours."><td><span class="sw" style="background:var(--accent)"></span></td><td>--accent</td><td>#2F4BD8</td><td>--bg</td><td>Selection ring, links, primary button, "moved"</td><td>Cobalt: the one hue free of added, removed and modified.</td></tr>
+<tr data-token="--on-accent" data-value="#FFFFFF" data-on="--accent" data-use="text" data-reason="Label on the primary button and on selection chips."><td><span class="sw" style="background:var(--on-accent)"></span></td><td>--on-accent</td><td>#FFFFFF</td><td>--accent</td><td>Text on accent</td><td>White on cobalt.</td></tr>
+<tr data-token="--accent-bg" data-value="#E9EDFC" data-on="--ink" data-use="text" data-reason="Selected row and moved chip background."><td><span class="sw" style="background:var(--accent-bg)"></span></td><td>--accent-bg</td><td>#E9EDFC</td><td>--ink</td><td>Selected row, "moved" chip</td><td>Tint of the accent for selected list rows.</td></tr>
+<tr data-token="--error" data-value="#B3261E" data-on="--bg" data-use="text" data-reason="Removed frames, failed renders and error messages."><td><span class="sw" style="background:var(--error)"></span></td><td>--error</td><td>#B3261E</td><td>--bg</td><td>"Removed", errors, destructive</td><td>Red that passes as text on both grey and its own tint.</td></tr>
+<tr data-token="--error-bg" data-value="#FBEAE8" data-on="--ink" data-use="text" data-reason="Background of error banners and removed chips."><td><span class="sw" style="background:var(--error-bg)"></span></td><td>--error-bg</td><td>#FBEAE8</td><td>--ink</td><td>Error banner, "removed" chip</td><td>Tint of the error red.</td></tr>
+<tr data-token="--ok" data-value="#1B7A3D" data-on="--ok-bg" data-use="text" data-reason="Added frames, approved state and passing checks."><td><span class="sw" style="background:var(--ok)"></span></td><td>--ok</td><td>#1B7A3D</td><td>--ok-bg</td><td>"Added", approved, passing</td><td>Green dark enough for text on its own tint.</td></tr>
+<tr data-token="--ok-bg" data-value="#E6F4EA" data-on="--ink" data-use="text" data-reason="Background of added chips and the approved banner."><td><span class="sw" style="background:var(--ok-bg)"></span></td><td>--ok-bg</td><td>#E6F4EA</td><td>--ink</td><td>"Added" chip, approved banner</td><td>Tint of the ok green.</td></tr>
+<tr data-token="--warn" data-value="#8A5A00" data-on="--warn-bg" data-use="text" data-reason="Modified frames, stale approvals and warnings."><td><span class="sw" style="background:var(--warn)"></span></td><td>--warn</td><td>#8A5A00</td><td>--warn-bg</td><td>"Modified", stale, warnings</td><td>Amber must be this dark to be readable as text.</td></tr>
+<tr data-token="--warn-bg" data-value="#FFF4D6" data-on="--ink" data-use="text" data-reason="Background of modified chips and stale banners."><td><span class="sw" style="background:var(--warn-bg)"></span></td><td>--warn-bg</td><td>#FFF4D6</td><td>--ink</td><td>"Modified" chip, stale banner</td><td>Tint of the warn amber.</td></tr>
+<tr data-token="--dg-bg" data-value="#16181D" data-on="--dg-ink" data-use="text" data-reason="Compare stage, code blocks and diagram panels."><td><span class="sw" style="background:var(--dg-bg)"></span></td><td>--dg-bg</td><td>#16181D</td><td>--dg-ink</td><td>Compare stage, code, diagrams</td><td>Dark stage that marks comparison as a separate mode.</td></tr>
+<tr data-token="--dg-lane" data-value="#20232A" data-on="--dg-ink" data-use="text" data-reason="Lane and toolbar on the dark stage."><td><span class="sw" style="background:var(--dg-lane)"></span></td><td>--dg-lane</td><td>#20232A</td><td>--dg-ink</td><td>Toolbar and lanes on dark</td><td>One step above the dark stage.</td></tr>
+<tr data-token="--dg-node" data-value="#2B2F38" data-on="--dg-ink" data-use="text" data-reason="Cards, nodes and hovered rows on the dark stage."><td><span class="sw" style="background:var(--dg-node)"></span></td><td>--dg-node</td><td>#2B2F38</td><td>--dg-ink</td><td>Cards and nodes on dark</td><td>Two steps above the dark stage.</td></tr>
+<tr data-token="--dg-line" data-value="#8C93A1" data-on="--dg-bg" data-use="ui" data-reason="Borders, arrows and the divider track on dark."><td><span class="sw" style="background:var(--dg-line)"></span></td><td>--dg-line</td><td>#8C93A1</td><td>--dg-bg</td><td>Borders and arrows on dark</td><td>Visible at 3:1 on the stage.</td></tr>
+<tr data-token="--dg-ink" data-value="#F2F3F5" data-on="--dg-bg" data-use="text" data-reason="Primary text on dark and the divider handle."><td><span class="sw" style="background:var(--dg-ink)"></span></td><td>--dg-ink</td><td>#F2F3F5</td><td>--dg-bg</td><td>Text on dark, divider line and handle</td><td>Off-white; the divider must read on any frame.</td></tr>
+<tr data-token="--dg-muted" data-value="#A9AFBA" data-on="--dg-bg" data-use="text" data-reason="Secondary text on dark."><td><span class="sw" style="background:var(--dg-muted)"></span></td><td>--dg-muted</td><td>#A9AFBA</td><td>--dg-bg</td><td>Secondary text on dark</td><td>Muted counterpart of the dark ink.</td></tr>
+<tr data-token="--dg-error" data-value="#FF8A80" data-on="--dg-bg" data-use="text" data-reason="Removed and failure paths on dark."><td><span class="sw" style="background:var(--dg-error)"></span></td><td>--dg-error</td><td>#FF8A80</td><td>--dg-bg</td><td>"Removed", failure paths on dark</td><td>Light red readable on the stage.</td></tr>
+<tr data-token="--dg-ok" data-value="#6FD08C" data-on="--dg-bg" data-use="text" data-reason="Added and success on dark."><td><span class="sw" style="background:var(--dg-ok)"></span></td><td>--dg-ok</td><td>#6FD08C</td><td>--dg-bg</td><td>"Added", success on dark</td><td>Light green readable on the stage.</td></tr>
+<tr data-token="--dg-warn" data-value="#F2C14E" data-on="--dg-bg" data-use="text" data-reason="Modified and warnings on dark."><td><span class="sw" style="background:var(--dg-warn)"></span></td><td>--dg-warn</td><td>#F2C14E</td><td>--dg-bg</td><td>"Modified", warnings on dark</td><td>Amber readable on the stage.</td></tr>
+<tr data-token="--dg-accent" data-value="#9DB0FF" data-on="--dg-bg" data-use="text" data-reason="Links, selection and moved on dark."><td><span class="sw" style="background:var(--dg-accent)"></span></td><td>--dg-accent</td><td>#9DB0FF</td><td>--dg-bg</td><td>Links, selection, "moved" on dark</td><td>Light cobalt for the dark stage.</td></tr>
+</tbody>
+</table>
+<p style="margin-top:14px">Change classes map to tokens once and nowhere else: added = <code style="font-family:var(--font-mono)">--ok</code>, removed = <code style="font-family:var(--font-mono)">--error</code>, modified and resized = <code style="font-family:var(--font-mono)">--warn</code>, moved = <code style="font-family:var(--font-mono)">--accent</code>, source-only and unchanged = <code style="font-family:var(--font-mono)">--muted</code>, failed = <code style="font-family:var(--font-mono)">--error</code> with a different symbol (!).</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

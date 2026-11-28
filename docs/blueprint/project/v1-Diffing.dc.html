@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>History and comparison</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:12px/1.5 var(--font-mono);white-space:pre-wrap}
+.c{display:inline-block;font:500 12px/18px var(--font-mono);padding:0 6px;border-radius:4px;white-space:nowrap}
+</style>
+</helmet>
+<div data-page="v1" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1830px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">F · History and comparison · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Git history, change classes and the divider</h1>
+<p style="max-width:1080px">A comparison is always: one artifact, one page id, a base commit (older, "A") and a head commit (newer, "B"). Any two commits may be chosen, on any branches. Reasons: <a href="v1-Decisions2.dc.html">Decisions 7 to 12</a> (7). Working model: <a href="v1-SliderPrototype.dc.html">divider prototype</a>. Screens: <a href="v1-ScreenCompare.dc.html">comparison</a>, <a href="v1-ScreenSlider.dc.html">divider</a>.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>Change classes</h2>
+<p>A frame gets exactly one primary class (first match in this order) and may carry the flag <b>moved</b> as well.</p>
+<table>
+<tr><th>Order</th><th>Class</th><th>Chip</th><th>Condition</th></tr>
+<tr><td>1</td><td>failed</td><td><span class="c" style="background:var(--error-bg);color:var(--error)">! Render failed</span></td><td>The frame exists on a side where its render status is <code>failed</code>.</td></tr>
+<tr><td>2</td><td>added</td><td><span class="c" style="background:var(--ok-bg);color:var(--ok)">＋ Added</span></td><td>Id in B's manifest, not in A's (or page or artifact absent in A).</td></tr>
+<tr><td>3</td><td>removed</td><td><span class="c" style="background:var(--error-bg);color:var(--error)">− Removed</span></td><td>Id in A's manifest, not in B's.</td></tr>
+<tr><td>4</td><td>resized</td><td><span class="c" style="background:var(--warn-bg);color:var(--warn)">~ Resized</span></td><td><code>w</code> or <code>h</code> differ.</td></tr>
+<tr><td>5</td><td>modified</td><td><span class="c" style="background:var(--warn-bg);color:var(--warn)">~ Modified</span></td><td>Same size, PNG hashes differ.</td></tr>
+<tr><td>6</td><td>moved</td><td><span class="c" style="background:var(--accent-bg);color:var(--accent)">→ Moved</span></td><td>PNG equal, <code>x</code> or <code>y</code> differ. (As a flag: also set on resized and modified frames whose position changed.)</td></tr>
+<tr><td>7</td><td>source-only</td><td><span class="c" style="background:var(--line);color:var(--ink)">= Source only</span></td><td>PNG equal, position equal, render keys differ (source or a dependency changed with no visible effect), or only <code>title</code>, <code>section</code>, <code>state</code>, <code>note</code> changed.</td></tr>
+<tr><td>8</td><td>unchanged</td><td>none</td><td>Render key and manifest row equal.</td></tr>
+</table>
+
+<h2>Algorithm</h2>
+<pre>compare(repo, artifact, page, A, B):
+  mA = manifestAt(A, page)   // null if artifact/page absent
+  mB = manifestAt(B, page)
+  ensureRendered(A, mA); ensureRendered(B, mB)   // cache-first
+  ids = A-only (removed) in A order, then ids(mB) in B order
+  for id in ids:
+    a = mA?.frames[id]; b = mB?.frames[id]
+    ra = render(A, id); rb = render(B, id)
+    cls = classify(a, b, ra, rb)                 // table above
+    moved = a && b && (a.x != b.x || a.y != b.y)
+    stats = (cls == modified)
+      ? pixelStats(ra.png, rb.png) : null
+    yield { id, cls, moved, a, b, ra, rb, stats }
+
+pixelStats(pa, pb):          // same dimensions guaranteed
+  n = pixelmatch(pa, pb, out, w, h, { threshold: 0 })
+  return { changedPixels: n, percent: n / (w*h),
+           regions: boundingBoxes(out, mergeGap = 16) }  // ≤ 20</pre>
+<p>Equality is decided by hash, never by a tolerance: rendering is deterministic, so any pixel difference is a real difference. <code>pixelStats</code> exists only to say how much changed and where (region outlines in the divider, "0.8% of pixels" in the list). The result is stored in <code>comparisons</code> keyed by the two tree SHAs, the page and the engine version, so reopening is instant.</p>
+
+<h2>Which commits appear</h2>
+<table>
+<tr><th>Case</th><th>Behaviour</th></tr>
+<tr><td>Timeline</td><td><code>git log --first-parent &lt;ref&gt; -- &lt;artifact root&gt;</code>: only commits that touched the artifact. A toggle "all commits" shows the rest greyed (viewable; identical to their predecessor).</td></tr>
+<tr><td>Default comparison (key C)</td><td>Head = commit being viewed; base = the previous commit on the timeline.</td></tr>
+<tr><td>Initial commit of the artifact</td><td>Base is "nothing": every frame is added. The divider is replaced by the single image with the label "First version: nothing to compare".</td></tr>
+<tr><td>Merge commit</td><td>Compared with its first parent by default; a "Parent" menu lists the others (<code>a1b2c3d (feature/cart)</code>).</td></tr>
+<tr><td>Two branches</td><td>Tip against tip. The header shows the merge base and "B is 4 ahead, 2 behind A". No three-way view.</td></tr>
+<tr><td>Base newer than head</td><td>Allowed; a "Swap" control exchanges them. Labels always say A and B with dates.</td></tr>
+<tr><td>Artifact or page missing at one side</td><td>All frames added or removed, with the banner "This page does not exist at a1b2c3d".</td></tr>
+<tr><td>Manifest invalid at one side</td><td>Comparison is refused with the findings for that commit and a link to pick another base.</td></tr>
+<tr><td>Force-push removed a commit</td><td>Hosted clones keep fetched objects; the commit stays viewable through its link and is marked "not on any branch". After garbage collection of renders it is rebuilt from the clone.</td></tr>
+<tr><td>Uncommitted work (local only)</td><td>The pseudo-ref <code>WORKTREE</code> is head; base defaults to <code>HEAD</code>.</td></tr>
+</table>
+</div>
+
+<div>
+<h2>The divider: exact behaviour</h2>
+<table>
+<tr><th>Aspect</th><th>Specification</th></tr>
+<tr><td>Layers</td><td>Two images stacked at the same origin in one stage. Bottom: A (older), full size. Top: B (newer), full size, with <code>clip-path: inset(0 0 0 P%)</code> where P is the divider position.</td></tr>
+<tr><td>What dragging changes</td><td>Only P. Neither image's position, size or scale ever changes. Left of the line shows A, right shows B.</td></tr>
+<tr><td>Line and handle</td><td>2 px vertical line with a 32 px round handle; hit area 44 px wide; whole stage accepts drag (pointer capture), click jumps the line to the pointer.</td></tr>
+<tr><td>Start position</td><td>50%. Persisted in the URL as <code>at=0…100</code> so a link reproduces the view.</td></tr>
+<tr><td>Labels</td><td>Top-left "A · a1b2c3d · 27 Nov" and top-right "B · a3f9c21 · 28 Nov", fixed to the stage corners, never moving with the line.</td></tr>
+<tr><td>Keyboard</td><td><code>role="slider"</code>, ← → 1%, Shift 10%, Home 0, End 100; value text "42% newer commit shown" (the share of B visible is 100 − P).</td></tr>
+<tr><td>Animation</td><td>None, including on load. Reduced motion changes nothing because nothing moves.</td></tr>
+<tr><td>Zoom</td><td>Stage fits the available area by default ("Fit"); 100% and 200% pan both layers together as one stage. Zoom applies to the stage, not to a layer.</td></tr>
+<tr><td>Changed regions</td><td>Toggle "Outline changes" draws the region rectangles on both layers; off by default.</td></tr>
+<tr><td>Not offered</td><td>Side by side, onion-skin fade, blink, swipe carousel, difference heat-map. (Issue 5 proposed some; the brief asks for the divider only.)</td></tr>
+</table>
+
+<h2>Different sizes (resized)</h2>
+<p>Stage size is <code>max(wA, wB) × max(hA, hB)</code>. Both images sit at the top-left at the same scale, never stretched. The part of the stage a layer does not cover is filled with a diagonal hatch and labelled, for example "A ends here · 1440 × 900". The header reads "1440 × 900 → 1440 × 1100". Pixel statistics are not computed for resized frames.</p>
+
+<h2>Per-class view when a frame is opened from the list</h2>
+<table>
+<tr><th>Class</th><th>What opens</th></tr>
+<tr><td>modified, resized</td><td>Divider.</td></tr>
+<tr><td>added</td><td>B alone, green outline, "Added in a3f9c21".</td></tr>
+<tr><td>removed</td><td>A alone, red outline, "Removed in a3f9c21 · last seen a1b2c3d".</td></tr>
+<tr><td>moved</td><td>B alone plus a small map of old and new position; "Moved 1,520 px right".</td></tr>
+<tr><td>source-only</td><td>Source diff tab; the image tab says "No visible change".</td></tr>
+<tr><td>failed</td><td>The side that rendered, and the findings for the side that did not.</td></tr>
+</table>
+
+<h2>Source diff</h2>
+<p><code>git diff A B -- &lt;frame src&gt;</code> as unified text, plus a "Dependencies" list: shared files in the frame's request log whose blob changed, each opening its own diff. Manifest row changes are shown as a field table (x: 0 → 1520).</p>
+
+<h2>Comparison canvas</h2>
+<p>Frames are drawn at their B positions with class outlines. Removed frames are drawn at their A position at 60% opacity. A moved frame shows a dashed outline at its A position with an arrow. Filter chips above the list (<code>filter=added,modified</code>) hide other classes from both the list and the canvas; unchanged frames are dimmed, not hidden, unless "Changed only" is on.</p>
+
+<h2>Fixture repository (M3 acceptance)</h2>
+<table>
+<tr><th>Commit</th><th>Edit</th><th>Expected</th></tr>
+<tr><td>c1</td><td>Create 6 frames</td><td>6 added</td></tr>
+<tr><td>c2</td><td>Add <code>f7</code></td><td>1 added, 6 unchanged</td></tr>
+<tr><td>c3</td><td>Delete <code>f2</code></td><td>1 removed</td></tr>
+<tr><td>c4</td><td>Change <code>x</code> of <code>f3</code></td><td>1 moved</td></tr>
+<tr><td>c5</td><td>Change <code>h</code> of <code>f4</code></td><td>1 resized</td></tr>
+<tr><td>c6</td><td>Change a colour in <code>shared/tokens.css</code> used by <code>f1</code>, <code>f5</code></td><td>2 modified, others unchanged</td></tr>
+<tr><td>c7</td><td>Re-indent <code>f5.html</code></td><td>1 source-only</td></tr>
+<tr><td>c8</td><td>Rename id <code>f6</code> → <code>f6b</code></td><td>1 removed, 1 added, warning V018</td></tr>
+<tr><td>c9</td><td>Add a <code>script</code> to <code>f1</code></td><td>1 failed (V012)</td></tr>
+<tr><td>c10</td><td>Merge a branch that adds <code>f8</code> (two parents)</td><td>Against its first parent: 1 added; the second parent is linked</td></tr>
+<tr><td>c1 vs c9</td><td>Arbitrary pair</td><td>Sum of the above, computed directly</td></tr>
+</table>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1830}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Every screen by condition</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</helmet>
+<div data-page="v1" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="play"  style="width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:900px;padding:48px 56px;background:var(--bg);color:var(--ink)">
+<p class="k">B · State matrix · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Every screen by condition</h1>
+<p style="max-width:1100px">Each cell opens the frame that shows that state. Plain text in a cell means the state is a line of text inside the neighbouring frame, quoted exactly, and has no frame of its own. An empty cell means the condition cannot happen there.</p>
+<table><tr><th>Area</th><th>Default</th><th>Empty</th><th>Loading</th><th>Error or edge</th><th>Permission</th><th>Scenario</th></tr>
+<tr><td><b>Sign-in and session</b></td><td><a href="v1-ScreenSignIn.dc.html">Sign in</a></td><td></td><td></td><td><a href="v1-ScreenSessionExpired.dc.html">Session ended</a></td><td><a href="v1-ScreenDenied.dc.html">No access</a></td><td><a href="v1-ScenarioOnboard.dc.html">Onboard</a> · <a href="v1-ScenarioDenied.dc.html">Denied</a></td></tr>
+<tr><td><b>Connect and repositories</b></td><td><a href="v1-ScreenConnect.dc.html">Connect</a> · <a href="v1-ScreenRepos.dc.html">Choose</a></td><td><a href="v1-ScreenReposEmpty.dc.html">None granted</a></td><td></td><td></td><td><a href="v1-ScreenDenied.dc.html">No access</a></td><td><a href="v1-ScenarioOnboard.dc.html">Onboard</a> · <a href="v1-ScenarioDenied.dc.html">Denied</a></td></tr>
+<tr><td><b>Projects</b></td><td><a href="v1-ScreenDashboard.dc.html">Projects</a></td><td><a href="v1-ScreenDashboardEmpty.dc.html">Empty</a></td><td>Row shows "Indexing"</td><td>Row shows "Sync failed" and Retry</td><td></td><td><a href="v1-ScenarioOnboard.dc.html">Onboard</a> · <a href="v1-ScenarioDenied.dc.html">Denied</a></td></tr>
+<tr><td><b>Artifacts</b></td><td><a href="v1-ScreenArtifacts.dc.html">Artifacts</a></td><td><a href="v1-ScreenArtifactsMissing.dc.html">None on branch</a></td><td></td><td><a href="v1-ScreenManifestInvalid.dc.html">Invalid manifest</a></td><td></td><td><a href="v1-ScenarioOnboard.dc.html">Onboard</a> · <a href="v1-ScenarioBadManifest.dc.html">BadManifest</a></td></tr>
+<tr><td><b>Canvas</b></td><td><a href="v1-ScreenCanvas.dc.html">Canvas</a> · <a href="v1-ScreenCanvasLong.dc.html">1,000 frames</a></td><td>Page with 0 frames: "This page has no frames"</td><td><a href="v1-ScreenCanvasLoading.dc.html">Loading</a> · <a href="v1-ScreenRenderProgress.dc.html">Rendering</a></td><td><a href="v1-ScreenRenderFailed.dc.html">Render failed</a></td><td></td><td><a href="v1-ScenarioOnboard.dc.html">Onboard</a> · <a href="v1-ScenarioRenderFail.dc.html">RenderFail</a></td></tr>
+<tr><td><b>Frame</b></td><td><a href="v1-ScreenFrameSelected.dc.html">Selected</a> · <a href="v1-ScreenPreview.dc.html">Preview</a> · <a href="v1-ScreenPlay.dc.html">Play</a></td><td></td><td>Placeholder until rendered</td><td><a href="v1-ScreenRenderFailed.dc.html">Render failed</a></td><td></td><td><a href="v1-ScenarioOnboard.dc.html">Onboard</a> · <a href="v1-ScenarioRenderFail.dc.html">RenderFail</a></td></tr>
+<tr><td><b>Inspect and source</b></td><td><a href="v1-ScreenInspector.dc.html">Inspector</a> · <a href="v1-ScreenSource.dc.html">Source</a></td><td>"Select an element"</td><td></td><td>"Source is binary" for images</td><td></td><td><a href="v1-ScenarioCompare.dc.html">Compare</a> · <a href="v1-ScenarioRenderFail.dc.html">RenderFail</a></td></tr>
+<tr><td><b>History</b></td><td><a href="v1-ScreenTimeline.dc.html">Timeline</a> · <a href="v1-ScreenBranches.dc.html">Branches</a></td><td><a href="v1-ScreenInitialCommit.dc.html">First commit</a></td><td>"Loading older commits"</td><td><a href="v1-ScreenManifestInvalid.dc.html">Invalid commit</a></td><td></td><td><a href="v1-ScenarioCompare.dc.html">Compare</a> · <a href="v1-ScenarioBadManifest.dc.html">BadManifest</a></td></tr>
+<tr><td><b>Compare</b></td><td><a href="v1-ScreenCompare.dc.html">Summary</a> · <a href="v1-ScreenAdded.dc.html">Added</a> · <a href="v1-ScreenRemoved.dc.html">Removed</a></td><td>"No visible changes" when all unchanged</td><td>Pending frames render first</td><td>Failed frames listed as "failed"</td><td></td><td><a href="v1-ScenarioCompare.dc.html">Compare</a> · <a href="v1-ScenarioRenderFail.dc.html">RenderFail</a></td></tr>
+<tr><td><b>Divider</b></td><td><a href="v1-ScreenSlider.dc.html">Divider</a> · <a href="v1-ScreenSourceDiff.dc.html">Source diff</a></td><td></td><td></td><td><a href="v1-ScreenSliderResized.dc.html">Sizes differ</a></td><td></td><td><a href="v1-ScenarioCompare.dc.html">Compare</a> · <a href="v1-ScenarioBadManifest.dc.html">BadManifest</a></td></tr>
+<tr><td><b>Review</b></td><td><a href="v1-ScreenComments.dc.html">Comments</a> · <a href="v1-ScreenCommentNew.dc.html">New</a> · <a href="v1-ScreenApprove.dc.html">Approve</a> · <a href="v1-ScreenApproved.dc.html">Approved</a></td><td>"No comments on this commit"</td><td></td><td><a href="v1-ScreenStale.dc.html">Stale approval</a></td><td>Read-only for everyone who can read the repository</td><td><a href="v1-ScenarioReview.dc.html">Review</a> · <a href="v1-ScenarioStale.dc.html">Stale</a></td></tr>
+<tr><td><b>Settings</b></td><td><a href="v1-ScreenSettings.dc.html">Settings</a> · <a href="v1-ScreenSettingsAccess.dc.html">Repositories and tokens</a></td><td>"No agent tokens yet"</td><td></td><td></td><td></td><td><a href="v1-ScenarioOnboard.dc.html">Onboard</a> · <a href="v1-ScenarioDenied.dc.html">Denied</a></td></tr>
+<tr><td><b>Phone</b></td><td><a href="v1-ScreenMobileFrames.dc.html">Frames</a> · <a href="v1-ScreenMobileChanges.dc.html">Changes</a> · <a href="v1-ScreenMobileSlider.dc.html">Divider</a> · <a href="v1-ScreenMobileComment.dc.html">Comment</a></td><td>Same texts as desktop</td><td>Same placeholders</td><td>Same cards</td><td></td><td><a href="v1-ScenarioMobile.dc.html">Mobile</a> · <a href="v1-ScenarioDenied.dc.html">Denied</a></td></tr>
+</table>
+<p style="margin-top:12px;color:var(--muted)">Long content: frame titles are cut to one line with the full title in a tooltip and in the right panel; commit messages show the first line; repository names wrap. Disabled controls: Compare is disabled until two different commits are picked; Approve is disabled while any frame of the commit is still rendering, with the reason next to it.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

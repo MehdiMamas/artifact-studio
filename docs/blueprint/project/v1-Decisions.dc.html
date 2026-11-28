@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decisions 1 to 6</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</helmet>
+<div data-page="v1" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1900px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">Decisions 1 to 6 · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Decisions 1 to 6: format, rendering, canvas, Git, stack</h1>
+<p style="max-width:1050px">Each record: the problem, the options looked at, the one chosen (green), why the others lost, what the choice costs, and how it is proven before it is relied on. Versions and facts were fetched on 2026-11-28; links are on <a href="v1-Sources.dc.html">Sources</a>. Decisions 7 to 12 are on <a href="v1-Decisions2.dc.html">the following board</a>.</p>
+
+<div class="g">
+<article data-decision="d1-format" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>1 · Artifact format: plain files and two small JSON manifests</h2>
+<p><b>Problem.</b> An AI must write hundreds of frames quickly; a person must be able to clone the repository and open any frame without Artifact Studio; any old commit must rebuild exactly.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Standalone files + <code>artifact.json</code> + one <code>page.json</code> per page.</b> Each frame is a complete HTML, Markdown, SVG or PlantUML file; position and size live in the manifest; shared CSS, fonts and images are ordinary relative paths under <code>shared/</code>.</li>
+<li data-option data-why-not="One multi-megabyte file makes every commit diff unreadable, defeats per-frame caching and exceeds what an agent edits safely in one pass.">One HTML file per page with all frames inside. <i>Unreadable diffs, no per-frame cache.</i></li>
+<li data-option data-why-not="A component format with holes and a runtime (like the Claude Design .dc.html used for this canvas) cannot be opened without its viewer and puts boilerplate in every file.">Template format with a runtime script per frame. <i>Not viewable without the viewer; boilerplate.</i></li>
+<li data-option data-why-not="Geometry in HTML data attributes means the viewer must parse every frame to draw the canvas, and moving a frame rewrites its source so every move looks like a content change.">Geometry inside each frame (front matter or data attributes). <i>Canvas needs every file; moves look like edits.</i></li>
+<li data-option data-why-not="A Figma-like scene graph in JSON is a proprietary design format: no browser opens it, agents write it poorly, and it needs a custom renderer.">JSON scene graph. <i>Proprietary; needs a custom renderer.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Position and content live in two files, so adding a frame is two edits; <code>studio validate</code> catches a frame file without a manifest entry and the reverse. Frame ids are slugs chosen by the author; a renamed id is seen as remove plus add (the validator warns when a removed and an added frame share a source blob).</p>
+<h3>Validation</h3>
+<p>M0: an agent with only the <a href="v1-Format.dc.html">format page</a> writes a 20-frame artifact that passes <code>studio validate</code> first try in 4 of 5 attempts; every frame opens correctly from disk in Chrome with no server.</p>
+</article>
+
+<article data-decision="d2-snapshots" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>2 · The viewer shows screenshots and a DOM snapshot, never live HTML</h2>
+<p><b>Problem.</b> The viewer must show thousands of frames from any commit, safely, identically for every reviewer and for the agent, and must compare two commits pixel for pixel.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Render once in headless Chromium; store a PNG (device pixel ratio 2) and a JSON snapshot</b> of element boxes, computed styles, link rectangles, accessibility tree and diagnostics. The viewer draws images; inspection, Play and comments use the snapshot.</li>
+<li data-option data-why-not="Each iframe is a full document: hundreds of them exhaust memory, each reviewer's browser and fonts render differently so a diff is not reproducible, and untrusted HTML runs inside the product's page.">Live sandboxed iframes on the canvas (issue 1's assumption). <i>Does not scale, not deterministic, larger attack surface.</i></li>
+<li data-option data-why-not="Two renderers means two sources of truth: the reviewer could approve something that differs from what was diffed and checked.">Live iframes for viewing, screenshots only for diffing. <i>What is seen is not what is compared.</i></li>
+<li data-option data-why-not="Rasterising HTML to SVG or canvas in the browser (foreignObject, html2canvas) is incomplete and varies by browser.">Client-side rasterising. <i>Inaccurate.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Text in a frame cannot be selected on the canvas (the Source panel and snapshot text cover copying). Above 200% zoom the image blurs; preview offers "Render at 3×" on demand. Hover and animation states are not visible: each state is its own frame, which the format already requires. A first view of a new commit waits for rendering (progress screen).</p>
+<h3>Validation</h3>
+<p>M1: the same frame rendered 20 times on the pinned image gives 20 byte-identical PNGs for a 30-frame fixture set covering web fonts, images, SVG, long text and tables. M3: element boxes from the snapshot overlay the PNG within 1 px for the same fixtures.</p>
+</article>
+
+<article data-decision="d3-canvas" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>3 · Canvas engine: plain DOM with culling and thumbnails</h2>
+<p><b>Problem.</b> Pan and zoom over up to 5,000 fixed images, with selection outlines, labels and overlays, built with the least code and no licence cost.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>One CSS-transformed layer of absolutely positioned <code>img</code> elements.</b> Only frames intersecting the viewport (plus one screen of margin) are in the DOM; three image sizes (256 px thumbnail, 1×, 2×) are chosen by on-screen size; far zoom draws coloured rectangles only.</li>
+<li data-option data-why-not="The tldraw SDK needs a paid licence key for production use and is an editor: most of its code (tools, shapes, sync) would be disabled.">tldraw SDK. <i>Paid production licence; an editor, not a viewer.</i></li>
+<li data-option data-why-not="WebGL (PixiJS) adds a rendering stack, texture memory management and its own accessibility layer for a problem that is static images.">WebGL scene. <i>Complexity not justified for static images.</i></li>
+<li data-option data-why-not="A 2D canvas loses free browser features (image decoding and caching, accessibility, focus, text labels) that must be rebuilt by hand. Kept as the fallback.">Single 2D canvas element. <i>More code; the fallback if targets fail.</i></li>
+<li data-option data-why-not="React Flow and similar node-graph libraries are built for editable graphs with edges and bring drag behaviour that must be switched off.">Node-graph library. <i>Wrong tool.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Browsers repaint large transformed layers during zoom; culling and thumbnails keep the element count under about 300 at any time. Text labels are re-laid out on zoom end, not during.</p>
+<h3>Validation</h3>
+<p>M7 benchmark on generated artifacts of 10, 100, 500, 1,000 and 5,000 frames, measured with Playwright tracing on a named mid-range laptop profile; targets on <a href="v1-Performance.dc.html">Performance</a>. If 5,000 frames misses its target, the image layer alone moves to a 2D canvas; overlays stay DOM.</p>
+</article>
+
+<article data-decision="d4-no-js" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>4 · Frames are static: no JavaScript, no network</h2>
+<p><b>Problem.</b> Frame source comes from repositories and is written by AI; rendering must be safe on the server and repeatable for any commit forever.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>HTML and CSS only.</b> The renderer serves each frame with <code>Content-Security-Policy: script-src 'none'</code>, and blocks every request that is not a file of the same commit. A <code>script</code> element or an external URL is a validation error naming file and line.</li>
+<li data-option data-why-not="Scripts make output depend on time, randomness and network, so the same commit can render differently next year; they also turn the render worker into a place where untrusted code runs.">Allow JavaScript in a sandbox. <i>Not reproducible; much larger attack surface.</i></li>
+<li data-option data-why-not="Allow-listing some CDNs (fonts, icons) still means an old commit breaks when the CDN changes or removes a file.">Allow some external hosts. <i>History stops being reproducible.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>No client-rendered charts or Mermaid-in-browser; diagrams are rendered by the pipeline from <code>.puml</code> or written as SVG. Interactive behaviour is shown as linked static frames (Play). Fonts and icons must be committed under <code>shared/</code>. The divider prototype on this canvas uses script because it is a Claude Design board, not an Artifact Studio frame.</p>
+<h3>Validation</h3>
+<p>M1 security fixtures: frames containing script, inline handlers, <code>meta refresh</code>, external images, CSS <code>@import</code> of a URL and <code>file:</code> links each produce the expected validation error and zero outbound requests (asserted in the worker's request log).</p>
+</article>
+
+<article data-decision="d5-git" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>5 · Git access: the <code>git</code> program on a clone, not the GitHub REST API</h2>
+<p><b>Problem.</b> Read any file at any commit, list commits that touched an artifact, and diff two trees, both locally before a push and hosted after.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Shell out to <code>git</code></b> (<code>log</code>, <code>diff-tree</code>, <code>ls-tree</code>, <code>cat-file --batch</code>) against the working repository locally, and against a bare partial clone (<code>--filter=blob:none</code>) per repository when hosted, fetched with a GitHub App installation token on each push webhook.</li>
+<li data-option data-why-not="REST trees and blobs (issue 4) cost one request per file, are capped at 5,000 requests per hour per installation and 100,000 entries or 7 MB per tree, and do not exist for uncommitted local work, so two code paths would be needed.">GitHub REST trees and blobs. <i>Rate limits; no local mode; two code paths.</i></li>
+<li data-option data-why-not="isomorphic-git is slower on large histories and lacks partial clone; it removes one dependency (git) that every target machine already has.">isomorphic-git library. <i>Slower; no partial clone.</i></li>
+<li data-option data-why-not="libgit2 bindings add a native build step and lag behind git features.">libgit2 bindings. <i>Native build; feature lag.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>The hosted server stores a bare clone per connected repository (objects only for paths that were read). Arguments are passed as an array, never through a shell, and refs are checked against <code>git check-ref-format</code>. Not tied to GitHub: any remote works locally; other hosts can be added later by swapping the token source.</p>
+<h3>Validation</h3>
+<p>M2: the slider works on a local repository with no network. M5: a push to a connected repository is viewable within the time on <a href="v1-Performance.dc.html">Performance</a>, using at most 3 GitHub API requests per push (token, and none per file), counted in the request log.</p>
+</article>
+
+<article data-decision="d6-stack" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>6 · Stack: one TypeScript package, SQLite, files on disk</h2>
+<p><b>Problem.</b> Least cost, widest developer pool, fewest moving parts; the same code must run as a local command and as one hosted service.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Node 24 and TypeScript, one npm package <code>artifact-studio</code> with the command <code>studio</code></b> (<code>validate</code>, <code>render</code>, <code>serve</code>, <code>mcp</code>). Fastify 5 API, React 19 and Vite 8 single-page viewer, Playwright 1.65 for rendering, SQLite through better-sqlite3 for metadata and the job queue, content-addressed files on disk, pixelmatch 8 for image comparison, markdown-it for Markdown, PlantUML (pinned jar) for diagrams. Hand-written CSS from <code>tokens.css</code>; no component library.</li>
+<li data-option data-why-not="Five apps (web, api, worker, mcp, cli) in a monorepo, as issue 2 proposes, multiplies build and deploy work before a single frame has been rendered; the parts share almost all code.">Monorepo of five apps. <i>Premature split.</i></li>
+<li data-option data-why-not="Postgres, Redis and object storage add three services and a monthly bill for a single-user product whose data fits in one file.">Postgres + Redis queue + S3. <i>Cost and operations without need.</i></li>
+<li data-option data-why-not="Next.js adds a server-rendering model and hosting assumptions the viewer does not use: it is a client-side canvas behind a login.">Next.js. <i>Unused machinery.</i></li>
+<li data-option data-why-not="Python or Go for the renderer would split the codebase into two languages while Playwright, MCP and the viewer are all first-class in TypeScript.">Second language for workers. <i>Two toolchains.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>One process and one SQLite file mean one server; this is enough for the stated use (one owner, a few repositories) and the storage interface (<code>get/put by hash</code>) is the single seam where object storage could later replace the disk. A UI library was rejected because the 19 components on <a href="v1-UiComponents.dc.html">Components</a> are simple and the hard part (canvas, divider) is custom anyway. Mermaid is deferred: PlantUML covers every UML type from one tool and renders without a browser.</p>
+<h3>Validation</h3>
+<p>M2 proves the whole path (CLI, render, serve, viewer) in one package. Before M5, a restore test: copy the SQLite file and the store folder to a clean machine and open an old comparison.</p>
+</article>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

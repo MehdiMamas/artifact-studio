@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Type, spacing, icons, motion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:22px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.m{font:12px var(--font-mono);color:var(--muted);white-space:nowrap}
+.sp{display:inline-block;height:12px;background:var(--accent);border-radius:2px;vertical-align:middle}
+.ic{display:inline-flex;flex-direction:column;align-items:center;gap:4px;width:74px;font:11px var(--font-mono);color:var(--muted);margin:0 0 10px}
+.ic svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</helmet>
+<div data-page="v1" data-section="design" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1280px;min-height:1000px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">C · Type, spacing, icons, motion · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Type, spacing, icons, motion, breakpoints</h1>
+<div style="display:grid;grid-template-columns:1.1fr 1fr;gap:40px">
+<div>
+<h2>Type scale</h2>
+<table>
+<tr><th>Role</th><th>Sample</th><th>Spec</th></tr>
+<tr><td>Page title</td><td style="font:600 24px/1.25 var(--font-display)">Checkout blueprint</td><td class="m">Sans 600 · 24/30</td></tr>
+<tr><td>Panel title</td><td style="font:600 16px/1.4 var(--font-display)">Changed frames</td><td class="m">Sans 600 · 16/22</td></tr>
+<tr><td>Body, controls</td><td style="font:400 14px/1.45 var(--font-body)">Compare with previous commit</td><td class="m">Sans 400 · 14/20</td></tr>
+<tr><td>Strong body</td><td style="font:500 14px/1.45 var(--font-body)">Cart, empty state</td><td class="m">Sans 500 · 14/20</td></tr>
+<tr><td>Small, helper</td><td style="font:400 12px/1.35 var(--font-body);color:var(--muted)">Pushed 2 hours ago</td><td class="m">Sans 400 · 12/16</td></tr>
+<tr><td>Metadata</td><td style="font:400 12px/1.35 var(--font-mono)">a3f9c21 · 1440 × 900 · x 3040 y 0</td><td class="m">Mono 400 · 12/16</td></tr>
+<tr><td>Section label</td><td style="font:500 11px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)">Sections</td><td class="m">Mono 500 · 11/16 · caps · +0.08em</td></tr>
+<tr><td>Code</td><td style="font:400 13px/1.5 var(--font-mono)">&lt;button class="primary"&gt;</td><td class="m">Mono 400 · 13/20</td></tr>
+</table>
+<p style="margin-top:8px">Rules: no text below 12 px. Monospace is for things that are literally data from Git or the manifest (SHA, path, id, pixels), never for emphasis. Numbers in tables use tabular figures. Fonts are self-hosted WOFF2 with <code style="font-family:var(--font-mono)">font-display: swap</code>; the product makes no request to a font CDN.</p>
+
+<h2>Spacing and radius</h2>
+<table>
+<tr><th>Token</th><th>Value</th><th></th><th>Use</th></tr>
+<tr><td class="m">--space-1</td><td class="m">4</td><td><span class="sp" style="width:4px"></span></td><td>Icon to label</td></tr>
+<tr><td class="m">--space-2</td><td class="m">8</td><td><span class="sp" style="width:8px"></span></td><td>Inside chips, between inline controls</td></tr>
+<tr><td class="m">--space-3</td><td class="m">12</td><td><span class="sp" style="width:12px"></span></td><td>Row padding, input padding</td></tr>
+<tr><td class="m">--space-4</td><td class="m">16</td><td><span class="sp" style="width:16px"></span></td><td>Panel padding, gap between cards</td></tr>
+<tr><td class="m">--space-5</td><td class="m">24</td><td><span class="sp" style="width:24px"></span></td><td>Between groups in a panel</td></tr>
+<tr><td class="m">--space-6</td><td class="m">32</td><td><span class="sp" style="width:32px"></span></td><td>Page gutters on desktop</td></tr>
+<tr><td class="m">--space-7</td><td class="m">48</td><td><span class="sp" style="width:48px"></span></td><td>Top bar height, empty-state spacing</td></tr>
+</table>
+<p style="margin-top:8px">Radius: 4 px chips and inputs, 6 px buttons and rows, 8 px panels and dialogs. Frames on the canvas have radius 0. Row height 32 px (lists), 40 px (touch and primary controls on phone: 44 px minimum target).</p>
+</div>
+<div>
+<h2>Icons</h2>
+<p>Inline SVG, 20 px box, 1.5 px stroke, round caps, <code style="font-family:var(--font-mono)">currentColor</code>. Source set: Lucide (ISC licence), copied as SVG into the web package, no icon font. Every icon-only button has an accessible name and a tooltip.</p>
+<div style="display:flex;flex-wrap:wrap">
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Plus"><path d="M12 5v14M5 12h14"/></svg>added</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Minus"><path d="M5 12h14"/></svg>removed</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Tilde"><path d="M4 13c2.5-4 5-4 8 0s5.500 4 8 0"/></svg>modified</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Arrow right"><path d="M5 12h14M13 6l6 6-6 6"/></svg>moved</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Exclamation in triangle"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>failed</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Git commit"><circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.500M15.500 12H21"/></svg>commit</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Git branch"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-6 7"/></svg>branch</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Compare"><path d="M12 3v18M4 6h5v12H4zM15 6h5v12h-5z"/></svg>compare</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Play"><path d="M7 5l12 7-12 7z"/></svg>play</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Search"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>search</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Comment"><path d="M4 5h16v11H9l-5 4z"/></svg>comment</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Check"><path d="M5 12l5 5 9-10"/></svg>approved</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Code"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>source</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Crosshair"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>inspect</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Fit to screen"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>fit</span>
+<span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Close"><path d="M6 6l12 12M18 6L6 18"/></svg>close</span>
+</div>
+
+<h2>Motion</h2>
+<table>
+<tr><th>What moves</th><th>How</th></tr>
+<tr><td>Right panel, sheet, dialog</td><td>Opacity and 8 px slide, 120 ms ease-out</td></tr>
+<tr><td>Zoom to fit, zoom to selection, minimap jump</td><td>Transform, 200 ms ease-in-out</td></tr>
+<tr><td>Toast</td><td>Opacity 120 ms; stays 4 s; error toasts stay until dismissed</td></tr>
+<tr><td>Divider</td><td>Never animated: it follows the pointer in the same frame</td></tr>
+<tr><td>Loading</td><td>Skeleton blocks without shimmer; progress is a counted bar ("38 of 112 frames")</td></tr>
+</table>
+<p style="margin-top:8px">With <code style="font-family:var(--font-mono)">prefers-reduced-motion</code> every duration is 0 ms.</p>
+
+<h2>Breakpoints</h2>
+<table>
+<tr><th>Width</th><th>Layout</th></tr>
+<tr><td class="m">≥ 1280</td><td>Rail 264 + canvas + panel 360</td></tr>
+<tr><td class="m">1024–1279</td><td>Rail collapsed to icons; panel overlays the canvas</td></tr>
+<tr><td class="m">768–1023</td><td>Rail hidden behind a button; panel is a right sheet</td></tr>
+<tr><td class="m">&lt; 768</td><td>Review layout: frame list, full-width divider, bottom sheets. No free canvas.</td></tr>
+</table>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

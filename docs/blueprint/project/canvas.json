@@ -1,0 +1,950 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-11-28T12:22:15Z"
+ },
+ "title": "Artifact Studio Blueprint",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [
+  {
+   "id": "v1",
+   "name": "v1 · in progress · 2026-11-28"
+  }
+ ],
+ "boards": {
+  "v1-Cover.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1770,
+   "title": "Start here",
+   "page": "v1",
+   "expand": "fill"
+  },
+  "v1-Progress.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 560,
+   "h": 570,
+   "title": "Build progress",
+   "page": "v1"
+  },
+  "v1-Product.dc.html": {
+   "x": 2160,
+   "y": 0,
+   "w": 1280,
+   "h": 1500,
+   "title": "A · Product definition",
+   "page": "v1"
+  },
+  "v1-Requirements.dc.html": {
+   "x": 3520,
+   "y": 0,
+   "w": 1280,
+   "h": 1500,
+   "title": "A · Requirements and MVP scope",
+   "page": "v1"
+  },
+  "v1-IA.dc.html": {
+   "x": 4880,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "B · Information architecture",
+   "page": "v1"
+  },
+  "v1-ScenarioOnboard.dc.html": {
+   "x": 0,
+   "y": 1890,
+   "w": 960,
+   "h": 770,
+   "title": "Scenario · first run to canvas",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScenarioCompare.dc.html": {
+   "x": 1040,
+   "y": 1890,
+   "w": 960,
+   "h": 700,
+   "title": "Scenario · compare two commits",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScenarioReview.dc.html": {
+   "x": 2080,
+   "y": 1890,
+   "w": 960,
+   "h": 700,
+   "title": "Scenario · comment and approve",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScenarioMobile.dc.html": {
+   "x": 3120,
+   "y": 1890,
+   "w": 960,
+   "h": 700,
+   "title": "Scenario · review on a phone",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScenarioRenderFail.dc.html": {
+   "x": 4160,
+   "y": 1890,
+   "w": 960,
+   "h": 700,
+   "title": "Scenario · a render fails",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScenarioBadManifest.dc.html": {
+   "x": 5200,
+   "y": 1890,
+   "w": 960,
+   "h": 700,
+   "title": "Scenario · invalid or missing artifact",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScenarioDenied.dc.html": {
+   "x": 6240,
+   "y": 1890,
+   "w": 960,
+   "h": 700,
+   "title": "Scenario · access lost",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScenarioStale.dc.html": {
+   "x": 7280,
+   "y": 1890,
+   "w": 960,
+   "h": 700,
+   "title": "Scenario · approval goes stale",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-StateMatrix.dc.html": {
+   "x": 8320,
+   "y": 1890,
+   "w": 1280,
+   "h": 900,
+   "title": "State matrix",
+   "page": "v1"
+  },
+  "v1-SliderPrototype.dc.html": {
+   "x": 9680,
+   "y": 1890,
+   "w": 1280,
+   "h": 870,
+   "title": "Before / after divider · working prototype",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-FlowOnboard.dc.html": {
+   "x": 0,
+   "y": 2910,
+   "w": 1400,
+   "h": 800,
+   "title": "UML activity · first run",
+   "page": "v1"
+  },
+  "v1-FlowCompare.dc.html": {
+   "x": 1480,
+   "y": 2910,
+   "w": 1400,
+   "h": 800,
+   "title": "UML activity · history and compare",
+   "page": "v1"
+  },
+  "v1-FlowReview.dc.html": {
+   "x": 2960,
+   "y": 2910,
+   "w": 1400,
+   "h": 800,
+   "title": "UML activity · review and approval",
+   "page": "v1"
+  },
+  "v1-StateRender.dc.html": {
+   "x": 4440,
+   "y": 2910,
+   "w": 1100,
+   "h": 640,
+   "title": "UML state machine · render job",
+   "page": "v1"
+  },
+  "v1-StateApproval.dc.html": {
+   "x": 5620,
+   "y": 2910,
+   "w": 1100,
+   "h": 640,
+   "title": "UML state machine · frame approval",
+   "page": "v1"
+  },
+  "v1-EdgeCases.dc.html": {
+   "x": 6800,
+   "y": 2910,
+   "w": 1400,
+   "h": 1300,
+   "title": "Edge cases",
+   "page": "v1"
+  },
+  "v1-Context.dc.html": {
+   "x": 0,
+   "y": 4330,
+   "w": 1280,
+   "h": 880,
+   "title": "E · System context (C4)",
+   "page": "v1"
+  },
+  "v1-Components.dc.html": {
+   "x": 1360,
+   "y": 4330,
+   "w": 1400,
+   "h": 900,
+   "title": "E · UML component diagram",
+   "page": "v1"
+  },
+  "v1-Deployment.dc.html": {
+   "x": 2840,
+   "y": 4330,
+   "w": 1280,
+   "h": 800,
+   "title": "E · UML deployment diagram",
+   "page": "v1"
+  },
+  "v1-UseCases.dc.html": {
+   "x": 4200,
+   "y": 4330,
+   "w": 1280,
+   "h": 800,
+   "title": "E · UML use case diagram",
+   "page": "v1"
+  },
+  "v1-ClassModel.dc.html": {
+   "x": 5560,
+   "y": 4330,
+   "w": 1400,
+   "h": 900,
+   "title": "E · UML class diagram",
+   "page": "v1"
+  },
+  "v1-ErSchema.dc.html": {
+   "x": 7040,
+   "y": 4330,
+   "w": 1400,
+   "h": 1000,
+   "title": "F · Database schema (ER)",
+   "page": "v1"
+  },
+  "v1-SeqRender.dc.html": {
+   "x": 8520,
+   "y": 4330,
+   "w": 1280,
+   "h": 900,
+   "title": "E · UML sequence · render a commit",
+   "page": "v1"
+  },
+  "v1-SeqCompare.dc.html": {
+   "x": 9880,
+   "y": 4330,
+   "w": 1280,
+   "h": 900,
+   "title": "E · UML sequence · compare two commits",
+   "page": "v1"
+  },
+  "v1-SeqAuthor.dc.html": {
+   "x": 11240,
+   "y": 4330,
+   "w": 1280,
+   "h": 900,
+   "title": "E · UML sequence · agent authoring loop",
+   "page": "v1"
+  },
+  "v1-SeqGitHub.dc.html": {
+   "x": 12600,
+   "y": 4330,
+   "w": 1280,
+   "h": 900,
+   "title": "E · UML sequence · GitHub install and push",
+   "page": "v1"
+  },
+  "v1-Format.dc.html": {
+   "x": 0,
+   "y": 5450,
+   "w": 1400,
+   "h": 2040,
+   "title": "F · Artifact format and repository layout",
+   "page": "v1"
+  },
+  "v1-Manifest.dc.html": {
+   "x": 1480,
+   "y": 5450,
+   "w": 1400,
+   "h": 2000,
+   "title": "F · Manifest schema and sample files",
+   "page": "v1"
+  },
+  "v1-RenderSpec.dc.html": {
+   "x": 2960,
+   "y": 5450,
+   "w": 1400,
+   "h": 2070,
+   "title": "F · Rendering, cache and job lifecycle",
+   "page": "v1"
+  },
+  "v1-Diffing.dc.html": {
+   "x": 4440,
+   "y": 5450,
+   "w": 1400,
+   "h": 1830,
+   "title": "F · Change classification and diagnostics",
+   "page": "v1"
+  },
+  "v1-Endpoints.dc.html": {
+   "x": 5920,
+   "y": 5450,
+   "w": 1400,
+   "h": 2260,
+   "title": "F · HTTP API contracts",
+   "page": "v1"
+  },
+  "v1-Mcp.dc.html": {
+   "x": 7400,
+   "y": 5450,
+   "w": 1400,
+   "h": 2330,
+   "title": "F · MCP tool contracts",
+   "page": "v1"
+  },
+  "v1-Errors.dc.html": {
+   "x": 8880,
+   "y": 5450,
+   "w": 1400,
+   "h": 1870,
+   "title": "F · Errors, events and observability",
+   "page": "v1"
+  },
+  "v1-Security.dc.html": {
+   "x": 10360,
+   "y": 5450,
+   "w": 1400,
+   "h": 2100,
+   "title": "E · Security and threat model",
+   "page": "v1"
+  },
+  "v1-Performance.dc.html": {
+   "x": 11840,
+   "y": 5450,
+   "w": 1400,
+   "h": 1400,
+   "title": "F · Performance targets and measurement",
+   "page": "v1"
+  },
+  "v1-DesignDirection.dc.html": {
+   "x": 0,
+   "y": 7900,
+   "w": 1280,
+   "h": 920,
+   "title": "C · Design direction",
+   "page": "v1"
+  },
+  "v1-DesignTokens.dc.html": {
+   "x": 1360,
+   "y": 7900,
+   "w": 1280,
+   "h": 1300,
+   "title": "C · Colour tokens",
+   "page": "v1"
+  },
+  "v1-DesignType.dc.html": {
+   "x": 2720,
+   "y": 7900,
+   "w": 1280,
+   "h": 1000,
+   "title": "C · Type, spacing, icons, motion",
+   "page": "v1"
+  },
+  "v1-UiComponents.dc.html": {
+   "x": 4080,
+   "y": 7900,
+   "w": 1400,
+   "h": 1670,
+   "title": "C · Components and interaction states",
+   "page": "v1"
+  },
+  "v1-Decisions.dc.html": {
+   "x": 0,
+   "y": 9690,
+   "w": 1400,
+   "h": 1900,
+   "title": "Decisions 1 to 6",
+   "page": "v1"
+  },
+  "v1-Decisions2.dc.html": {
+   "x": 1480,
+   "y": 9690,
+   "w": 1400,
+   "h": 1900,
+   "title": "Decisions 7 to 12",
+   "page": "v1"
+  },
+  "v1-Plan.dc.html": {
+   "x": 2960,
+   "y": 9690,
+   "w": 1400,
+   "h": 1900,
+   "title": "G · Roadmap, milestones, acceptance",
+   "page": "v1"
+  },
+  "v1-Poc.dc.html": {
+   "x": 4440,
+   "y": 9690,
+   "w": 1280,
+   "h": 1100,
+   "title": "G · Proof-of-concept experiments",
+   "page": "v1"
+  },
+  "v1-Issues.dc.html": {
+   "x": 5800,
+   "y": 9690,
+   "w": 1400,
+   "h": 1900,
+   "title": "G · Proposed issue breakdown",
+   "page": "v1"
+  },
+  "v1-Deploy.dc.html": {
+   "x": 7280,
+   "y": 9690,
+   "w": 1280,
+   "h": 1030,
+   "title": "G · Deploy, operations, cost",
+   "page": "v1"
+  },
+  "v1-Questions.dc.html": {
+   "x": 8640,
+   "y": 9690,
+   "w": 1280,
+   "h": 950,
+   "title": "Open questions and risks",
+   "page": "v1"
+  },
+  "v1-History.dc.html": {
+   "x": 10000,
+   "y": 9690,
+   "w": 960,
+   "h": 600,
+   "title": "History",
+   "page": "v1"
+  },
+  "v1-Sources.dc.html": {
+   "x": 11040,
+   "y": 9690,
+   "w": 1280,
+   "h": 1100,
+   "title": "Research sources",
+   "page": "v1"
+  },
+  "v1-ScreenSignIn.dc.html": {
+   "x": 0,
+   "y": 11710,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Sign in",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenWelcome.dc.html": {
+   "x": 1520,
+   "y": 11710,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Welcome",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenConnect.dc.html": {
+   "x": 3040,
+   "y": 11710,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Connect GitHub",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenRepos.dc.html": {
+   "x": 4560,
+   "y": 11710,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Choose repository",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenReposEmpty.dc.html": {
+   "x": 6080,
+   "y": 11710,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · No repositories granted",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenDashboard.dc.html": {
+   "x": 7600,
+   "y": 11710,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Projects",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenDashboardEmpty.dc.html": {
+   "x": 9120,
+   "y": 11710,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Projects, empty",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenArtifacts.dc.html": {
+   "x": 10640,
+   "y": 11710,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Artifacts in a project",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenArtifactsMissing.dc.html": {
+   "x": 0,
+   "y": 12730,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · No artifact in repository",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenManifestInvalid.dc.html": {
+   "x": 1520,
+   "y": 12730,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Invalid manifest",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenCanvasLoading.dc.html": {
+   "x": 3040,
+   "y": 12730,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Canvas loading",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenCanvas.dc.html": {
+   "x": 4560,
+   "y": 12730,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Canvas workspace",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenFrameSelected.dc.html": {
+   "x": 6080,
+   "y": 12730,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Frame selected",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSections.dc.html": {
+   "x": 7600,
+   "y": 12730,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Section navigation",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSearch.dc.html": {
+   "x": 9120,
+   "y": 12730,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Search frames",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenCanvasLong.dc.html": {
+   "x": 10640,
+   "y": 12730,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Canvas, long content",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenPreview.dc.html": {
+   "x": 0,
+   "y": 13750,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Frame preview",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenPlay.dc.html": {
+   "x": 1520,
+   "y": 13750,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Play mode",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenInspector.dc.html": {
+   "x": 3040,
+   "y": 13750,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Element inspector",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSource.dc.html": {
+   "x": 4560,
+   "y": 13750,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Source inspector",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenTimeline.dc.html": {
+   "x": 6080,
+   "y": 13750,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Commit timeline",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenBranches.dc.html": {
+   "x": 7600,
+   "y": 13750,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Branch and version picker",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenCompare.dc.html": {
+   "x": 9120,
+   "y": 13750,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Commit comparison",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSlider.dc.html": {
+   "x": 10640,
+   "y": 13750,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Before / after divider",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSliderResized.dc.html": {
+   "x": 0,
+   "y": 14770,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Divider, frame size changed",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenAdded.dc.html": {
+   "x": 1520,
+   "y": 14770,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Added frame",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenRemoved.dc.html": {
+   "x": 3040,
+   "y": 14770,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Removed frame",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSourceDiff.dc.html": {
+   "x": 4560,
+   "y": 14770,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Source diff",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenInitialCommit.dc.html": {
+   "x": 6080,
+   "y": 14770,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · First commit, nothing before",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenComments.dc.html": {
+   "x": 7600,
+   "y": 14770,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Review comments",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenCommentNew.dc.html": {
+   "x": 9120,
+   "y": 14770,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · New comment on an element",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenApprove.dc.html": {
+   "x": 10640,
+   "y": 14770,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Approve dialog",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenApproved.dc.html": {
+   "x": 0,
+   "y": 15790,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Approved",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenStale.dc.html": {
+   "x": 1520,
+   "y": 15790,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Stale approval",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenRenderProgress.dc.html": {
+   "x": 3040,
+   "y": 15790,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Render in progress",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenRenderFailed.dc.html": {
+   "x": 4560,
+   "y": 15790,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Render failed",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenDenied.dc.html": {
+   "x": 6080,
+   "y": 15790,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Permission denied",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSessionExpired.dc.html": {
+   "x": 7600,
+   "y": 15790,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Session expired",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSettings.dc.html": {
+   "x": 9120,
+   "y": 15790,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Settings",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenSettingsAccess.dc.html": {
+   "x": 10640,
+   "y": 15790,
+   "w": 1440,
+   "h": 900,
+   "title": "Screen · Settings, GitHub access",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenMobileFrames.dc.html": {
+   "x": 0,
+   "y": 16810,
+   "w": 390,
+   "h": 844,
+   "title": "Phone · Frames",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenMobileChanges.dc.html": {
+   "x": 470,
+   "y": 16810,
+   "w": 390,
+   "h": 844,
+   "title": "Phone · Changed frames",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenMobileSlider.dc.html": {
+   "x": 940,
+   "y": 16810,
+   "w": 390,
+   "h": 844,
+   "title": "Phone · Before / after divider",
+   "page": "v1",
+   "is_interactive": true
+  },
+  "v1-ScreenMobileComment.dc.html": {
+   "x": 1410,
+   "y": 16810,
+   "w": 390,
+   "h": 844,
+   "title": "Phone · Comment and approve",
+   "page": "v1",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "v1-Cover.dc.html",
+  "v1-Progress.dc.html",
+  "v1-Product.dc.html",
+  "v1-Requirements.dc.html",
+  "v1-IA.dc.html",
+  "v1-ScenarioOnboard.dc.html",
+  "v1-ScenarioCompare.dc.html",
+  "v1-ScenarioReview.dc.html",
+  "v1-ScenarioMobile.dc.html",
+  "v1-ScenarioRenderFail.dc.html",
+  "v1-ScenarioBadManifest.dc.html",
+  "v1-ScenarioDenied.dc.html",
+  "v1-ScenarioStale.dc.html",
+  "v1-StateMatrix.dc.html",
+  "v1-SliderPrototype.dc.html",
+  "v1-FlowOnboard.dc.html",
+  "v1-FlowCompare.dc.html",
+  "v1-FlowReview.dc.html",
+  "v1-StateRender.dc.html",
+  "v1-StateApproval.dc.html",
+  "v1-EdgeCases.dc.html",
+  "v1-Context.dc.html",
+  "v1-Components.dc.html",
+  "v1-Deployment.dc.html",
+  "v1-UseCases.dc.html",
+  "v1-ClassModel.dc.html",
+  "v1-ErSchema.dc.html",
+  "v1-SeqRender.dc.html",
+  "v1-SeqCompare.dc.html",
+  "v1-SeqAuthor.dc.html",
+  "v1-SeqGitHub.dc.html",
+  "v1-Format.dc.html",
+  "v1-Manifest.dc.html",
+  "v1-RenderSpec.dc.html",
+  "v1-Diffing.dc.html",
+  "v1-Endpoints.dc.html",
+  "v1-Mcp.dc.html",
+  "v1-Errors.dc.html",
+  "v1-Security.dc.html",
+  "v1-Performance.dc.html",
+  "v1-DesignDirection.dc.html",
+  "v1-DesignTokens.dc.html",
+  "v1-DesignType.dc.html",
+  "v1-UiComponents.dc.html",
+  "v1-Decisions.dc.html",
+  "v1-Decisions2.dc.html",
+  "v1-Plan.dc.html",
+  "v1-Poc.dc.html",
+  "v1-Issues.dc.html",
+  "v1-Deploy.dc.html",
+  "v1-Questions.dc.html",
+  "v1-History.dc.html",
+  "v1-Sources.dc.html",
+  "v1-ScreenSignIn.dc.html",
+  "v1-ScreenWelcome.dc.html",
+  "v1-ScreenConnect.dc.html",
+  "v1-ScreenRepos.dc.html",
+  "v1-ScreenReposEmpty.dc.html",
+  "v1-ScreenDashboard.dc.html",
+  "v1-ScreenDashboardEmpty.dc.html",
+  "v1-ScreenArtifacts.dc.html",
+  "v1-ScreenArtifactsMissing.dc.html",
+  "v1-ScreenManifestInvalid.dc.html",
+  "v1-ScreenCanvasLoading.dc.html",
+  "v1-ScreenCanvas.dc.html",
+  "v1-ScreenFrameSelected.dc.html",
+  "v1-ScreenSections.dc.html",
+  "v1-ScreenSearch.dc.html",
+  "v1-ScreenCanvasLong.dc.html",
+  "v1-ScreenPreview.dc.html",
+  "v1-ScreenPlay.dc.html",
+  "v1-ScreenInspector.dc.html",
+  "v1-ScreenSource.dc.html",
+  "v1-ScreenTimeline.dc.html",
+  "v1-ScreenBranches.dc.html",
+  "v1-ScreenCompare.dc.html",
+  "v1-ScreenSlider.dc.html",
+  "v1-ScreenSliderResized.dc.html",
+  "v1-ScreenAdded.dc.html",
+  "v1-ScreenRemoved.dc.html",
+  "v1-ScreenSourceDiff.dc.html",
+  "v1-ScreenInitialCommit.dc.html",
+  "v1-ScreenComments.dc.html",
+  "v1-ScreenCommentNew.dc.html",
+  "v1-ScreenApprove.dc.html",
+  "v1-ScreenApproved.dc.html",
+  "v1-ScreenStale.dc.html",
+  "v1-ScreenRenderProgress.dc.html",
+  "v1-ScreenRenderFailed.dc.html",
+  "v1-ScreenDenied.dc.html",
+  "v1-ScreenSessionExpired.dc.html",
+  "v1-ScreenSettings.dc.html",
+  "v1-ScreenSettingsAccess.dc.html",
+  "v1-ScreenMobileFrames.dc.html",
+  "v1-ScreenMobileChanges.dc.html",
+  "v1-ScreenMobileSlider.dc.html",
+  "v1-ScreenMobileComment.dc.html"
+ ],
+ "notes": [],
+ "designSystems": []
+}

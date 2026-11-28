@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roadmap: nine milestones, each one usable</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</helmet>
+<div data-page="v1" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="plan"  style="width:1400px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1900px;padding:48px 56px;background:var(--bg);color:var(--ink)">
+<p class="k">G · Roadmap · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Roadmap: nine milestones, each one usable</h1>
+
+<p style="max-width:1200px">Order follows real dependencies (<a href="v1-Decisions2.dc.html">decision 12</a>): the format must exist before anything renders, a render before anything is compared, and the local divider proof before any account, server or GitHub work. Each milestone ends with something the owner can open. No dates: nothing is built yet, so durations would be invented. Issues for each milestone are on <a href="v1-Issues.dc.html">Issue breakdown</a>; experiments that can change the plan are on <a href="v1-Poc.dc.html">Experiments</a>.</p>
+<div style="display:grid;grid-template-columns:480px 1fr;gap:36px">
+<div><h2>Repository layout (one npm package)</h2>
+<pre>artifact-studio/
+  package.json        name artifact-studio, bin: studio
+  src/core/format/    types, loader, validator V001–V021
+  src/core/git/       wrapper around the git binary
+  src/core/render/    Chromium render, snapshot, D001–D016
+  src/core/diff/      frame matching, classes, pixelmatch
+  src/core/store/     files named by SHA-256
+  src/core/db/        SQLite schema, migrations, jobs
+  src/core/reviews/   comments, approvals, stale check
+  src/server/         Fastify routes, SSE, auth, webhook
+  src/mcp/            the 13 read tools
+  src/cli/            validate render serve mcp fixture gc
+  web/                React + Vite viewer
+  test/fixtures/      builder for fixture repo c1–c10
+  docs/blueprint/     this canvas (until M8)
+  Dockerfile  compose.yaml  Caddyfile</pre></div>
+<div><h2>Testing strategy</h2>
+<table><tr><th>Layer</th><th>Tool</th><th>What it proves</th></tr>
+<tr><td>Unit</td><td>Vitest</td><td>Validator codes, frame matching, classification precedence, render key, stale-approval rule. Table-driven: one row per code or class.</td></tr>
+<tr><td>Render</td><td>Vitest + Playwright</td><td>Same input twice gives the same PNG hash inside the pinned image; every diagnostic has a fixture that triggers it and one that does not.</td></tr>
+<tr><td>Contract</td><td>Vitest + JSON Schema</td><td>Every HTTP response and MCP tool result validates against the schemas on <a href="v1-Endpoints.dc.html">HTTP API</a> and <a href="v1-Mcp.dc.html">MCP tools</a>.</td></tr>
+<tr><td>End to end</td><td>Playwright Test</td><td>The eight scenarios on this canvas, run against the fixture repository; the divider test asserts image boxes do not move and no Layout event fires.</td></tr>
+<tr><td>Performance</td><td>Playwright + tracing</td><td>The table on <a href="v1-Performance.dc.html">Performance</a>, at 10, 100, 500, 1,000 and 5,000 frames (M7).</td></tr>
+<tr><td>Security</td><td>Vitest + two GitHub accounts</td><td>A user without repository access gets nothing; frame HTML cannot run script or reach the network (<a href="v1-Security.dc.html">Security</a>).</td></tr></table>
+<p style="margin-top:8px">CI runs unit, render and contract tests on every push inside the same pinned Playwright image as production, so picture hashes are comparable. A flaky test is fixed or deleted, never retried.</p></div></div>
+<h2>Milestones</h2>
+<table><tr><th></th><th>Builds</th><th>Accepted when (all are checks someone can run)</th><th>Needs</th></tr>
+<tr><td><b>M0</b><br>Format and validator</td><td><code>artifact.json</code>, <code>page.json</code>, JSON Schemas, loader, <code>studio validate</code>, <code>studio fixture --frames N</code>, the fixture repository builder (commits c1–c10).</td><td>Each of V001–V020 has a fixture that fails with exactly that code (V021 needs the M1 renderers and gets its fixture there); the sample artifact on <a href="v1-Manifest.dc.html">Manifest</a> passes; exit code is 0 or 1; output is JSON with <code>--json</code>; validating 1,000 frames takes under 1 s (target, measured here).</td><td>none</td></tr>
+<tr><td><b>M1</b><br>Render</td><td><code>studio render</code>: PNG at three sizes, DOM snapshot, diagnostics, content store, <code>renders</code> table, job loop. HTML frames first, then Markdown, SVG and PlantUML.</td><td>20 renders of the same frame give one PNG hash; a frame that needs script or network renders without them and reports the diagnostic; overflow fixture reports D-codes with the element path; seconds and bytes per frame are measured and written onto <a href="v1-Performance.dc.html">Performance</a>.</td><td>M0</td></tr>
+<tr><td><b>M2</b><br>Local viewer with the divider<br><span style="color:var(--accent)">proof of concept</span></td><td><code>studio serve</code> in any Git repository: canvas with pan, zoom, fit, culling; pick two commits; changed-frame list; the divider. No accounts, no GitHub.</td><td>The script on <a href="v1-Poc.dc.html">Experiments</a> passes end to end: an agent creates an artifact, commits, changes it, commits, and a person compares the two commits with the divider. During a drag the two image boxes are identical at 10%, 50% and 90%, and the trace has no Layout event.</td><td>M1</td></tr>
+<tr><td><b>M3</b><br>History and inspection</td><td>Commit timeline, branch picker, all eight change classes, first and merge commits, missing and failed renders, source diff, element and source inspector, sections, search, minimap, keyboard, preview, Play with linked screens, permanent links for every view state (F-19), diagnostics shown on frames and in the inspector, changed frames grouped under the shared file that caused them.</td><td>On the fixture repository every commit pair listed on <a href="v1-Diffing.dc.html">Change classification</a> gives the listed class for every frame; scenarios <a href="v1-ScenarioCompare.dc.html">compare</a>, <a href="v1-ScenarioRenderFail.dc.html">render fails</a> and <a href="v1-ScenarioBadManifest.dc.html">invalid artifact</a> pass as Playwright tests; every action is reachable by keyboard.</td><td>M2</td></tr>
+<tr><td><b>M4</b><br>MCP, local</td><td><code>studio mcp</code> over stdio with the 13 read tools, including working-tree renders before a commit.</td><td>Each tool passes its contract test; a scripted agent session edits a frame, calls <code>validate_artifact</code>, <code>get_frame_screenshot</code> and <code>get_diagnostics</code>, fixes an overflow and commits; no tool can write to the repository (asserted by running against a read-only copy).</td><td>M1 (M3 for compare tools)</td></tr>
+<tr><td><b>M5</b><br>Hosted</td><td>GitHub App, sign-in, installation and push webhooks, bare partial clones, access check on every request, live events, agent tokens, MCP over Streamable HTTP, Docker image, Caddy, backup.</td><td>A clean server is deployed with the documented command; push to viewable is under 60 s (p95) for 20 changed frames; a second GitHub account without access sees "no access" for every URL of the repository; uninstalling the App removes access within 60 s; a webhook with a bad signature is refused and logged; restore from backup works on a second server.</td><td>M3, M4</td></tr>
+<tr><td><b>M6</b><br>Reviews and phone</td><td>Comments on frame, element or point; resolve; approve; stale approvals; links pinned to a commit; review export; phone layouts.</td><td>Scenarios <a href="v1-ScenarioReview.dc.html">review</a>, <a href="v1-ScenarioStale.dc.html">stale approval</a>, <a href="v1-ScenarioMobile.dc.html">phone</a> and <a href="v1-ScenarioDenied.dc.html">access lost</a> pass; the four approval cases in <a href="v1-Decisions2.dc.html">decision 9</a> pass; every phone screen works at 390 × 844 with 44 px targets.</td><td>M5</td></tr>
+<tr><td><b>M7</b><br>Performance</td><td>Generated fixtures at five sizes, the measurement scripts, fixes or the 2D-canvas fallback.</td><td>Every row of <a href="v1-Performance.dc.html">Performance</a> has a measured number with machine, browser and commit; each missed target is fixed or changed there with its reason.</td><td>M5</td></tr>
+<tr><td><b>M8</b><br>Move this blueprint in</td><td>A converter from this canvas to the Artifact Studio format, committed under <code>docs/blueprint/</code> in the product repository.</td><td>The converter strips the Claude Design wrapper (<code>support.js</code>, the <code>x-dc</code> shell, the script block), copies the two fonts into <code>shared/</code>, and turns each file stem into a slug id (<code>v1-ScreenSignIn</code> → <code>screen-sign-in</code>); the divider prototype becomes a static frame. All 97 converted frames then validate and render with no error-level diagnostic; the owner opens the blueprint in Artifact Studio, compares two commits of it with the divider and approves one.</td><td>M6</td></tr></table>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div><h2>Out of scope for v1</h2><ul><li>Any human editing: moving, resizing, recolouring, retyping. Not later either; it is the product's premise.</li><li>Write tools in MCP. Agents edit files and use Git themselves.</li><li>Live frame HTML in the viewer, script inside frames, network inside frames.</li><li>GitLab, Bitbucket, self-hosted Git servers.</li><li>Roles and teams: v1 access equals GitHub read access.</li><li>Mermaid frames (<a href="v1-Decisions.dc.html">decision 6</a>).</li></ul></div>
+<div><h2>After v1, in likely order</h2><ul><li>"Blueprint approved" commit status on GitHub (needs one write permission, owner turns it on).</li><li>Comment notifications by email or webhook.</li><li>Difference overlay (changed pixels highlighted) as a second compare mode.</li><li>Mermaid frames once its output is deterministic in the pinned image.</li><li>Export a page as PDF or a folder of PNG files.</li><li>A second render worker on another server, only if M7 numbers demand it.</li></ul></div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
