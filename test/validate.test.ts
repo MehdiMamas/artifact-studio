@@ -160,6 +160,19 @@ describe("hardening", () => {
     expect(Date.now() - t).toBeLessThan(1000);
   });
 
+  it.each([
+    ["frames/a.html", "url(".repeat(40000)],
+    ["frames/a.html", "x)" + "url(".repeat(40000)],
+    ["frames/a.html", "<style>" + '@import "'.repeat(40000)],
+    ["frames/a.md", "[".repeat(40000)],
+  ])("scans 40k unclosed CSS/Markdown refs in %s in under 1 s", (path, frame) => {
+    const s = sample();
+    s.addFrame(path, frame);
+    const t = Date.now();
+    validate(s.art);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
   it("scans a 60k unterminated-tag frame in under 1 s", () => {
     const s = sample();
     s.addFrame("frames/a.html", "<a ".repeat(60000)); // no ">" anywhere, or the first tag matches to the end

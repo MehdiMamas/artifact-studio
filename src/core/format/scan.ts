@@ -50,8 +50,17 @@ const lineOf = (text: string, idx: number) => {
 
 const cssRefs = (text: string): Ref[] => {
   const out: Ref[] = [];
-  for (const m of text.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/gis)) out.push({ url: m[2]!, idx: m.index, link: false });
-  for (const m of text.matchAll(/@import\s+(["'])(.*?)\1/gi)) out.push({ url: m[2]!, idx: m.index, link: false });
+  // Each url( ends at the next ")"; that position is reused while still ahead, so many unclosed url( stay linear.
+  let close = -1;
+  for (const m of text.matchAll(/url\(/gi)) {
+    const from = m.index + 4;
+    if (close < from && (close = text.indexOf(")", from)) === -1) break;
+    let v = text.slice(from, close).trim();
+    if (/^(["']).*\1$/s.test(v)) v = v.slice(1, -1);
+    out.push({ url: v, idx: m.index, link: false });
+  }
+  // Bounded value length keeps many unclosed quotes from going quadratic.
+  for (const m of text.matchAll(/@import\s+(["'])([^"'\n]{0,2048})\1/gi)) out.push({ url: m[2]!, idx: m.index, link: false });
   return out;
 };
 
@@ -88,8 +97,9 @@ function htmlScan(text: string, hits: Hit[]): Ref[] {
 
 // Markdown: inline links/images, reference definitions, autolinks. Raw HTML is not scanned: the renderer uses markdown-it with html:false, so it never runs.
 function mdScan(text: string): Ref[] {
-  const inline = [...text.matchAll(/(!?)\[[^\]]*\]\(\s*<?([^)\s>]*)/g)].map((m) => ({ url: m[2]!, idx: m.index, link: m[1] === "" }));
-  const defs = [...text.matchAll(/^ {0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]*)/gm)].map((m) => ({ url: m[1]!, idx: m.index, link: false }));
+  // Link labels are bounded (CommonMark caps them at 999 chars), so many unclosed "[" stay linear.
+  const inline = [...text.matchAll(/(!?)\[[^\]]{0,999}\]\(\s*<?([^)\s>]*)/g)].map((m) => ({ url: m[2]!, idx: m.index, link: m[1] === "" }));
+  const defs = [...text.matchAll(/^ {0,3}\[[^\]\n]{1,999}\]:[ \t]*<?([^\s>]*)/gm)].map((m) => ({ url: m[1]!, idx: m.index, link: false }));
   const autos = [...text.matchAll(/<([a-z][a-z0-9+.-]*:[^\s<>]*)>/gi)].map((m) => ({ url: m[1]!, idx: m.index, link: false }));
   return [...inline, ...defs, ...autos];
 }
