@@ -31,14 +31,17 @@ export function Timeline({ client, artifact, viewing, onCompare, onBranches }: {
     }).catch((e: Error) => setError(e.message));
   }, [client, artifact]);
   useEffect(() => {
-    if (!ref) return;
+    if (!ref || !branches) return;
     let alive = true;
     setData(undefined);
-    client.commits(artifact, { ref, all }).then((d) => alive && setData(d)).catch((e: Error) => alive && setError(e.message));
+    setError(undefined);
+    // The sha, not the name: a git branch name may hold characters the server's ref check refuses.
+    const sha = branches.branches.find((b) => b.name === ref)?.sha ?? ref;
+    client.commits(artifact, { ref: sha, all }).then((d) => alive && setData(d)).catch((e: Error) => alive && setError(e.message));
     return () => {
       alive = false;
     };
-  }, [client, artifact, ref, all]);
+  }, [client, artifact, branches, ref, all]);
 
   return (
     <div className="hist">
@@ -93,7 +96,7 @@ export function Branches({ client, artifact, onCompare, onBack }: { client: Clie
         </button>
       ))}
       {data && !shown.length && <p className="muted small">No branch matches.</p>}
-      {base && pick && pick !== base && <button className="btn p" style={{ marginTop: 12 }} disabled={!data?.branches.find((b) => b.name === pick)?.hasArtifact} onClick={() => onCompare(base, pick)}>Compare {pick} with {base}</button>}
+      {base && pick && pick !== base && <button className="btn p" style={{ marginTop: 12 }} disabled={!data?.branches.find((b) => b.name === pick)?.hasArtifact} onClick={() => onCompare(data!.branches.find((b) => b.name === base)!.sha, data!.branches.find((b) => b.name === pick)!.sha)}>Compare {pick} with {base}</button>}
     </div>
   );
 }
