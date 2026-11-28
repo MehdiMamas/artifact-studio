@@ -5,16 +5,30 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  # The pinned render engine: Chromium and fonts come from this image, so renders match across runners.
+  STUDIO_ENGINE: playwright-v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
+      options: --ipc=host
+    env:
+      XDG_CACHE_HOME: /__w/.studio-cache
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      - name: Java for PlantUML
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends default-jre-headless > /dev/null
+      - uses: actions/cache@v6
+        with:
+          path: /__w/.studio-cache/artifact-studio
+          key: plantuml-1.2026.10
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

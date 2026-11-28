@@ -1,0 +1,46 @@
+# E1: the same 12 frames rendered 20 times each on two separate runners must give one PNG hash per frame, the same on both.
+# Hashes travel as job outputs (no artifact storage); each job prints its full list in the log.
+name: Determinism
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &paths ["src/core/render/**", "scripts/determinism.ts", ".github/workflows/determinism.yml", "package-lock.json"]
+  pull_request:
+    paths: *paths
+permissions:
+  contents: read
+jobs:
+  a: &render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
+      options: --ipc=host
+    env:
+      STUDIO_ENGINE: playwright-v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
+      XDG_CACHE_HOME: /__w/.studio-cache
+    outputs:
+      digest: ${{ steps.run.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends default-jre-headless > /dev/null
+      - run: npm ci
+      - id: run
+        shell: bash # bash -eo pipefail: a non-deterministic frame fails the step despite tee
+        run: |
+          node scripts/determinism.ts 20 | tee hashes.txt
+          echo "digest=$(sha256sum hashes.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+  b: *render
+  compare:
+    needs: [a, b]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "a=${{ needs.a.outputs.digest }} b=${{ needs.b.outputs.digest }}"
+          test -n "${{ needs.a.outputs.digest }}" && test "${{ needs.a.outputs.digest }}" = "${{ needs.b.outputs.digest }}"
+          echo "Both runners gave identical hashes for all frames."
