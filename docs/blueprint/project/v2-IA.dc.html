@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Information architecture</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:20px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td code,p code{font:12px var(--font-mono)}
+.lv{display:flex;gap:10px;align-items:stretch;margin:0 0 10px}
+.b{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:13px;line-height:1.35}
+.b b{display:block;font-size:14px}
+.b span{color:var(--muted)}
+.ar{font:500 18px/1 var(--font-mono);color:var(--border);align-self:center}
+</style>
+</helmet>
+<div data-page="v2" data-section="cover" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1280px;min-height:900px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">B · Information architecture · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Five levels, one URL shape</h1>
+<p style="max-width:980px">Everything a person sees is addressed by where it is in Git. There is no separate "document" concept: a project is a repository, a version is a commit.</p>
+
+<div class="lv">
+<div class="b"><b>Account</b><span>GitHub user. Sees the repositories the GitHub App was installed on and they can read.</span></div><span class="ar">›</span>
+<div class="b"><b>Project</b><span>One repository. <code style="font-family:var(--font-mono)">owner/repo</code></span></div><span class="ar">›</span>
+<div class="b"><b>Artifact</b><span>One folder holding <code style="font-family:var(--font-mono)">artifact.json</code>. A repository can hold several.</span></div><span class="ar">›</span>
+<div class="b"><b>Ref</b><span>Branch tip or a commit. Everything below is read at this commit.</span></div><span class="ar">›</span>
+<div class="b"><b>Page</b><span>A blueprint version (v1, v2). One canvas.</span></div><span class="ar">›</span>
+<div class="b"><b>Frame</b><span>One fixed box. Belongs to a section. May link to other frames.</span></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1.15fr 1fr;gap:40px">
+<div>
+<h2>Routes</h2>
+<table>
+<tr><th style="width:52%">URL</th><th>Screen</th></tr>
+<tr><td><code>/signin</code></td><td><a href="v2-ScreenSignIn.dc.html">Sign in</a></td></tr>
+<tr><td><code>/welcome</code>, <code>/connect</code>, <code>/connect/repos</code></td><td><a href="v2-ScreenWelcome.dc.html">Welcome</a>, <a href="v2-ScreenConnect.dc.html">Connect</a>, <a href="v2-ScreenRepos.dc.html">Repositories</a></td></tr>
+<tr><td><code>/</code></td><td><a href="v2-ScreenDashboard.dc.html">Projects</a></td></tr>
+<tr><td><code>/p/:owner/:repo</code></td><td><a href="v2-ScreenArtifacts.dc.html">Artifacts in a project</a></td></tr>
+<tr><td><code>/p/:owner/:repo/a/:artifact/c/:ref</code></td><td><a href="v2-ScreenCanvas.dc.html">Canvas</a>. Query: <code>page</code>, <code>frame</code>, <code>x,y,z</code> (viewport), <code>panel</code> = inspect | source | history | comments</td></tr>
+<tr><td><code>…/c/:ref/f/:frameId</code></td><td><a href="v2-ScreenPreview.dc.html">Frame preview</a>; <code>?play=1</code> is <a href="v2-ScreenPlay.dc.html">Play</a></td></tr>
+<tr><td><code>…/a/:artifact/compare/:base...:head</code></td><td><a href="v2-ScreenCompare.dc.html">Comparison</a>. Query: <code>filter</code></td></tr>
+<tr><td><code>…/compare/:base...:head/f/:frameId</code></td><td><a href="v2-ScreenSlider.dc.html">Divider</a>. Query: <code>view</code> = divider | source, <code>at</code> = 0–100</td></tr>
+<tr><td><code>…/c/:sha/f/:frameId?comment=:id</code></td><td><a href="v2-ScreenComments.dc.html">A comment</a>, always at the commit it was written on</td></tr>
+<tr><td><code>/settings</code>, <code>/settings/access</code></td><td><a href="v2-ScreenSettings.dc.html">Settings</a>, <a href="v2-ScreenSettingsAccess.dc.html">GitHub access</a></td></tr>
+</table>
+<p style="margin-top:10px"><code>:ref</code> may be a branch name or a full SHA. A branch URL follows the branch; the "Copy permanent link" action always writes the 40-character SHA so the link never changes meaning. In the local product the prefix <code>/p/:owner/:repo</code> is replaced by <code>/local</code>.</p>
+</div>
+<div>
+<h2>Workspace layout (desktop)</h2>
+<table>
+<tr><th style="width:30%">Region</th><th>Holds</th></tr>
+<tr><td><b>Top bar</b> 48 px</td><td>Project and artifact breadcrumb · branch and commit picker · Compare · search · review status · account</td></tr>
+<tr><td><b>Left rail</b> 264 px</td><td>Pages (blueprint versions) · sections · frames of the open section. Collapsible.</td></tr>
+<tr><td><b>Canvas</b></td><td>Frames at their manifest positions. Zoom control and minimap bottom right. Diagnostics count bottom left.</td></tr>
+<tr><td><b>Right panel</b> 360 px</td><td>One of: Inspect · Source · History · Comments. Closed until a frame is selected or a tab is chosen.</td></tr>
+</table>
+<h2>Navigation rules</h2>
+<p>Back always returns to the previous URL; every panel, selection and comparison is in the URL. <b>Esc</b> closes the innermost thing (dialog, preview, panel, selection). On widths under 768 px the canvas is replaced by a frame list and the panels become full-screen sheets (<a href="v2-ScreenMobileFrames.dc.html">phone screens</a>). Keyboard map is on <a href="v2-UiComponents.dc.html">Components</a>.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UML state machine: approval status of an artifact at a commit</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</helmet>
+<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="flows" data-diagram="state" style="width:1100px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;position:relative;height:640px;background:var(--bg);color:var(--ink)">
+<div style="position:absolute;left:28px;top:22px;right:28px"><p class="k" style="color:var(--muted)">B · UML state machine · approval · v2 · created 2026-11-28 · updated 2026-11-28</p><h1 style="font-size:24px;margin:0 0 6px">UML state machine: approval status of an artifact at a commit</h1><p style="margin:0;max-width:1020px;font-size:12.5px;line-height:1.45;color:var(--muted)">Computed, never stored: the status of a commit is derived from the newest review on or before it and the frame hashes that review recorded. Shown as the chip in the top bar and on each timeline row.</p></div>
+<div data-node="none" style="position:absolute;left:60px;top:150px;width:190px;height:64px;box-sizing:border-box;padding:6px 9px;background:var(--surface);border:2px solid var(--border);border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:11.5px;line-height:1.3;color:var(--ink);overflow:hidden"><b style="font-weight:600">none</b><span style="color:var(--muted);font-size:10.5px">Not reviewed</span></div>
+<div data-node="changes-requested" style="position:absolute;left:330px;top:270px;width:190px;height:64px;box-sizing:border-box;padding:6px 9px;background:var(--surface);border:2px solid var(--border);border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:11.5px;line-height:1.3;color:var(--ink);overflow:hidden"><b style="font-weight:600">changes_requested</b><span style="color:var(--muted);font-size:10.5px">Changes requested</span></div>
+<div data-node="approved" style="position:absolute;left:600px;top:150px;width:190px;height:64px;box-sizing:border-box;padding:6px 9px;background:var(--surface);border:2px solid var(--border);border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:11.5px;line-height:1.3;color:var(--ink);overflow:hidden"><b style="font-weight:600">approved</b><span style="color:var(--muted);font-size:10.5px">Approved at a3f9c21</span></div>
+<div data-node="stale" data-edge style="position:absolute;left:870px;top:150px;width:190px;height:64px;box-sizing:border-box;padding:6px 9px;background:color-mix(in srgb,var(--error) 14%,var(--surface));border:2px solid var(--error);border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:11.5px;line-height:1.3;color:var(--ink);overflow:hidden"><b style="font-weight:600">stale</b><span style="color:var(--muted);font-size:10.5px">Stale: 3 frames changed since</span></div>
+<svg role="img" aria-label="From none to approved" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--border);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateApproval-41" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--border);stroke:none"/></marker></defs><path d="M 253.0 182.0 L 597.0 182.0" marker-end="url(#ar-StateApproval-41)"/></svg>
+<span style="position:absolute;left:355px;top:173px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--muted)"><span style="background:var(--bg);padding:0 3px">Approve</span></span>
+<svg role="img" aria-label="From none to changes_requested" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--border);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateApproval-42" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--border);stroke:none"/></marker></defs><path d="M 233.8 217.0 L 346.3 267.0" marker-end="url(#ar-StateApproval-42)"/></svg>
+<span style="position:absolute;left:220px;top:233px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--muted)"><span style="background:var(--bg);padding:0 3px">Request changes</span></span>
+<svg role="img" aria-label="From changes_requested to approved" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--border);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateApproval-43" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--border);stroke:none"/></marker></defs><path d="M 503.8 267.0 L 616.3 217.0" marker-end="url(#ar-StateApproval-43)"/></svg>
+<span style="position:absolute;left:490px;top:233px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--muted)"><span style="background:var(--bg);padding:0 3px">Approve</span></span>
+<svg role="img" aria-label="From approved to stale" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--error);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateApproval-44" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--error);stroke:none"/></marker></defs><path d="M 793.0 182.0 L 867.0 182.0" marker-end="url(#ar-StateApproval-44)"/></svg>
+<span style="position:absolute;left:760px;top:161px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--error)"><span style="background:var(--bg);padding:0 3px">a frame hash differs</span></span>
+<svg role="img" aria-label="From stale to approved" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--border);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateApproval-45" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--border);stroke:none"/></marker></defs><path d="M 867.0 182.0 L 793.0 182.0" marker-end="url(#ar-StateApproval-45)"/></svg>
+<span style="position:absolute;left:760px;top:187px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--muted)"><span style="background:var(--bg);padding:0 3px">Approve again</span></span>
+<div style="position:absolute;left:28px;right:28px;top:380px"><table><tr><th>Status</th><th>Rule</th><th>Leaves when</th></tr><tr><td>none</td><td>No review exists on this commit or any ancestor on the first-parent line</td><td>Someone approves or requests changes</td></tr><tr><td>changes_requested</td><td>Newest review on or before this commit has verdict <code>changes_requested</code></td><td>A newer review is posted</td></tr><tr><td>approved</td><td>Newest review is <code>approved</code> and every frame of this commit has the image hash that review recorded</td><td>A later commit changes, adds or removes a frame</td></tr><tr><td>stale</td><td>Newest review is <code>approved</code> but at least one frame hash differs; the chip counts them and links the comparison from the approved commit to this one</td><td>Someone reviews this commit</td></tr></table></div><p style="position:absolute;left:28px;right:28px;top:570px;font-size:12px;color:var(--muted);margin:0">A commit that only changes source without changing any pixel keeps the approval current. Unresolved comments do not block approval in v1; the approve dialog shows their count.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1100,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

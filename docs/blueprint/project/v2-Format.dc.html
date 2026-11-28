@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Artifact format</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:20px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.45}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:12px/1.5 var(--font-mono);white-space:pre-wrap}
+pre b{font-weight:400;color:var(--dg-muted)}
+</style>
+</helmet>
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2050px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">F · Artifact format · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Artifact format: what an agent writes into the repository</h1>
+<p style="max-width:1080px">An artifact is a folder that contains <code>artifact.json</code>. Everything in it is an ordinary file a browser, a Markdown reader or PlantUML can open without Artifact Studio. Field-by-field schema and validation codes are on <a href="v2-Manifest.dc.html">Manifest schema</a>; why this shape, on <a href="v2-Decisions.dc.html">Decisions 1 to 6</a> (1 and 4).</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>Repository layout (example)</h2>
+<pre>shop-blueprint/                <b>its own private repository, one per blueprint</b>
+  artifact.json                <b>artifact root = repository root</b>
+  shared/                    <b>used by many frames</b>
+    tokens.css
+    base.css
+    fonts/IBMPlexSans-Regular.woff2
+    img/logo.svg
+  pages/
+    v2/                      <b>a page = one blueprint version</b>
+      page.json              <b>frames: id, src, x, y, w, h</b>
+      frames/
+        cover.md
+        cart.html
+        cart-empty.html
+        cart-error.html
+        flow-checkout.puml
+        er-orders.svg
+    v1/
+      page.json
+      frames/ …</pre>
+<p>The product repository (<code>shop</code>) holds only code. The authoring agent creates the blueprint repository itself with <code>gh repo create shop-blueprint --private</code>; Artifact Studio never writes to repositories (<a href="v2-Decisions2.dc.html">decision 13</a>).</p>
+<p>Discovery: Artifact Studio lists the commit's tree once (<code>git ls-tree -r --name-only</code>) and treats every path ending in <code>/artifact.json</code> (or a root <code>artifact.json</code>) as an artifact. A repository may hold several. Nested artifacts are an error (V020).</p>
+
+<h2>Frame kinds (decided by file extension)</h2>
+<table>
+<tr><th>Extension</th><th>How it is rendered</th><th>Use for</th></tr>
+<tr><td><code>.html</code></td><td>Loaded as is in Chromium at a viewport of exactly <code>w × h</code> CSS pixels</td><td>Screens, tables, anything laid out</td></tr>
+<tr><td><code>.md</code></td><td>CommonMark + tables via markdown-it, wrapped in a page that links <code>shared/markdown.css</code> if present, else the renderer's built-in sheet</td><td>Requirements, decisions, specs</td></tr>
+<tr><td><code>.svg</code></td><td>Loaded as an image centred in the frame at natural size</td><td>Hand-written or exported diagrams</td></tr>
+<tr><td><code>.puml</code></td><td>PlantUML (pinned version) to SVG, then as <code>.svg</code></td><td>UML: sequence, class, state, activity, component, deployment, use case</td></tr>
+</table>
+<p style="margin-top:8px"><code>.mmd</code> (Mermaid) is reserved and rejected with V015 until it is added (requirement F-23).</p>
+
+<h2>Rules for a frame file</h2>
+<table>
+<tr><th>Rule</th><th>Why</th></tr>
+<tr><td>An HTML frame is a complete document (<code>doctype</code>, <code>charset</code>, its own <code>link</code> to shared CSS).</td><td>Opens from disk with no viewer.</td></tr>
+<tr><td>One frame shows one state. Another state is another file.</td><td>Nothing hidden; every state is comparable.</td></tr>
+<tr><td>Content must fit <code>w × h</code>. The renderer never scrolls; anything beyond the box is reported as overflow.</td><td>Layout problems cannot hide.</td></tr>
+<tr><td>No <code>script</code>, no <code>on…</code> attributes, no <code>iframe</code>, <code>object</code>, <code>embed</code>, <code>meta refresh</code>.</td><td>Decision 4.</td></tr>
+<tr><td>Every URL is relative and resolves to a file inside the artifact root at the same commit. No <code>http(s):</code>, <code>//</code>, <code>data:</code> over 32 kB (V013), or <code>..</code> above the root.</td><td>Old commits rebuild forever.</td></tr>
+<tr><td>Fonts are WOFF2 files under <code>shared/fonts</code>, loaded with <code>@font-face</code>.</td><td>Deterministic text.</td></tr>
+<tr><td>A link to another frame is a normal <code>&lt;a href="other-frame.html"&gt;</code> (or a Markdown link). Play follows it.</td><td>Works in a plain browser too.</td></tr>
+<tr><td>No CSS animation or transition is needed; the renderer freezes them at their end state.</td><td>Deterministic pixels.</td></tr>
+</table>
+
+<h2>Identity, versions and history</h2>
+<table>
+<tr><th>Thing</th><th>Identity</th><th>Changes when</th></tr>
+<tr><td>Artifact</td><td><code>artifact.json → id</code></td><td>Never; moving the folder keeps the id.</td></tr>
+<tr><td>Page (blueprint version: v1, v2 …)</td><td>Folder name = <code>page.json → id</code></td><td>The author starts a new version as a new folder.</td></tr>
+<tr><td>Frame</td><td>The frame id (<code>cart-empty</code>) is unique inside its page. Written in full as <code>pageId/frameId</code>, e.g. <code>v2/cart-empty</code>; the API passes the two parts separately (<code>page</code>, <code>frameId</code>)</td><td>Never reused for a different screen. Renaming = remove + add.</td></tr>
+<tr><td>Commit history</td><td>Git SHA</td><td>Every commit: this is what the timeline and divider compare.</td></tr>
+</table>
+<p style="margin-top:8px">Pages are product versions chosen by the author and all exist at once in one commit. Commits are time. The viewer always shows "page P at commit C"; comparing compares the same page id at two commits.</p>
+</div>
+
+<div>
+<h2>artifact.json</h2>
+<pre>{
+  "schemaVersion": 1,
+  "id": "shop-blueprint",
+  "title": "Shop blueprint",
+  "pages": ["v2", "v1"]
+}</pre>
+<p>The first page in <code>pages</code> opens by default (newest first).</p>
+
+<h2>pages/v2/page.json</h2>
+<pre>{
+  "id": "v2",
+  "title": "v2 · 2026-11-28",
+  "sections": [
+    { "id": "docs", "title": "Requirements" },
+    { "id": "cart", "title": "Cart screens" },
+    { "id": "arch", "title": "Architecture" }
+  ],
+  "frames": [
+    { "id": "cover", "title": "Start here", "src": "frames/cover.md",
+      "x": 0, "y": 0, "w": 960, "h": 1200, "section": "docs" },
+    { "id": "cart", "title": "Cart", "src": "frames/cart.html",
+      "x": 1040, "y": 0, "w": 1440, "h": 900, "section": "cart" },
+    { "id": "cart-empty", "title": "Cart, empty", "src": "frames/cart-empty.html",
+      "x": 2560, "y": 0, "w": 1440, "h": 900, "section": "cart" },
+    { "id": "flow-checkout", "title": "Checkout flow", "src": "frames/flow-checkout.puml",
+      "x": 0, "y": 1280, "w": 1600, "h": 1000, "section": "arch" }
+  ]
+}</pre>
+
+<h2>pages/v2/frames/cart-empty.html</h2>
+<pre>&lt;!doctype html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+&lt;meta charset="utf-8"&gt;
+&lt;title&gt;Cart, empty&lt;/title&gt;
+&lt;link rel="stylesheet" href="../../../shared/tokens.css"&gt;
+&lt;link rel="stylesheet" href="../../../shared/base.css"&gt;
+&lt;style&gt;
+  .empty { display: grid; place-items: center; height: 100vh; }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;main class="empty"&gt;
+    &lt;div&gt;
+      &lt;h1&gt;Your cart is empty&lt;/h1&gt;
+      &lt;a class="button" href="cart.html"&gt;Browse products&lt;/a&gt;
+    &lt;/div&gt;
+  &lt;/main&gt;
+&lt;/body&gt;
+&lt;/html&gt;</pre>
+
+<h2>pages/v2/frames/cover.md</h2>
+<pre># Shop blueprint, version 2
+
+Checkout now supports guest orders.
+
+| Section | Start at |
+|---|---|
+| Cart | [Cart](cart.html) |
+| Flow | [Checkout flow](flow-checkout.puml) |</pre>
+
+<h2>pages/v2/frames/flow-checkout.puml</h2>
+<pre>@startuml
+actor Shopper
+Shopper -> Web : Pay
+Web -> API : POST /orders
+API --> Web : 201 order
+@enduml</pre>
+<p>Every <code>!include</code> and <code>!includeurl</code> is refused (V013), local or remote: a diagram is one self-contained file, styled by the renderer from the artifact tokens.</p>
+
+<h2>What is deliberately not in the format</h2>
+<p>No viewer code, runtime script, component syntax, build step, lock file or generated output. No per-frame metadata beyond the manifest row. Rendered PNGs are never committed: they are a cache keyed by content (see <a href="v2-RenderSpec.dc.html">Rendering</a>).</p>
+
+<h2>Authoring checklist for an agent</h2>
+<p>1. Add or edit files under <code>frames/</code>. 2. Add or edit the row in <code>page.json</code> (never change an existing <code>id</code>). 3. Run <code>studio validate</code>. 4. Run <code>studio render --changed</code> and look at the screenshots and diagnostics (or the MCP tools on <a href="v2-Mcp.dc.html">MCP contracts</a>). 5. Commit.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2050}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Components and states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:22px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 6px}
+.cap{font:11px var(--font-mono);color:var(--muted);display:block;margin-top:4px}
+.btn{display:inline-block;font:500 14px/20px var(--font-body);padding:6px 14px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--ink)}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.d{color:var(--error);border-color:var(--error)}
+.btn.f{outline:2px solid var(--accent);outline-offset:2px}
+.btn.x{color:var(--muted);background:var(--bg);border-color:var(--line)}
+.chip{display:inline-block;font:500 12px/16px var(--font-mono);padding:2px 8px;border-radius:4px}
+.inp{display:inline-block;width:220px;font:14px/20px var(--font-body);padding:6px 10px;border-radius:4px;border:1px solid var(--border);background:var(--surface);box-sizing:border-box}
+.fr{width:132px;height:84px;background:var(--surface);border:1px solid var(--border);box-sizing:border-box;position:relative}
+.fr b{position:absolute;left:0;top:-20px;font:500 11px/16px var(--font-mono);white-space:nowrap}
+kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--border);border-radius:4px;background:var(--surface);white-space:nowrap}
+.tab{display:inline-block;font:500 13px/20px var(--font-body);padding:8px 12px;color:var(--muted);border-bottom:2px solid var(--line)}
+.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.li{display:flex;gap:8px;align-items:center;height:32px;padding:0 10px;border-radius:6px;font-size:13px;width:300px;box-sizing:border-box}
+</style>
+</helmet>
+<div data-page="v2" data-section="design" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1670px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">C · Components and states · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Components and their states</h1>
+<p style="max-width:1000px">Nineteen components build every screen. Each is shown in every state it can take. The web package keeps one file per component under <code style="font-family:var(--font-mono)">packages/web/src/ui/</code>; no component library is installed (reason on <a href="v2-Decisions.dc.html">Decisions 1 to 6</a>, decision 6).</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:48px">
+<div>
+<h2>Button</h2>
+<div class="row">
+<span><span class="btn p">Compare</span><span class="cap">primary</span></span>
+<span><span class="btn">Copy permanent link</span><span class="cap">secondary</span></span>
+<span><span class="btn d">Disconnect</span><span class="cap">destructive</span></span>
+<span><span class="btn f">Approve</span><span class="cap">focus ring 2 px</span></span>
+<span><span class="btn x">Approve</span><span class="cap">disabled + reason</span></span>
+</div>
+<p>One primary button per view. A disabled button always has visible helper text beside it saying why ("Rendering 38 of 112 frames"). Hover darkens the border; pressed fills with <code style="font-family:var(--font-mono)">--accent-bg</code>. Height 32 px, 44 px on phone.</p>
+
+<h2>Change chip and review chip</h2>
+<div class="row">
+<span class="chip" style="background:var(--ok-bg);color:var(--ok)">＋ Added</span>
+<span class="chip" style="background:var(--error-bg);color:var(--error)">− Removed</span>
+<span class="chip" style="background:var(--warn-bg);color:var(--warn)">~ Modified</span>
+<span class="chip" style="background:var(--warn-bg);color:var(--warn)">~ Resized</span>
+<span class="chip" style="background:var(--accent-bg);color:var(--accent)">→ Moved</span>
+<span class="chip" style="background:var(--surface);color:var(--muted);border:1px solid var(--line)">= Source only</span>
+<span class="chip" style="background:var(--error-bg);color:var(--error)">! Render failed</span>
+</div>
+<div class="row">
+<span class="chip" style="background:var(--surface);color:var(--muted);border:1px solid var(--line)">Not reviewed</span>
+<span class="chip" style="background:var(--warn-bg);color:var(--warn)">Changes requested</span>
+<span class="chip" style="background:var(--ok-bg);color:var(--ok)">✓ Approved at a3f9c21</span>
+<span class="chip" style="background:var(--warn-bg);color:var(--warn)">Stale: 3 frames changed since</span>
+</div>
+<p>A frame can carry two change chips (Moved and Modified). Symbol, word and colour always travel together.</p>
+
+<h2>Frame on the canvas</h2>
+<div class="row" style="gap:28px;padding-top:24px">
+<div class="fr"><b>Cart · 1440×900</b></div>
+<div class="fr" style="outline:1px solid var(--accent)"><b style="color:var(--accent)">hover</b></div>
+<div class="fr" style="outline:2px solid var(--accent)"><b style="color:var(--accent)">selected</b></div>
+<div class="fr" style="background:var(--line)"><b style="color:var(--muted)">loading</b></div>
+<div class="fr" style="border:1px dashed var(--error);background:var(--error-bg)"><b style="color:var(--error)">! render failed</b></div>
+</div>
+<div class="row" style="gap:28px;padding-top:28px">
+<div class="fr" style="outline:2px solid var(--ok)"><b style="color:var(--ok)">＋ added</b></div>
+<div class="fr" style="outline:2px solid var(--error);opacity:.6"><b style="color:var(--error)">− removed</b></div>
+<div class="fr" style="outline:2px solid var(--warn)"><b style="color:var(--warn)">~ modified</b></div>
+<div class="fr" style="outline:2px dashed var(--accent)"><b style="color:var(--accent)">→ moved</b></div>
+<div class="fr" style="outline:2px solid var(--warn)"><b style="color:var(--warn)">▲ 2 diagnostics</b></div>
+</div>
+<p style="margin-top:10px">The label above a frame is its title and size in mono; it keeps 11 px on screen at every zoom level and is replaced by the section name when frames are under 40 px wide. A removed frame is drawn from the base commit at 60% opacity in its old position. A failed frame keeps its box so the layout does not jump.</p>
+
+<h2>Inputs</h2>
+<div class="row">
+<span><span class="inp" style="color:var(--muted)">Search frames</span><span class="cap">empty</span></span>
+<span><span class="inp" style="outline:2px solid var(--accent);outline-offset:1px">checkout</span><span class="cap">focus</span></span>
+<span><span class="inp" style="border-color:var(--error)">main..</span><span class="cap" style="color:var(--error)">"main.." is not a branch or commit</span></span>
+</div>
+<p>Five inputs exist in the whole product: search, the ref picker filter, the comment box, the review note, the access-token name. Errors appear under the field, in words, on blur or submit.</p>
+
+<h2>List row and panel tabs</h2>
+<div class="li" style="background:var(--surface)"><span style="font:12px var(--font-mono);color:var(--warn)">~</span> Cart, empty state <span style="margin-left:auto;font:12px var(--font-mono);color:var(--muted)">1440×900</span></div>
+<div class="li" style="background:var(--accent-bg)"><span style="font:12px var(--font-mono);color:var(--ok)">＋</span> <b style="font-weight:500">Cart, promo applied</b> <span style="margin-left:auto;font:12px var(--font-mono);color:var(--muted)">1440×900</span></div>
+<div style="margin-top:10px"><span class="tab on">Inspect</span><span class="tab">Source</span><span class="tab">History</span><span class="tab">Comments 4</span></div>
+<p style="margin-top:8px">Selected row: accent tint plus 500 weight. Tabs are links (each has its own URL, <code style="font-family:var(--font-mono)">?panel=</code>).</p>
+</div>
+
+<div>
+<h2>Other components</h2>
+<table>
+<tr><th style="width:26%">Component</th><th>States and rule</th></tr>
+<tr><td>Top bar</td><td>Default · rendering (counted progress replaces review chip) · local mode (repo path instead of account)</td></tr>
+<tr><td>Ref picker</td><td>Closed · open with Branches and Commits lists · filtering · no match · loading older commits</td></tr>
+<tr><td>Commit row</td><td>Default · selected as base (A) · selected as head (B) · no artifact at this commit (dimmed, not selectable) · merge commit (two parents shown)</td></tr>
+<tr><td>Divider stage</td><td>Default 50% · dragging · keyboard focus · sizes differ · one side missing. Specified on <a href="v2-SliderPrototype.dc.html">the working prototype</a></td></tr>
+<tr><td>Minimap</td><td>Default · dragging viewport · collapsed. Frames drawn as rectangles in change colour during compare</td></tr>
+<tr><td>Zoom control</td><td>− · percentage (opens presets 25, 50, 100, 200, Fit, Selection) · +. Range 2% to 400%</td></tr>
+<tr><td>Inspector box overlay</td><td>Hover outline 1 px accent · selected 2 px accent with size badge · margin and padding bands on demand</td></tr>
+<tr><td>Diagnostic row</td><td>Severity (error, warning) · rule id · message with numbers · "Show on frame"</td></tr>
+<tr><td>Comment pin</td><td>Open (accent, numbered) · resolved (muted, check) · on a changed frame (amber ring, "written on a3f9c21")</td></tr>
+<tr><td>Banner</td><td>Info · warning · error; inline at the top of the region it concerns, never global unless the session is affected</td></tr>
+<tr><td>Toast</td><td>Confirmation only ("Link copied"). Never carries an error</td></tr>
+<tr><td>Dialog</td><td>Used for two confirmations only: Approve, Disconnect repository. Focus trapped; Esc cancels</td></tr>
+<tr><td>Empty state</td><td>One sentence of what is missing, one of how it gets there, at most one action</td></tr>
+<tr><td>Skeleton</td><td>Static grey blocks matching final layout; frame boxes are drawn at their manifest size before images arrive</td></tr>
+</table>
+
+<h2>Keyboard map</h2>
+<table>
+<tr><th style="width:34%">Keys</th><th>Action</th></tr>
+<tr><td><kbd>Space</kbd> + drag, two-finger scroll</td><td>Pan</td></tr>
+<tr><td><kbd>Ctrl</kbd> + scroll, pinch, <kbd>+</kbd> <kbd>−</kbd></td><td>Zoom at pointer</td></tr>
+<tr><td><kbd>1</kbd> · <kbd>0</kbd> · <kbd>2</kbd></td><td>Zoom to fit · 100% · zoom to selection</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Select nearest frame in that direction</td></tr>
+<tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Frames in manifest order</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Open selected frame in preview</td></tr>
+<tr><td><kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Search frames</td></tr>
+<tr><td><kbd>I</kbd> <kbd>S</kbd> <kbd>H</kbd> <kbd>M</kbd></td><td>Inspect · Source · History · Comments panel</td></tr>
+<tr><td><kbd>C</kbd></td><td>Compare with previous commit that changed this artifact</td></tr>
+<tr><td><kbd>P</kbd></td><td>Play from selected frame</td></tr>
+<tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Previous / following changed frame (compare)</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd> on divider; <kbd>Shift</kbd> for 10%</td><td>Move divider 1%; <kbd>Home</kbd> 0%, <kbd>End</kbd> 100%</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Close innermost: dialog, preview, panel, selection</td></tr>
+<tr><td><kbd>?</kbd></td><td>Show this map</td></tr>
+</table>
+
+<h2>Accessibility requirements</h2>
+<p>WCAG 2.2 AA. Every action reachable by keyboard; visible 2 px focus ring; the frame list in the left rail is the non-visual equivalent of the canvas (same frames, same order, same change labels). Screenshots carry the frame title as alt text and the snapshot's accessibility tree is exposed as text in the Inspect panel. The divider is a <code style="font-family:var(--font-mono)">role="slider"</code> with <code style="font-family:var(--font-mono)">aria-valuetext</code> "42% newer commit shown". Targets 24 px minimum on desktop, 44 px on phone. Nothing depends on hover alone.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1670}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

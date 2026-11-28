@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edge cases</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</helmet>
+<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="flows" style="width:1400px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1300px;padding:40px 44px;background:var(--dg-bg);color:var(--dg-ink)">
+<div class="dk"><p class="k">B · Edge cases · v2 · created 2026-11-28 · updated 2026-11-28</p><h1 style="font-size:26px">Edge cases: what happens, and what will prove it</h1>
+<p style="max-width:1150px;color:var(--dg-muted);font-size:13px">No code exists yet, so no row has captured evidence. The evidence column names the fixture or test that must exist before the milestone is called done; "not captured yet" applies to every row until then.</p>
+<table style="font-size:12px">
+<tr><th style="width:36px">#</th><th style="width:120px">Area · severity</th><th style="width:260px">Case</th><th>What happens</th><th style="width:250px">Evidence</th><th style="width:150px">Status</th></tr>
+<tr data-case="1"><td>1</td><td style="color:var(--dg-warn)">Canvas · high</td><td><b>A frame's content is taller than its declared height</b></td><td>Rendered at the declared size; diagnostic D001 with the overflow in pixels; orange corner on the frame; never scrolls.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture overflow.html, test render/d001</td><td>By design</td></tr>
+<tr data-case="2"><td>2</td><td style="color:var(--dg-warn)">Canvas · medium</td><td><b>Two frames overlap on the canvas (manifest positions)</b></td><td>Validation warning V011; both drawn, later one on top.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture overlap, test validate/v011</td><td>By design</td></tr>
+<tr data-case="3"><td>3</td><td style="color:var(--dg-warn)">Format · high</td><td><b>Frame HTML contains a script or an event handler</b></td><td>Validation error V012 names file and line; if rendered anyway (older engine) JavaScript is off and the request log shows nothing fetched.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture script.html, tests validate/v012 and security/no-js</td><td>Refused</td></tr>
+<tr data-case="4"><td>4</td><td style="color:var(--dg-warn)">Format · high</td><td><b>Frame links an http(s) image or font</b></td><td>V013: the frame is <code>failed</code> at validation and never rendered. (A request the validator could not see is blocked in the render and recorded as D005.)</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture remote-img.html</td><td>Refused</td></tr>
+<tr data-case="5"><td>5</td><td style="color:var(--dg-warn)">Format · medium</td><td><b>Two frames have the same id in one page</b></td><td>V006 on the page; the page is invalid and shows the Invalid manifest screen.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test validate/v006</td><td>Refused</td></tr>
+<tr data-case="6"><td>6</td><td style="color:var(--dg-warn)">History · high</td><td><b>A frame id is renamed between commits</b></td><td>Shown as one removed and one added. Ids are the identity; there is no rename guessing in v1.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture commit c8</td><td>By design; warned on the Format frame</td></tr>
+<tr data-case="7"><td>7</td><td style="color:var(--dg-warn)">History · high</td><td><b>Frame moved on the canvas, pixels identical</b></td><td>Class "moved"; old and new position shown; not counted as a visible change.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture commit c4</td><td>By design</td></tr>
+<tr data-case="8"><td>8</td><td style="color:var(--dg-warn)">History · high</td><td><b>Shared CSS changed, 60 frames differ</b></td><td>Each is "modified"; the summary groups them under "caused by shared/tokens.css".</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture commit c6</td><td>Grouping in M3</td></tr>
+<tr data-case="9"><td>9</td><td style="color:var(--dg-warn)">History · medium</td><td><b>Source changed, pixels identical</b></td><td>Class "source only"; listed under a collapsed heading with the diff.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture commit c7</td><td>By design</td></tr>
+<tr data-case="10"><td>10</td><td style="color:var(--dg-warn)">History · medium</td><td><b>Commit A is the first commit</b></td><td>All frames added; text "First version: nothing to compare".</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture commit c1</td><td>By design</td></tr>
+<tr data-case="11"><td>11</td><td style="color:var(--dg-warn)">History · medium</td><td><b>Merge commit</b></td><td>Compared with its first parent; the second parent is linked.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture commit c10</td><td>By design</td></tr>
+<tr data-case="12"><td>12</td><td style="color:var(--dg-warn)">History · medium</td><td><b>Force-push removes a commit that has reviews</b></td><td>Review links keep working while the server still has the objects; fetch never prunes commits that have reviews (kept by a ref under refs/studio/keep).</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test git/keep-ref</td><td>M6</td></tr>
+<tr data-case="13"><td>13</td><td style="color:var(--dg-warn)">History · low</td><td><b>Branch deleted while open</b></td><td>The URL holds the SHA, so the view stays; the branch chip says "branch deleted".</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test events/branch-deleted</td><td>M5</td></tr>
+<tr data-case="14"><td>14</td><td style="color:var(--dg-warn)">Render · high</td><td><b>Font file missing or not WOFF2</b></td><td>D006 names the family; frame rendered with the fallback and flagged.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture no-font.html</td><td>By design</td></tr>
+<tr data-case="15"><td>15</td><td style="color:var(--dg-warn)">Render · high</td><td><b>Same source gives two different PNGs</b></td><td>D014 "not deterministic"; both hashes kept; frame flagged and excluded from "unchanged".</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. determinism test, 3 renders per fixture</td><td>TO VERIFY in M1</td></tr>
+<tr data-case="16"><td>16</td><td style="color:var(--dg-warn)">Render · medium</td><td><b>Frame is 8192 × 8192</b></td><td>Rendered; no diagnostic for size alone (D015 is about node count); the canvas uses the 1× image at most.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture huge.html</td><td>By design</td></tr>
+<tr data-case="17"><td>17</td><td style="color:var(--dg-warn)">Render · medium</td><td><b>CSS animation or transition</b></td><td>Animations are forced to their end state before capture.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. fixture anim.html</td><td>By design</td></tr>
+<tr data-case="18"><td>18</td><td style="color:var(--dg-warn)">Access · high</td><td><b>Person loses repository access while viewing</b></td><td>Next request answers 404; the open tab receives access.revoked and shows No access.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test auth/revoked</td><td>M5</td></tr>
+<tr data-case="19"><td>19</td><td style="color:var(--dg-warn)">Access · high</td><td><b>GitHub App uninstalled</b></td><td>Project marked "disconnected"; data kept 30 days, then deleted; reinstall reconnects.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test webhooks/installation-deleted</td><td>M5</td></tr>
+<tr data-case="20"><td>20</td><td style="color:var(--dg-warn)">Access · medium</td><td><b>GitHub is down</b></td><td>Everything already cloned stays viewable; new pushes wait; banner "GitHub is not answering".</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test git/offline</td><td>M5</td></tr>
+<tr data-case="21"><td>21</td><td style="color:var(--dg-warn)">Review · high</td><td><b>Comment on a frame that later changes</b></td><td>Thread shows "made on an earlier version of this frame" and opens the commit it was made on.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test reviews/outdated</td><td>M6</td></tr>
+<tr data-case="22"><td>22</td><td style="color:var(--dg-warn)">Review · medium</td><td><b>Two people approve at the same time</b></td><td>Both reviews are stored; status uses the newest; no error.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test reviews/concurrent</td><td>M6</td></tr>
+<tr data-case="23"><td>23</td><td style="color:var(--dg-warn)">Scale · high</td><td><b>Page with 5,000 frames</b></td><td>Far-zoom rectangles, at most about 300 elements alive; see the Performance frame for targets.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. M7 benchmark</td><td>TO VERIFY in M7</td></tr>
+<tr data-case="24"><td>24</td><td style="color:var(--dg-warn)">Browser · low</td><td><b>Offline</b></td><td>Banner; images already loaded stay; comment drafts kept; writes are disabled, not queued, until back.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. test web/offline</td><td>M6</td></tr>
+</table></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
