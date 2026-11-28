@@ -50,7 +50,7 @@ td:first-child{font:500 12px/1.5 var(--font-mono);color:var(--muted);white-space
 <tr><td>F-13</td><td>MCP server with read-only tools over stdio for the working tree and any commit.</td><td><span class="m">M4</span></td></tr>
 <tr><td>F-14</td><td>Sign in with GitHub; install the GitHub App on chosen repositories; list projects and artifacts.</td><td><span class="m">M5</span></td></tr>
 <tr><td>F-15</td><td>A push to a connected repository fetches it and renders changed frames without anyone asking.</td><td><span class="m">M5</span></td></tr>
-<tr><td>F-16</td><td>Server mode MCP over Streamable HTTP with a per-user token limited to the user's repositories.</td><td><span class="m">M5</span></td></tr>
+<tr><td>F-16</td><td>Server-mode MCP over Streamable HTTP with a per-user token limited to the user's repositories.</td><td><span class="m">M5</span></td></tr>
 <tr><td>F-17</td><td>Comments on a frame, an element or a point, each pinned to a commit; resolve and reopen.</td><td><span class="m">M6</span></td></tr>
 <tr><td>F-18</td><td>Approve a commit; approval carries forward per frame while its render hash is unchanged and is marked stale when it changes.</td><td><span class="m">M6</span></td></tr>
 <tr><td>F-19</td><td>Permanent links: every view state (commit, frame, comparison, comment) is a URL that keeps working.</td><td><span class="m">M3</span></td></tr>
@@ -71,7 +71,7 @@ td:first-child{font:500 12px/1.5 var(--font-mono);color:var(--muted);white-space
 <tr><td>N-06</td><td><b>Accessibility:</b> WCAG 2.2 AA for the viewer chrome: keyboard reachable, visible focus, 4.5:1 text, change classes never by colour alone, reduced-motion honoured.</td></tr>
 <tr><td>N-07</td><td><b>Cost:</b> server mode runs on the operator's own machine; no rented server and no paid third-party service is required.</td></tr>
 <tr><td>N-08</td><td><b>Portability:</b> <code>git clone</code> plus a browser is enough to read every frame without Artifact Studio.</td></tr>
-<tr><td>N-09</td><td><b>Recoverability:</b> render cache can be deleted at any time and is rebuilt on demand; database backup is one file copied nightly.</td></tr>
+<tr><td>N-09</td><td><b>Recoverability:</b> render cache can be deleted at any time and is rebuilt on demand; backing up the one database file is the operator's job (documented command).</td></tr>
 <tr><td>N-10</td><td><b>Observability:</b> structured log line per request and per render job, health endpoint, queue depth and failure counts.</td></tr>
 </table>
 
@@ -80,7 +80,7 @@ td:first-child{font:500 12px/1.5 var(--font-mono);color:var(--muted);white-space
 <tr><th>In the first usable release (M0–M3, local; MCP follows in M4)</th><th>Deliberately out until later</th></tr>
 <tr><td style="font:inherit;color:inherit;white-space:normal">Format and validator · render CLI · local viewer on <code>localhost</code> · canvas, preview, Play · timeline, classification, divider, source diff · inspector and diagnostics · permanent links</td><td>Sign-in, GitHub App, webhook, hosting (M5) · comments and approvals (M6) · large-canvas tuning beyond the measured targets (M7) · GitHub status, Mermaid, invited viewers</td></tr>
 </table>
-<p style="margin-top:10px">Reason for the cut: the earliest proof the product is worth building is "an agent commits twice and a person sees the difference with the divider". That needs no account, no server and no GitHub. Everything server mode is added on top of a local product that already works.</p>
+<p style="margin-top:10px">Reason for the cut: the earliest proof the product is worth building is "an agent commits twice and a person sees the difference with the divider". That needs no account, no server and no GitHub. Everything for server mode is added on top of a local product that already works.</p>
 
 <h2>Explicitly not required</h2>
 <p>Real-time collaboration, editing, script in frames, organisation billing, self-serve sign-up for strangers, importing other tools' files, exporting to PDF.</p>

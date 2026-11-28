@@ -30,7 +30,7 @@ li i{font-style:normal;color:var(--muted)}
 .st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
 </style>
 </helmet>
-<div data-page="v2" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2410px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2530px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">Decisions 7 to 13 · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Decisions 7 to 13: diffing, agents, reviews, sign-in, self-hosting, build order, blueprint repository</h1>
 <p style="max-width:1050px">Same record shape as <a href="v2-Decisions.dc.html">Decisions 1 to 6</a>. Sources on <a href="v2-Sources.dc.html">Sources</a>.</p>
@@ -59,7 +59,7 @@ li i{font-style:normal;color:var(--muted)}
 <p><b>Problem.</b> Any coding agent must be able to see what it made (render, look, measure, validate) before and after committing.</p>
 <h3>Options</h3>
 <ul>
-<li data-option data-chosen><b>An MCP server exposing 13 read and render tools</b>, started as <code>studio mcp</code> over stdio for a local working tree (including uncommitted files) and served over Streamable HTTP by the server mode product. Built on the official TypeScript SDK. No tool writes to the repository.</li>
+<li data-option data-chosen><b>An MCP server exposing 13 read and render tools</b>, started as <code>studio mcp</code> over stdio for a local working tree (including uncommitted files) and served over Streamable HTTP by the product in server mode. Built on the official TypeScript SDK. No tool writes to the repository.</li>
 <li data-option data-why-not="Patch and apply tools (issue 6) duplicate what every agent already does with its file and Git tools, and make the server a second writer that must handle conflicts, auth scopes and partial failures.">MCP tools that edit and commit. <i>Duplicate capability; write risk.</i></li>
 <li data-option data-why-not="A plain HTTP API or CLI alone works but each agent then needs custom instructions; MCP gives discovery and typed schemas for free. The CLI still exists and the MCP tools call the same functions.">CLI or REST only. <i>No discovery; kept as the layer underneath.</i></li>
 </ul>
@@ -91,7 +91,7 @@ li i{font-style:normal;color:var(--muted)}
 <p><b>Problem.</b> People sign in, the server reads private repositories, and nobody sees a repository they cannot see on GitHub.</p>
 <h3>Options</h3>
 <ul>
-<li data-option data-chosen><b>A GitHub App with repository permissions Contents: read and Metadata: read, subscribed to push and installation events.</b> Users sign in through the App's OAuth flow; the server fetches with short-lived installation tokens; every request for a repository checks that the signed-in user can read it on GitHub (result cached 60 seconds). Each self-server mode install creates its own GitHub App from the manifest; there is no shared App.</li>
+<li data-option data-chosen><b>A GitHub App with repository permissions Contents: read and Metadata: read, subscribed to push and installation events.</b> Users sign in through the App's OAuth flow; the server fetches with short-lived installation tokens; every request for a repository checks that the signed-in user can read it on GitHub (result cached 60 seconds). Each self-hosted install creates its own GitHub App from the manifest; there is no shared App.</li>
 <li data-option data-why-not="A classic OAuth App needs the broad repo scope (read and write to every repository the user can reach) and its tokens do not expire.">OAuth App with repo scope. <i>Far too broad.</i></li>
 <li data-option data-why-not="A personal access token pasted into settings works for one person only, is long-lived and trains a bad habit; kept for nothing.">Personal access token. <i>Single user; long-lived secret.</i></li>
 <li data-option data-why-not="Own email and password accounts add password storage, reset flows and a second permission model that can drift from GitHub's.">Own accounts. <i>Duplicate identity.</i></li>
@@ -121,20 +121,21 @@ li i{font-style:normal;color:var(--muted)}
 
 <article data-decision="d11-selfhost" data-status="accepted">
 <span class="st">accepted 2026-11-28</span>
-<h2>11 · Self-server mode, the n8n route: anyone runs it themselves, no central service</h2>
+<h2>11 · Self-hosted, the n8n route: anyone runs it themselves, no central service</h2>
 <p><b>Problem.</b> The product must run somewhere for a small group of friends at no running cost to the owner. Owner's decision 2026-11-28 replaces the plan of one rented server.</p>
 <h3>Options</h3>
 <ul>
-<li data-option data-chosen><b>Self-server mode by whoever uses it:</b> Docker compose or <code>npx artifact-studio serve</code>. Each operator uses their own machine or server, creates their own GitHub App from the manifest and keeps their own backup. No central server mode service.</li>
+<li data-option data-chosen><b>Self-hosted by whoever uses it:</b> Docker compose or <code>npx artifact-studio serve</code>. Each operator uses their own machine or server, creates their own GitHub App from the manifest and keeps their own backup. No central service.</li>
 <li data-option data-why-not="A rented server of about 6 euro a month is a standing bill for a product used by a few friends; the owner dropped it.">Rented server, about €6 a month.</li>
 <li data-option data-why-not="Cloudflare adds a paid platform and a second runtime for a product a Docker compose file already covers.">Cloudflare.</li>
 <li data-option data-why-not="Oracle's free server can be reclaimed by the provider; the owner chose not to depend on it.">Oracle free server.</li>
-<li data-option data-why-not="The owner's PC would become the service for everyone: it must stay on and reachable.">Owner's PC behind a tunnel.</li>
+<li data-option data-why-not="Rejected only as a central service: the owner's PC running one install for everyone would have to stay on and reachable for all of them. An operator giving their own install a tunnel for their own friends stays allowed (see Costs and limits).">Owner's PC as the central service for everyone, behind a tunnel.</li>
 </ul>
 <h3>Costs and limits</h3>
 <p>No hosting cost. Each operator needs a machine with Docker (or Node), about 1 GB of free memory while rendering, and does their own backup of <code>studio.db</code> and updates. If hosting comes back it must be free and under <code>mehdimamas.dev</code>; that domain's DNS is at Google, not Cloudflare. See <a href="v2-Deploy.dc.html">Deploy</a>.</p>
+<p>Webhooks are optional. Without a public HTTPS URL a run polls each connected repository with <code>git fetch</code> every 60 s, so push to viewable is 90 s or less there; with a public URL, webhooks give under 60 s. GitHub sign-in works on localhost, because the OAuth callback may be <code>http://127.0.0.1</code>. For friends to open someone's install, the operator gives it a public HTTPS URL; how (reverse proxy, tunnel, their own server) is the operator's choice.</p>
 <h3>Validation</h3>
-<p>M5: on a clean machine both <code>docker compose up -d</code> and <code>npx artifact-studio serve</code> reach a working install; a second person creates their own GitHub App from the manifest.</p>
+<p>M5: on a clean machine both <code>docker compose up -d</code> and <code>npx artifact-studio serve</code> reach a working install; a second person creates their own GitHub App from the manifest; with no public URL a push is viewable in 90 s or less by polling, and sign-in works on localhost.</p>
 </article>
 
 
@@ -175,7 +176,7 @@ li i{font-style:normal;color:var(--muted)}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2410}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2530}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

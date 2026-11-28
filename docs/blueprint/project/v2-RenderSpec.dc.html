@@ -59,10 +59,10 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 <h2>Determinism settings (starting set, proven in M1)</h2>
 <table>
 <tr><th>Setting</th><th>Value</th></tr>
-<tr><td>Image</td><td><code>mcr.microsoft.com/playwright</code> pinned by digest; local runs without Docker are marked "unpinned" and their hashes are never mixed with server mode ones (separate engine id <code>local-&lt;os&gt;-&lt;chromium version&gt;</code>).</td></tr>
+<tr><td>Image</td><td><code>mcr.microsoft.com/playwright</code> pinned by digest; local runs without Docker are marked "unpinned" and their hashes are never mixed with server-mode ones (separate engine id <code>local-&lt;os&gt;-&lt;chromium version&gt;</code>).</td></tr>
 <tr><td>Chromium flags</td><td><code>--font-render-hinting=none --disable-lcd-text --disable-gpu --hide-scrollbars --force-color-profile=srgb</code></td></tr>
 <tr><td>Fonts</td><td>Only the artifact's own fonts plus the image's fixed fallback set; a fallback in use raises D006.</td></tr>
-<tr><td>Concurrency</td><td>One browser, a fresh context per frame, 2 frames in parallel server mode (CPU count − 1 locally), browser restarted every 200 frames.</td></tr>
+<tr><td>Concurrency</td><td>One browser, a fresh context per frame, 2 frames in parallel in server mode (CPU count − 1 locally), browser restarted every 200 frames.</td></tr>
 <tr><td>Self-check</td><td>1 frame in 50 is rendered twice; a different hash raises D014 and marks the engine build as suspect in the logs.</td></tr>
 </table>
 <p style="margin-top:8px"><b>To verify in M1:</b> that the collector and <code>document.fonts.ready</code> run with JavaScript disabled in the context. If not, JavaScript stays enabled in the engine while the response CSP <code>script-src 'none'</code> still stops every page script.</p>
@@ -141,7 +141,7 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
   store/71/71aa….png            content-addressed, immutable
   store/c2/c29d….json.gz
   tmp/                          cleared on start</pre>
-<p>Files are written to <code>tmp/</code> then renamed, so a crash never leaves a partial object. Garbage collection (<code>studio gc</code>, weekly when server mode): delete store objects not referenced by any <code>renders</code> row, and <code>renders</code> rows older than 90 days whose commit is not a branch head, not part of a review and not opened in that time. Anything deleted is rebuilt on demand from Git.</p>
+<p>Files are written to <code>tmp/</code> then renamed, so a crash never leaves a partial object. Garbage collection (<code>studio gc</code>, weekly in server mode): delete store objects not referenced by any <code>renders</code> row, and <code>renders</code> rows older than 90 days whose commit is not a branch head, not part of a review and not opened in that time. Anything deleted is rebuilt on demand from Git.</p>
 
 <h2>Batch rendering (one commit)</h2>
 <pre>renderCommit(repo, sha, artifact, page):
@@ -153,7 +153,7 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
   // viewer polls progress: done / total, failed
   // priority: frames in the requester's viewport first,
   // then changed frames, then the rest</pre>
-<p>Rendering is lazy when server mode: a push only fetches and validates; frames are rendered when someone (a person or an agent) first opens that commit, except branch heads of connected artifacts, which are rendered on push so the first view is warm.</p>
+<p>Rendering is lazy in server mode: a push only fetches and validates; frames are rendered when someone (a person or an agent) first opens that commit, except branch heads of connected artifacts, which are rendered on push so the first view is warm.</p>
 </div>
 </div>
 </div>

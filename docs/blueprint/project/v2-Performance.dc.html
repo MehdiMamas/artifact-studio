@@ -24,7 +24,7 @@ td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top
 pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1400px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1440px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">F · Performance, cache and jobs · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Performance: targets, and how each will be measured</h1>
 <p style="max-width:1180px;background:var(--warn-bg);color:var(--warn);padding:8px 12px;border-radius:6px"><b>Nothing on this frame has been measured.</b> No code exists yet. These are targets the build must hit, each with the test that proves or disproves it. Where a number is a guess it says so, and M1 and M7 replace guesses with measurements written back onto this frame.</p>
@@ -37,9 +37,9 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <tr><td>Pan and zoom frame rate, median</td><td>60</td><td>60</td><td>≥ 55</td><td>≥ 50</td><td>≥ 30</td><td>Chromium tracing during a scripted 10 s pan and zoom path; frames over 33 ms counted</td></tr>
 <tr><td>DOM elements alive in the canvas layer</td><td colspan="5">≤ 300 at any zoom (culling plus rectangles when far out)</td><td>Counter asserted in the same test</td></tr>
 <tr><td>Browser memory after a 60 s tour</td><td colspan="3">&lt; 300 MB</td><td>&lt; 400 MB</td><td>&lt; 600 MB</td><td><code>performance.measureUserAgentSpecificMemory()</code> in Chromium; decoded images are released when culled</td></tr>
-<tr><td>Cold render of the whole page, server mode (2 at a time)</td><td>&lt; 15 s</td><td>&lt; 2 min</td><td>&lt; 8 min</td><td>&lt; 15 min</td><td>&lt; 75 min</td><td>Job timestamps in SQLite. Assumes 1.5 s a frame per worker (a guess; M1 measures it on the real server size)</td></tr>
+<tr><td>Cold render of the whole page, in server mode (2 at a time)</td><td>&lt; 15 s</td><td>&lt; 2 min</td><td>&lt; 8 min</td><td>&lt; 15 min</td><td>&lt; 75 min</td><td>Job timestamps in SQLite. Assumes 1.5 s a frame per worker (a guess; M1 measures it on the real server size)</td></tr>
 <tr><td>First visible frames after opening an unrendered commit</td><td colspan="5">&lt; 10 s for the frames in view (they jump the queue)</td><td>Time from <code>POST A/render</code> to the last <code>render.frame</code> event for the viewport set</td></tr>
-<tr><td>Push to viewable, 20 changed frames</td><td colspan="5">p95 &lt; 60 s from webhook receipt to all changed frames rendered on the branch head</td><td>Webhook receipt time to last render row, on the M5 fixture repository</td></tr>
+<tr><td>Push to viewable, 20 changed frames</td><td colspan="5">p95 &lt; 60 s from webhook receipt to all changed frames rendered on the branch head; without a public URL, polling every 60 s makes it at most 90 s from push</td><td>Webhook receipt time to last render row, on the M5 fixture repository</td></tr>
 <tr><td>Comparison of two rendered commits</td><td>&lt; 0.3 s</td><td>&lt; 1 s</td><td>&lt; 2 s</td><td>&lt; 3 s</td><td>&lt; 10 s</td><td>Server time of <code>GET A/compare</code> uncached, 10% of frames changed; unchanged frames cost one hash compare</td></tr>
 <tr><td>Divider drag</td><td colspan="5">Every pointer move painted within one frame (16 ms) at 1440 × 900 at 2×; no layout, only a <code>clip-path</code> change</td><td>Tracing: no Layout events during the drag; long-frame count is 0</td></tr>
 <tr><td>Search results while typing</td><td colspan="4">&lt; 100 ms server time</td><td>&lt; 300 ms</td><td>Server timing header; search is SQLite FTS5 over titles and rendered text</td></tr>
@@ -79,7 +79,7 @@ priority  0 viewport · 1 changed frames of a branch head
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1400}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1440}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};
