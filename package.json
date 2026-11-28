@@ -17,7 +17,8 @@
     "studio": "node src/cli/index.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "fixture:repo": "node test/fixtures/build-repo.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
