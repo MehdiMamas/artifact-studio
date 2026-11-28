@@ -1,7 +1,7 @@
 // Deterministic render: one frame source -> PNG (2x, 1x, thumbnail), DOM snapshot, diagnostics.
 // One browser, a fresh context per frame, page JavaScript off, every request answered from the artifact or aborted.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { extname, join, posix, relative, resolve, sep } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -244,7 +244,7 @@ export class Renderer {
         truncated: raw.truncated,
       };
       const platformFonts = await this.platformFonts(ctx, page, nodes);
-      const stats = await sharp(png).stats();
+      const stats = await sharp(png, { limitInputPixels: false }).stats();
       const blank = stats.channels.every((c) => c.min === c.max);
       const diagnostics = diagnose({ frameId: frame.id, snapshot: snap, blank, platformFonts });
       const renderKey = sha256(
@@ -301,14 +301,16 @@ export class Renderer {
       return deny("blocked", url.pathname.slice(0, 200)); // a malformed %-escape would otherwise throw inside Playwright's route handler
     }
     const headers = { "content-security-policy": CSP, "cache-control": "no-store", "x-content-type-options": "nosniff" };
-    const type = TYPES[extname(rel.endsWith(".html") ? rel : rel).toLowerCase()] ?? "application/octet-stream";
+    const type = TYPES[extname(rel).toLowerCase()] ?? "application/octet-stream";
     if (rel === prep.mainPath) return route.fulfill({ status: 200, body: prep.main, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
     const v = prep.virtual.get(rel);
     if (v) return route.fulfill({ status: 200, body: v, headers: { ...headers, "content-type": type } });
     const abs = resolve(root, ...rel.split("/"));
-    if (!existsSync(abs) || !statSync(abs).isFile()) return deny("missing", rel);
-    if (!realInside(root, abs)) return deny("blocked", rel);
-    if (statSync(abs).size > ASSET_MAX || log.length >= ASSETS_MAX) return deny("too-large", rel);
+    // A link inside the root is judged by its target without saying whether an outside target exists.
+    if (!lstatSync(abs, { throwIfNoEntry: false })) return deny("missing", rel);
+    if (!existsSync(abs) || !realInside(root, abs)) return deny("blocked", rel);
+    if (!statSync(abs).isFile()) return deny("missing", rel);
+    if (statSync(abs).size > ASSET_MAX || log.filter((q) => q.status === "ok").length >= ASSETS_MAX) return deny("too-large", rel);
     const body = readFileSync(abs);
     log.push({ path: rel, blob: blobSha(body), status: "ok" });
     return route.fulfill({ status: 200, body, headers: { ...headers, "content-type": type } });
@@ -370,8 +372,8 @@ export class Renderer {
   async store(r: Rendered): Promise<RenderResult> {
     const res = r.result;
     if (!r.png || !r.snap) return res;
-    const png1x = await sharp(r.png).resize({ width: res.width }).png().toBuffer();
-    const thumb = await sharp(r.png).resize({ width: 256 }).png().toBuffer();
+    const png1x = await sharp(r.png, { limitInputPixels: false }).resize({ width: res.width }).png().toBuffer();
+    const thumb = await sharp(r.png, { limitInputPixels: false }).resize({ width: 256 }).png().toBuffer();
     const snap = gzipSync(JSON.stringify(r.snap), { level: 9 });
     res.png1x = `sha256:${sha256(png1x)}`;
     res.thumb = `sha256:${sha256(thumb)}`;

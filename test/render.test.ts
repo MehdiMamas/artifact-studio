@@ -284,3 +284,15 @@ it("studio render fails, with the finding, when an artifact.json is broken", () 
   expect(p.status).toBe(1);
   expect(p.stdout).toMatch(/^error V\d{3} /m);
 }, 60_000);
+
+it("missing assets do not use up the 200-asset cap", async () => {
+  const imgs = Array.from({ length: 210 }, (_, k) => `<img alt="" src="m${k}.png" width="1" height="1">`).join("");
+  const root = art({ "pages/p/f.html": page(`${imgs}<img alt="" src="i.svg" width="1" height="1">`), "pages/p/i.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>` });
+  const solo = new Renderer({ concurrency: 1 });
+  try {
+    const x = await solo.renderFrame(job(root, "f.html"));
+    expect(x.snap!.requests.find((q) => q.path.endsWith("i.svg"))?.status).toBe("ok");
+  } finally {
+    await solo.close();
+  }
+}, 60_000);
