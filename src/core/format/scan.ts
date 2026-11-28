@@ -21,9 +21,11 @@ interface Ref {
 
 const NAME = /[a-zA-Z][\w:-]*/y;
 
-// Linear tag tokenizer: a tag ends at the first ">" outside quotes. As in HTML, a quote opens a value only
-// right after "=" (so class=a'b is a plain value); an unterminated tag or quoted value ends the scan, as a browser
-// would swallow the rest of the file into it.
+// Linear tag tokenizer following the HTML spec's attribute states: a quote opens a value only in
+// "before attribute value" (right after a name's "="); elsewhere quotes and "=" are plain text. An unterminated
+// tag or quoted value ends the scan, as a browser would swallow the rest of the file into it.
+const St = { TagName: 0, BeforeName: 1, Name: 2, AfterName: 3, BeforeValue: 4, Unquoted: 5 } as const;
+const WS = /[\t\n\f\r ]/;
 function* tags(text: string): Generator<{ name: string; attrs: string; index: number }> {
   let i = 0;
   while ((i = text.indexOf("<", i)) !== -1) {
@@ -35,15 +37,38 @@ function* tags(text: string): Generator<{ name: string; attrs: string; index: nu
     }
     const start = i + 1 + m[0].length;
     let j = start;
-    let afterEq = false;
+    let st: number = St.TagName;
     while (j < text.length && text[j] !== ">") {
       const c = text[j]!;
-      if (afterEq && (c === '"' || c === "'")) {
-        j = text.indexOf(c, j + 1);
-        if (j === -1) return;
-        afterEq = false;
-      } else if (c === "=") afterEq = true;
-      else if (!/\s/.test(c)) afterEq = false;
+      const ws = WS.test(c);
+      switch (st) {
+        case St.TagName: // rest of the tag name, e.g. the ="x of <p="x>
+          if (ws || c === "/") st = St.BeforeName;
+          break;
+        case St.BeforeName: // "=" here starts a name, it is not an assignment
+          if (!ws && c !== "/") st = St.Name;
+          break;
+        case St.Name:
+          if (ws) st = St.AfterName;
+          else if (c === "/") st = St.BeforeName;
+          else if (c === "=") st = St.BeforeValue;
+          break;
+        case St.AfterName:
+          if (c === "/") st = St.BeforeName;
+          else if (c === "=") st = St.BeforeValue;
+          else if (!ws) st = St.Name;
+          break;
+        case St.BeforeValue:
+          if (c === '"' || c === "'") {
+            j = text.indexOf(c, j + 1);
+            if (j === -1) return;
+            st = St.BeforeName; // after a quoted value anything but ws, "/" or ">" starts a new name
+          } else if (!ws) st = St.Unquoted;
+          break;
+        case St.Unquoted: // quotes and "=" are plain text here
+          if (ws) st = St.BeforeName;
+          break;
+      }
       j++;
     }
     if (j >= text.length) return;

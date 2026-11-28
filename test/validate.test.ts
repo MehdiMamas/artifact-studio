@@ -139,6 +139,12 @@ describe("hardening", () => {
       `<p class=a'b>x</p>\n<script>alert(1)</script>`,
       `<p class=a'b>x</p>\n<script>1</script><p title='z'>`,
       `<p class=a"b>x</p>\n<script>1</script>`,
+      `<p a=="><script>x</script>">`,
+      `<p a=b="><script>x</script>">`,
+      `<p ="><script>x</script>">`,
+      `<p a="x"=" ><script>x</script>">`,
+      `<p="><script>x</script>">`,
+      `<p/="><script>x</script>">`,
     ]) {
       const s = sample();
       s.addFrame("frames/a.html", frame);
