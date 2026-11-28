@@ -1,10 +1,30 @@
 #!/usr/bin/env node
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { writeFixture } from "../core/fixture/generate.ts";
 import { validate } from "../core/format/validate.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio fixture --frames <N> [out-dir]";
 const [cmd, ...rest] = process.argv.slice(2);
+
+if (cmd === "fixture") {
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { frames: { type: "string" } } });
+  const n = Number(values.frames);
+  const out = positionals[0] ?? `fixture-${values.frames}`;
+  // Never write into a folder that already holds something.
+  if (existsSync(out) && readdirSync(out).length) {
+    console.error(`studio: ${out} is not empty; give an empty or new folder.`);
+    process.exit(2);
+  }
+  try {
+    writeFixture(out, n);
+  } catch (e) {
+    console.error(`studio: ${(e as Error).message}\n${usage}`);
+    process.exit(2);
+  }
+  console.log(`wrote ${n} frame(s) to ${out}`);
+  process.exit(0);
+}
 
 if (cmd !== "validate") {
   console.error(usage);

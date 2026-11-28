@@ -21,10 +21,16 @@ interface Ref {
   link: boolean;
 }
 
+/** Real paths of artifact roots; validate() clears it at the start of each run. */
+export const realRoots = new Map<string, string>();
+
 /** True when the real path of p (links resolved) is inside the real artifact root. */
 export function realInside(root: string, p: string): boolean {
   try {
-    const r = relative(realpathSync(root), realpathSync(p));
+    // .native is one system call; the JS version lstats every path part, which made 1,000 frames take 3 s on Windows.
+    let rr = realRoots.get(root);
+    if (rr === undefined) realRoots.set(root, (rr = realpathSync.native(root)));
+    const r = relative(rr, realpathSync.native(p));
     return r !== ".." && !r.startsWith(`..${sep}`) && !/^[a-z]:/i.test(r);
   } catch {
     return false;

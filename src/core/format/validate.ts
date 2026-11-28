@@ -3,7 +3,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
-import { realInside, scanFrame } from "./scan.ts";
+import { realInside, realRoots, scanFrame } from "./scan.ts";
 import type { Artifact, Finding, Frame, Page, Severity } from "./types.ts";
 
 const SCHEMA_DIR = resolve(import.meta.dirname, "../../../schema");
@@ -44,6 +44,7 @@ export interface Options {
 export function validate(rootDir: string, opts: Options = {}): { findings: Finding[]; artifacts: number } {
   if (opts.base?.startsWith("-")) throw new Error(`--base "${opts.base}" must be a git revision, not an option.`);
   const top = resolve(rootDir);
+  realRoots.clear();
   const findings: Finding[] = [];
   const rel = (abs: string) => posix(relative(top, abs));
   const add = (
