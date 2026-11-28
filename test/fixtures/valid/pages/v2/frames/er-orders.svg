@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+  <rect x="10" y="10" width="160" height="60" fill="#fff" stroke="#17181A"/>
+  <text x="20" y="45">orders</text>
+  <rect x="230" y="10" width="160" height="60" fill="#fff" stroke="#17181A"/>
+  <text x="240" y="45">order_items</text>
+  <path d="M170 40 H230" stroke="#17181A"/>
+</svg>

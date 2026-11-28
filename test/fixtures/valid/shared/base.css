@@ -1,0 +1,2 @@
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; }
+.button { color: var(--accent); }

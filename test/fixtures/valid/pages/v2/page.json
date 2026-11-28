@@ -1,0 +1,16 @@
+{
+  "id": "v2",
+  "title": "v2 · 2026-11-28",
+  "sections": [
+    { "id": "docs", "title": "Requirements" },
+    { "id": "cart", "title": "Cart screens" },
+    { "id": "arch", "title": "Architecture" }
+  ],
+  "frames": [
+    { "id": "cover", "title": "Start here", "src": "frames/cover.md", "x": 0, "y": 0, "w": 960, "h": 1200, "section": "docs" },
+    { "id": "cart", "title": "Cart", "src": "frames/cart.html", "x": 1040, "y": 0, "w": 1440, "h": 900, "section": "cart" },
+    { "id": "cart-empty", "title": "Cart, empty", "src": "frames/cart-empty.html", "x": 2560, "y": 0, "w": 1440, "h": 900, "section": "cart", "state": "empty" },
+    { "id": "flow-checkout", "title": "Checkout flow", "src": "frames/flow-checkout.puml", "x": 0, "y": 1280, "w": 1600, "h": 1000, "section": "arch" },
+    { "id": "er-orders", "title": "Orders ER", "src": "frames/er-orders.svg", "x": 1680, "y": 1280, "w": 800, "h": 600, "section": "arch", "note": "Hand-written diagram." }
+  ]
+}

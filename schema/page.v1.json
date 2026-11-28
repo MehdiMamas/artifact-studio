@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "frames"],
+  "properties": {
+    "id": { "$ref": "#/$defs/slug" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "sections": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/section" } },
+    "frames": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/frame" } }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 }
+      }
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "src", "x", "y", "w", "h"],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "src": { "type": "string", "maxLength": 240, "pattern": "^frames/[^\\\\]+$" },
+        "x": { "type": "integer", "minimum": -1000000, "maximum": 1000000 },
+        "y": { "type": "integer", "minimum": -1000000, "maximum": 1000000 },
+        "w": { "type": "integer", "minimum": 16, "maximum": 8192 },
+        "h": { "type": "integer", "minimum": 16, "maximum": 8192 },
+        "section": { "$ref": "#/$defs/slug" },
+        "state": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 500 }
+      }
+    }
+  }
+}

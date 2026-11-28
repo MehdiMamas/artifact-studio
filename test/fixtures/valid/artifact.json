@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "id": "shop-blueprint",
+  "title": "Shop blueprint",
+  "pages": ["v2", "v1"]
+}
