@@ -6,9 +6,11 @@ import { pathToFileURL } from "node:url";
 import type { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import { openDb } from "../src/core/db/db.ts";
+import { gc } from "../src/core/db/gc.ts";
 import { claim, enqueue, fail, finish, MAX_RENDERS, prune, recover, startWorker } from "../src/core/db/jobs.ts";
 import type { Job } from "../src/core/db/jobs.ts";
 import { ContentStore } from "../src/core/store/store.ts";
+import { renderKey } from "../src/core/render/render.ts";
 
 const tmps: string[] = [];
 afterAll(() => tmps.forEach((t) => rmSync(t, { recursive: true, force: true })));
@@ -146,13 +148,44 @@ describe("schema equals the ER frame", () => {
       db.prepare("INSERT INTO comments (repoId, artifactId, sha, pageId, frameId, frameHash, authorId, body) VALUES (?, 'a', 's', 'p', 'f', 'h', 1, 'b')").run(repo);
       const rv = db.prepare("INSERT INTO reviews (repoId, artifactId, sha, verdict, authorId, body, createdAt) VALUES (?, 'a', 's', 'approved', 1, '', 0)").run(repo);
       db.prepare("INSERT INTO review_frames (reviewId, pageId, frameId) VALUES (?, 'p', 'f')").run(rv.lastInsertRowid);
-      db.prepare("INSERT INTO comparisons (repoId, pageId, baseTree, headTree, engine, result, createdAt) VALUES (?, 'p', 'a', 'b', 'e', '{}', 0)").run(repo);
+      db.prepare("INSERT INTO comparisons (repoId, pageId, baseTree, headTree, engine, result, createdAt) VALUES (?, 'p', 't', 't', 'e', '{}', 0)").run(repo);
+      db.prepare("INSERT INTO frame_text (renderKey, title, text) VALUES (?, 'f', 'x')").run(`k${repo}`);
       enqueue(db, { kind: "fetch", key: `fetch:${repo}`, repoId: repo, priority: 3 });
     }
     db.prepare("DELETE FROM repos WHERE id = 1").run();
     for (const t of ["renders", "snapshot_frames", "snapshots", "comments", "reviews", "review_frames", "comparisons", "jobs"])
       expect(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get(), t).toEqual({ n: 1 });
+    // frame_text (FTS5) cannot cascade; gc removes the deleted repository's search text.
+    gc(db, new ContentStore(join(tmp(), "store")));
+    expect(db.prepare("SELECT renderKey FROM frame_text").all()).toEqual([{ renderKey: "k2" }]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM comparisons").get()).toEqual({ n: 1 });
     db.close();
+  });
+
+  it("gc drops comparisons whose side lost its renders, and webhook deliveries over 7 days old", () => {
+    const db = fresh();
+    addRepo(db, 1);
+    db.prepare("INSERT INTO renders (renderKey, repoId, engine, w, h, state) VALUES ('k', 1, 'e', 1, 1, 'ok')").run();
+    db.prepare("INSERT INTO snapshot_frames (repoId, treeSha, pageId, frameId, renderKey, src, srcBlob, x, y, w, h, title) VALUES (1, 'a', 'p', 'f', 'k', 's', 'b', 0, 0, 1, 1, 'f')").run();
+    for (const head of ["a", "gone"]) db.prepare("INSERT INTO comparisons (repoId, pageId, baseTree, headTree, engine, result, createdAt) VALUES (1, 'p', 'a', ?, 'e', '{}', 0)").run(head);
+    const t = Math.floor(Date.now() / 1000);
+    db.prepare("INSERT INTO webhook_deliveries (id, receivedAt) VALUES ('old', ?), ('new', ?)").run(t - 8 * 86400, t);
+    gc(db, new ContentStore(join(tmp(), "store")));
+    expect(db.prepare("SELECT headTree FROM comparisons").all()).toEqual([{ headTree: "a" }]);
+    expect(db.prepare("SELECT id FROM webhook_deliveries").all()).toEqual([{ id: "new" }]);
+    db.close();
+  });
+
+  it("two processes opening a fresh data folder at once both start", async () => {
+    const file = join(tmp(), "studio.db");
+    const url = pathToFileURL(resolve(import.meta.dirname, "../src/core/db/db.ts")).href;
+    const codes = await Promise.all(
+      Array.from({ length: 4 }, () => {
+        const c = spawn(process.execPath, ["--input-type=module", "-e", `import { openDb } from ${JSON.stringify(url)}; openDb(${JSON.stringify(file)}).close();`], { stdio: "inherit" });
+        return new Promise((r) => c.on("exit", r));
+      }),
+    );
+    expect(codes).toEqual([0, 0, 0, 0]);
   });
 });
 
@@ -298,7 +331,15 @@ describe("content store", () => {
     expect(Buffer.concat(chunks).toString()).toBe("hello");
     expect([...cs.list()].map((f) => f.hash)).toEqual([h]);
     expect(() => cs.path("sha256:../../etc/passwd")).toThrow(/not a content hash/);
+    // A repeat write refreshes the file's time, so gc's grace period covers a row about to point at it.
     utimesSync(cs.path(h), new Date(0), new Date(0));
+    cs.put(Buffer.from("hello"));
+    expect([...cs.list()][0]!.mtimeMs).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it("a render key does not change when an asset is asked for twice", () => {
+    const d = { path: "s.css", blob: "b" };
+    expect(renderKey("e", 1, 1, "s", [d, d])).toBe(renderKey("e", 1, 1, "s", [d]));
   });
 });
 

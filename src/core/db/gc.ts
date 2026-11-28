@@ -1,4 +1,4 @@
-// `studio gc` (weekly): drops renders no kept frame uses, store files nothing points at, and job rows finished over 7 days ago.
+// `studio gc` (weekly): drops renders no kept frame uses (with their search text and comparisons), store files nothing points at, and job and webhook rows over 7 days old.
 import type { DatabaseSync } from "node:sqlite";
 import type { ContentStore } from "../store/store.ts";
 import { tx } from "./db.ts";
@@ -15,10 +15,16 @@ export interface GcResult {
 }
 
 export function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now()): GcResult {
+  const t = Math.floor(nowMs / 1000);
   const renders = tx(db, () => {
-    const dead = "SELECT renderKey FROM renders WHERE NOT EXISTS (SELECT 1 FROM snapshot_frames s WHERE s.renderKey = renders.renderKey)";
-    db.prepare(`DELETE FROM frame_text WHERE renderKey IN (${dead})`).run();
-    return Number(db.prepare(`DELETE FROM renders WHERE renderKey IN (${dead})`).run().changes);
+    const n = Number(db.prepare("DELETE FROM renders WHERE NOT EXISTS (SELECT 1 FROM snapshot_frames s WHERE s.renderKey = renders.renderKey)").run().changes);
+    // frame_text (FTS5) has no foreign key: this also catches renders a repository deletion cascaded away.
+    db.prepare("DELETE FROM frame_text WHERE renderKey NOT IN (SELECT renderKey FROM renders)").run();
+    // A comparison goes with either side's renders.
+    const side = (col: string) => `NOT EXISTS (SELECT 1 FROM snapshot_frames s WHERE s.repoId = c.repoId AND s.pageId = c.pageId AND s.treeSha = c.${col} AND s.renderKey IS NOT NULL)`;
+    db.prepare(`DELETE FROM comparisons AS c WHERE ${side("baseTree")} OR ${side("headTree")}`).run();
+    db.prepare("DELETE FROM webhook_deliveries WHERE receivedAt < ?").run(t - 7 * 24 * 3600);
+    return n;
   });
   const live = new Set(
     (
@@ -35,5 +41,5 @@ export function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now()): GcRe
     cs.remove(f.file);
     files++;
   }
-  return { renders, files, bytes, jobs: prune(db, Math.floor(nowMs / 1000)) };
+  return { renders, files, bytes, jobs: prune(db, t) };
 }

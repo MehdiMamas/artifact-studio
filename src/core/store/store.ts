@@ -1,6 +1,6 @@
 // Content store: bytes on disk addressed by SHA-256 ("sha256:<hex>"), at <dir>/<2 hex>/<hex>. The one seam where a bucket can replace the disk later.
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import type { ReadStream } from "node:fs";
 import { join } from "node:path";
 
@@ -23,7 +23,12 @@ export class ContentStore {
   put(bytes: Uint8Array): string {
     const hash = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
     const p = this.path(hash);
-    if (existsSync(p)) return hash;
+    if (existsSync(p)) {
+      // A repeat write counts as new for gc's grace period, so a row about to point at this file keeps it.
+      const t = new Date();
+      utimesSync(p, t, t);
+      return hash;
+    }
     mkdirSync(join(p, ".."), { recursive: true });
     const tmp = `${p}.${randomBytes(6).toString("hex")}.tmp`;
     writeFileSync(tmp, bytes);

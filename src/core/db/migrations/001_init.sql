@@ -1,4 +1,4 @@
--- The schema on the "Entity relationship diagram" frame (docs/blueprint/project/v2-ErSchema.dc.html).
+-- The schema on the "Entity relationship diagram" frame (docs/blueprint/project/v1-ErSchema.dc.html; v2 is the same).
 -- Times are Unix seconds, UTC. Deleting a repository deletes its rows in every table (ON DELETE CASCADE on repoId).
 
 CREATE TABLE users (

@@ -50,7 +50,7 @@ export interface Dep {
 
 /** Render key: engine, size, source blob and dependency blobs. Built from blob ids, so a frame whose inputs did not change keeps its key across commits. */
 export const renderKey = (engine: string, w: number, h: number, srcBlob: string, deps: Pick<Dep, "path" | "blob">[]) =>
-  sha256(`engine:${engine}\nsize:${w}x${h}@2\nsrc:${srcBlob}\n` + [...deps].sort((a, b) => a.path.localeCompare(b.path)).map((r) => `${r.path}:${r.blob}`).join("\n"));
+  sha256(`engine:${engine}\nsize:${w}x${h}@2\nsrc:${srcBlob}\n` + [...new Set(deps.map((r) => `${r.path}:${r.blob}`))].sort().join("\n")); // a set: an asset asked for twice is one dependency
 
 /** Reads an artifact-relative path the way the frame server answers it. */
 export function readDep(root: string, rel: string): { status: ReqStatus; body?: Buffer } {

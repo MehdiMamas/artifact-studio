@@ -108,12 +108,19 @@ export function startWorker(db: DatabaseSync, handlers: Handlers, opts: { slots?
 
   const run = async (job: Job) => {
     const h = handlers[job.kind];
+    let error: string | undefined;
     try {
       if (!h) throw new Error(`no handler for ${job.kind} jobs`);
       await h(job);
-      finish(db, job.id);
     } catch (e) {
-      fail(db, job.id, e instanceof Error ? e.message : String(e));
+      error = e instanceof Error ? e.message : String(e);
+    }
+    // Kept out of the handler's try: a database error here must not run the job again. The row stays running; recover() takes it at the next start.
+    try {
+      if (error === undefined) finish(db, job.id);
+      else fail(db, job.id, error);
+    } catch (e) {
+      console.error(`studio: could not record the end of job ${job.id}: ${(e as Error).message}`);
     }
   };
 
