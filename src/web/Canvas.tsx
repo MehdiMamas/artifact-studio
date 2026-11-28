@@ -40,7 +40,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   const sig = useRef({ dom: "", vis: "" });
   const colors = useRef({ muted: "#5C6066", line: "#DDDEDA", error: "#B3261E", accent: "#2F4BD8", border: "#898C92" });
   const [dom, setDom] = useState<{ i: number; tier: number }[]>([]);
-  const [zoom, setZoom] = useState(1);
+  const zoomLabel = useRef<HTMLButtonElement>(null);
   const [sized, setSized] = useState(false);
   const [drag, setDrag] = useState(false);
   const drawIn = useRef({ frames, renders, selected, onVisible });
@@ -73,7 +73,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     const { frames, renders, selected, onVisible } = drawIn.current;
     l.style.transform = `translate(${x}px,${y}px) scale(${z})`;
     l.style.setProperty("--z", String(z));
-    setZoom(z);
+    if (zoomLabel.current) zoomLabel.current.textContent = pct(z); // a ref, not state: pan frames must not re-render the canvas
     const dpr = window.devicePixelRatio || 1;
     const mx = w / 2, my = h / 2;
     const seen: number[] = [], cand: number[] = [], flat: number[] = [];
@@ -315,7 +315,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       </div>
       <div className="zoom" onPointerDown={stop} onPointerUp={stop}>
         <button aria-label="Zoom out" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1 / 1.25)}>−</button>
-        <button aria-label="Fit all frames" title="Fit all frames (F)" onClick={fit}>{pct(zoom)}</button>
+        <button ref={zoomLabel} aria-label="Fit all frames" title="Fit all frames (F)" onClick={fit} />
         <button aria-label="Zoom in" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1.25)}>+</button>
       </div>
       <div

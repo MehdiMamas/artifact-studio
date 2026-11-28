@@ -63,7 +63,9 @@ if (cmd === "serve") {
   // One data folder per served folder, so two projects never share a database.
   const data = values.data ?? join(homedir(), ".artifact-studio", `${basename(dir)}-${createHash("sha1").update(dir).digest("hex").slice(0, 8)}`);
   mkdirSync(data, { recursive: true });
-  const { app, close } = await buildApp({ dir, data, webDir: join(import.meta.dirname, "../../dist/web") });
+  const webDir = join(import.meta.dirname, "../../dist/web");
+  if (!existsSync(webDir)) console.error("studio: warning: the viewer is not built (dist/web is missing), so only the API answers; run npm run build.");
+  const { app, close } = await buildApp({ dir, data, webDir });
   await app.listen({ host: "127.0.0.1", port });
   const addr = app.server.address();
   console.log(`studio: serving ${dir} at http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}`);

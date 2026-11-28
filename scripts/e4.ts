@@ -1,7 +1,9 @@
 // E4: the viewer at 5,000 frames. Serves a generated 5,000-frame folder, drives the real viewer in Chromium through a scripted
-// pan and zoom path, and checks at most 300 elements under the canvas and a median of at least 30 frames per second.
-// The renders are stubbed (scripts/stub.ts): the 5,000 frames are marked rendered with twelve small stand-in images, so this measures
-// the canvas, not the renderer. Run `npm run build` first.
+// pan and zoom path, and checks at most 300 elements in the page and a median of at least 30 frames per second.
+// The renders are stubbed (scripts/stub.ts): the 5,000 frames are marked rendered, each with its own three images, so image requests and
+// decoding are real, but the renderer is not measured. Elements are counted across the whole page (header, rail, canvas, panel).
+// This is headless-Chromium CI evidence on a shared runner, not the mid-range laptop profile of the spec (docs/blueprint/project/v1-Poc.dc.html); that one still has to be taken by hand.
+// Run `npm run build` first.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,13 +26,14 @@ const browser = await chromium.launch();
 let failed = false;
 try {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const imgs = new Set<string>();
+  page.on("request", (r) => r.url().includes("/img/") && imgs.add(r.url()));
   page.on("pageerror", (e) => console.error("page error:", e.message));
   await page.goto(url);
   await page.waitForSelector("[data-testid=canvas]");
   await page.waitForFunction((n) => document.querySelector(".count")?.textContent === `${n} frames`, FRAMES);
   await page.waitForTimeout(500);
   await page.evaluate(() => {
-    const box = document.querySelector("[data-testid=canvas]")!;
     const w = window as unknown as { __m: { dt: number[]; maxEls: number }; __stop: boolean };
     w.__m = { dt: [], maxEls: 0 };
     let last = performance.now();
@@ -38,7 +41,7 @@ try {
     const tick = (t: number) => {
       w.__m.dt.push(t - last);
       last = t;
-      if (++n % 4 === 0) w.__m.maxEls = Math.max(w.__m.maxEls, box.querySelectorAll("*").length);
+      if (++n % 4 === 0) w.__m.maxEls = Math.max(w.__m.maxEls, document.body.querySelectorAll("*").length);
       if (!w.__stop) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -50,7 +53,7 @@ try {
     // E4_DEBUG=<folder> saves a screenshot after each phase.
     if (!process.env.E4_DEBUG) return;
     await page.screenshot({ path: join(process.env.E4_DEBUG, what + ".png") });
-    console.log(what, await page.textContent(".zoom button:nth-child(2)"), await page.evaluate(() => document.querySelectorAll("[data-testid=canvas] *").length));
+    console.log(what, await page.textContent(".zoom button:nth-child(2)"), await page.evaluate(() => document.body.querySelectorAll("*").length));
   };
   const cx = 852, cy = 474;
   await page.mouse.move(cx, cy);
@@ -89,8 +92,8 @@ try {
   const median = dt[Math.floor(dt.length / 2)]!;
   const p95 = dt[Math.floor(dt.length * 0.95)]!;
   const fps = 1000 / median;
-  console.log(`E4 frames=${FRAMES} stubbed=${stubbed} samples=${dt.length} median=${median.toFixed(1)}ms (${fps.toFixed(0)} fps) p95=${p95.toFixed(1)}ms max-elements=${m.maxEls}`);
-  if (m.maxEls > 300) (failed = true), console.error(`FAIL: ${m.maxEls} elements under the canvas (limit 300)`);
+  console.log(`E4 frames=${FRAMES} stubbed=${stubbed} samples=${dt.length} distinct-image-urls=${imgs.size} median=${median.toFixed(1)}ms (${fps.toFixed(0)} fps) p95=${p95.toFixed(1)}ms max-elements=${m.maxEls}`);
+  if (m.maxEls > 300) (failed = true), console.error(`FAIL: ${m.maxEls} elements in the page (limit 300)`);
   if (fps < 30) (failed = true), console.error(`FAIL: median ${fps.toFixed(0)} fps (limit 30)`);
 } finally {
   await browser.close();

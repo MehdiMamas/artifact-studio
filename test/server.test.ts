@@ -1,7 +1,8 @@
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Renderer } from "../src/core/render/render.ts";
 import { buildApp } from "../src/server/app.ts";
 import type { ArtifactRow, FrameDetail, SnapshotResponse } from "../src/server/types.ts";
 
@@ -78,7 +79,19 @@ describe("local server", () => {
     // Asking again finds it cached instead of queueing a second render.
     const again = await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart"] } });
     expect(again.json()).toEqual({ queued: 0, cached: 1 });
+    // A shared stylesheet the frame uses changes, the frame's own file does not: the picture is stale and queues again.
+    appendFileSync(join(dir, "shared", "tokens.css"), " /* edited */ ");
+    expect((await get(`${A}/snapshot`)).json<SnapshotResponse>().frames.find((f) => f.id === "cart")?.render.status).toBe("queued");
+    const stale = await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart"] } });
+    expect(stale.json()).toEqual({ queued: 1, cached: 0 });
   }, 60_000);
+
+  it("refuses a POST whose Origin is not loopback", async () => {
+    const post = (origin: string) => srv.app.inject({ method: "POST", url: `${A}/render`, headers: { ...host, origin }, payload: { frames: [] } });
+    expect((await post("https://evil.example")).statusCode).toBe(403);
+    expect((await post("null")).statusCode).toBe(403);
+    expect((await post("http://localhost:5173")).statusCode).toBe(202);
+  });
 
   it("streams render progress as server-sent events", async () => {
     await srv.app.listen({ host: "127.0.0.1", port: 0 });
@@ -90,4 +103,34 @@ describe("local server", () => {
     expect(new TextDecoder().decode(value)).toContain("event: progress");
     await reader.cancel();
   });
+});
+
+describe("render progress events", () => {
+  it("end with a reset to 0 of 0 even when every render fails", async () => {
+    const data = join(tmp, "data-fail");
+    // A renderer that always fails: every queued frame still counts as finished, so the chip clears.
+    const broken = { engineId: async () => "x", renderFrame: async () => { throw new Error("no engine"); }, close: async () => {} } as unknown as Renderer;
+    const s = await buildApp({ dir, data, renderer: broken });
+    try {
+      await s.app.listen({ host: "127.0.0.1", port: 0 });
+      const base = `http://127.0.0.1:${(s.app.server.address() as { port: number }).port}`;
+      const res = await fetch(`${base}${R}/events`);
+      const reader = res.body!.getReader();
+      await fetch(`${base}${A}/render`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const seen: { done: number; total: number }[] = [];
+      let text = "";
+      const end = Date.now() + 20_000;
+      while (Date.now() < end && !(seen.some((e) => e.total > 0) && seen.at(-1)?.total === 0)) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += new TextDecoder().decode(value);
+        seen.splice(0, seen.length, ...[...text.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((e) => e.type === "progress"));
+      }
+      await reader.cancel();
+      expect(seen.some((e) => e.total > 0)).toBe(true);
+      expect(seen.at(-1)).toEqual({ type: "progress", done: 0, total: 0 });
+    } finally {
+      await s.close();
+    }
+  }, 30_000);
 });

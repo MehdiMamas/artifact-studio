@@ -11,8 +11,8 @@ import { enqueue, startWorker } from "../core/db/jobs.ts";
 import { renderCached } from "../core/render/cache.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha, Renderer } from "../core/render/render.ts";
-import type { FrameJob, RenderResult } from "../core/render/render.ts";
+import { blobSha, depBlob, renderKey, Renderer } from "../core/render/render.ts";
+import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, ServerEvent, SnapshotResponse } from "./types.ts";
 
@@ -35,10 +35,15 @@ const str = (maxLength = 200) => ({ type: "string", maxLength });
 const params = (extra: object = {}) => ({ type: "object", properties: { owner: str(), repo: str(), ...extra } });
 const query = { type: "object", properties: { ref: str(100), page: str() } };
 
+const LOOPBACK = String.raw`(127\.0\.0\.1|localhost|\[::1\])(:\d+)?`;
+
 interface Row {
   frameId: string;
   srcBlob: string;
   state: string | null;
+  renderKey: string | null;
+  engine: string | null;
+  deps: string | null;
   png: string | null;
   snapshot: string | null;
   rstate: string | null;
@@ -61,13 +66,25 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
   let done = 0;
   let total = 0;
 
-  const srcBlobOf = (j: FrameJob) => {
+  // A file is read and hashed again only when its mtime or size changed (a same-size edit within one mtime tick is missed until the next change).
+  const seen = new Map<string, { mtimeMs: number; size: number; sha: string }>();
+  const blobAt = (abs: string, read: () => string) => {
     try {
-      return blobSha(readFileSync(join(j.root, "pages", j.pageId, j.frame.src)));
+      const st = statSync(abs);
+      const c = seen.get(abs);
+      if (c && c.mtimeMs === st.mtimeMs && c.size === st.size) return c.sha;
+      const sha = read();
+      seen.set(abs, { mtimeMs: st.mtimeMs, size: st.size, sha });
+      return sha;
     } catch {
       return "";
     }
   };
+  const srcBlobOf = (j: FrameJob) => {
+    const abs = join(j.root, "pages", j.pageId, j.frame.src);
+    return blobAt(abs, () => blobSha(readFileSync(abs)));
+  };
+  const depBlobOf = (root: string, rel: string) => blobAt(resolve(root, ...rel.split("/")), () => depBlob(root, rel));
   // The source blob is in the key: an edited frame is a new job, a finished one is never run twice.
   const keyOf = (j: FrameJob) => `render:${j.artifact}/${j.pageId}/${j.frame.id}:${srcBlobOf(j)}`;
   const info = (r: RenderResult): RenderInfo => ({ status: r.status, png: strip(r.png), snapshot: strip(r.snapshot) });
@@ -77,23 +94,31 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
     {
       render: async (job) => {
         const fj = byKey.get(job.key);
-        if (!fj) throw new Error("this frame is no longer in the folder");
-        const res = await renderCached(db, cs, renderer, fj, { repoId: REPO_ID, treeSha: TREE });
-        waiting.delete(job.key);
-        done++;
-        emit({ type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: info(res) });
-        emit({ type: "progress", done, total });
-        if (done >= total) done = total = 0;
+        try {
+          if (!fj) throw new Error("this frame is no longer in the folder");
+          const res = await renderCached(db, cs, renderer, fj, { repoId: REPO_ID, treeSha: TREE });
+          emit({ type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: info(res) });
+        } finally {
+          // A frame that failed or vanished is finished as far as the chip goes; a retry of it is not counted again.
+          if (waiting.delete(job.key)) {
+            done++;
+            emit({ type: "progress", done, total });
+            if (done >= total) {
+              done = total = 0;
+              emit({ type: "progress", done, total });
+            }
+          }
+        }
       },
     },
     { slots: 2 },
   );
 
-  /** What each frame of a page shows now: a render counts only while the source file still has the blob it was rendered from. */
+  /** What each frame of a page shows now: a render counts only while its source and every local file it used still have the blobs it was rendered from (the render cache's key). */
   function renderState(pageId: string, jobs: FrameJob[]): Map<string, RenderInfo> {
     const rows = db
       .prepare(
-        `SELECT s.frameId, s.srcBlob, s.state, r.png, r.snapshot, r.state AS rstate FROM snapshot_frames s LEFT JOIN renders r ON r.renderKey = s.renderKey
+        `SELECT s.frameId, s.srcBlob, s.state, s.renderKey, r.engine, r.deps, r.png, r.snapshot, r.state AS rstate FROM snapshot_frames s LEFT JOIN renders r ON r.renderKey = s.renderKey
          WHERE s.repoId = ? AND s.treeSha = ? AND s.pageId = ?`,
       )
       .all(REPO_ID, TREE, pageId) as unknown as Row[];
@@ -101,8 +126,10 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
     const out = new Map<string, RenderInfo>();
     for (const j of jobs) {
       const r = rowOf.get(j.frame.id);
-      const same = r !== undefined && r.srcBlob === srcBlobOf(j);
-      if (same && r.rstate === "ok") out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot) });
+      const src = r ? srcBlobOf(j) : "";
+      const same = r !== undefined && r.srcBlob === src;
+      const fresh = same && r.rstate === "ok" && r.deps !== null && renderKey(r.engine!, j.frame.w, j.frame.h, src, (JSON.parse(r.deps) as Dep[]).map((d) => (d.local ? { path: d.path, blob: depBlobOf(j.root, d.path) } : d))) === r.renderKey;
+      if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot) });
       else out.set(j.frame.id, { status: same && r.state === "failed" ? "failed" : "queued" });
     }
     return out;
@@ -118,7 +145,9 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
   });
   // A page on another site must not reach this server by pointing its own name at 127.0.0.1: only loopback names are served.
   app.addHook("onRequest", async (req, reply) => {
-    if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(req.headers.host ?? "")) return reply.code(403).send({ error: "forbidden", message: "Open this server at http://127.0.0.1." });
+    if (!new RegExp(`^${LOOPBACK}$`).test(req.headers.host ?? "")) return reply.code(403).send({ error: "forbidden", message: "Open this server at http://127.0.0.1." });
+    // A page on another site can post here without reading the answer; a browser says where it came from.
+    if (req.method === "POST" && req.headers.origin !== undefined && !new RegExp(`^https?://${LOOPBACK}$`).test(req.headers.origin)) return reply.code(403).send({ error: "forbidden", message: "Requests from other sites are refused." });
   });
   app.addHook("onSend", async (_req, reply) => {
     reply.header("X-Content-Type-Options", "nosniff");
@@ -236,10 +265,10 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
       const priority = body.priority === "viewport" || want ? 0 : 3;
       let queued = 0;
       let cached = 0;
-      for (const [pageId, jobs] of Map.groupBy(plan.jobs.filter((j) => j.artifact === req.params.artifact && (!body.page || j.pageId === body.page)), (j) => j.pageId)) {
+      // Only the frames asked for are looked at: a pan batch must not stat and compare all 5,000.
+      for (const [pageId, jobs] of Map.groupBy(plan.jobs.filter((j) => j.artifact === req.params.artifact && (!body.page || j.pageId === body.page) && (!want || want.has(j.frame.id))), (j) => j.pageId)) {
         const state = renderState(pageId, jobs);
         for (const j of jobs) {
-          if (want && !want.has(j.frame.id)) continue;
           if (state.get(j.frame.id)?.status !== "queued") {
             cached++; // rendered, or failed for this exact source: a failure repeats until the file changes
             continue;
@@ -248,6 +277,8 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
           byKey.set(key, j);
           // A frame that is already waiting only moves up; it is not counted twice.
           if (!waiting.has(key)) {
+            // enqueue keeps a finished job with this key, but this frame is stale again (a dependency went back to a state it was rendered in before): run it again.
+            db.prepare("DELETE FROM jobs WHERE key = ? AND state = 'done'").run(key);
             waiting.add(key);
             total++;
             queued++;

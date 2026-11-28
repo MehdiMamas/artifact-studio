@@ -5,6 +5,8 @@ import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 
 const COLLAPSE_ABOVE = 300;
+// Rail rows per section: a long section would put thousands of elements in the page (the viewer keeps at most 300 alive). shortcut: the rest is reached on the canvas until search arrives (#9).
+const RAIL_MAX = 60;
 
 export function App() {
   const [local, setLocal] = useState<Local>();
@@ -165,12 +167,13 @@ function Rail({ snap, selected, onPick }: { snap: SnapshotResponse; selected: st
       {groups.map((g) => (
         <div key={g.id}>
           <button className={`sec${opened(g.id) ? "" : " shut"}`} aria-expanded={opened(g.id)} onClick={() => toggle(g.id)}>{g.title} · {g.frames.length}</button>
-          {opened(g.id) && g.frames.map((f) => (
+          {opened(g.id) && g.frames.filter((f, i) => i < RAIL_MAX || f.id === selected).map((f) => (
             <button key={f.id} className={`li${f.id === selected ? " on" : ""}`} onClick={() => onPick(f.id)}>
               <span className="trunc">{f.title}</span>
               <em>{f.w}×{f.h}</em>
             </button>
           ))}
+          {opened(g.id) && g.frames.length > RAIL_MAX && <p className="small muted">+ {g.frames.length - RAIL_MAX} more on the canvas</p>}
         </div>
       ))}
     </nav>
