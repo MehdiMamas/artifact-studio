@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { openDb } from "../core/db/db.ts";
+import { gc } from "../core/db/gc.ts";
 import { writeFixture } from "../core/fixture/generate.ts";
 import { validate } from "../core/format/validate.ts";
 import { planRender } from "../core/render/jobs.ts";
 import { Renderer } from "../core/render/render.ts";
+import { ContentStore } from "../core/store/store.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio fixture --frames <N> [out-dir]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -25,6 +29,23 @@ if (cmd === "fixture") {
     process.exit(2);
   }
   console.log(`wrote ${n} frame(s) to ${out}`);
+  process.exit(0);
+}
+
+if (cmd === "gc") {
+  const { values } = parseArgs({ args: rest, options: { data: { type: "string" }, json: { type: "boolean" } } });
+  const data = values.data ?? "data";
+  if (!existsSync(join(data, "studio.db"))) {
+    console.error(`studio: no ${join(data, "studio.db")}; give the data folder with --data.`);
+    process.exit(2);
+  }
+  const db = openDb(join(data, "studio.db"));
+  try {
+    const r = gc(db, new ContentStore(join(data, "store")));
+    console.log(values.json ? JSON.stringify(r) : `removed ${r.renders} render(s), ${r.files} store file(s) (${(r.bytes / 1e6).toFixed(1)} MB), ${r.jobs} finished job(s)`);
+  } finally {
+    db.close();
+  }
   process.exit(0);
 }
 
