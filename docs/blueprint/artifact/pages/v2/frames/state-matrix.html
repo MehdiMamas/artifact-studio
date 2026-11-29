@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>State matrix</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</head>
+<body>
+<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" data-section="play"  style="position:relative;width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:900px;padding:48px 56px;background:var(--bg);color:var(--ink)"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Mixed: local-viewer rows built; sign-in, review and comment rows planned</div>
+<p class="k">B · State matrix · v2 · created 2026-11-28 · updated 2026-11-29</p>
+<h1>Every screen by condition</h1>
+<p style="max-width:1100px">Each cell opens the frame that shows that state. Plain text in a cell means the state is a line of text inside the neighbouring frame, quoted exactly, and has no frame of its own. An empty cell means the condition cannot happen there.</p>
+<table><tr><th>Area</th><th>Default</th><th>Empty</th><th>Loading</th><th>Error or edge</th><th>Permission</th><th>Scenario</th></tr>
+<tr><td><b>Sign-in and session</b></td><td><a href="screen-sign-in.html">Sign in</a></td><td></td><td></td><td><a href="screen-session-expired.html">Session ended</a></td><td><a href="screen-denied.html">No access</a></td><td><a href="scenario-onboard.html">Onboard</a> · <a href="scenario-denied.html">Denied</a></td></tr>
+<tr><td><b>Connect and repositories</b></td><td><a href="screen-connect.html">Connect</a> · <a href="screen-repos.html">Choose</a></td><td><a href="screen-repos-empty.html">None granted</a></td><td></td><td></td><td><a href="screen-denied.html">No access</a></td><td><a href="scenario-onboard.html">Onboard</a> · <a href="scenario-denied.html">Denied</a></td></tr>
+<tr><td><b>Projects</b></td><td><a href="screen-dashboard.html">Projects</a></td><td><a href="screen-dashboard-empty.html">Empty</a></td><td>Row shows "Indexing"</td><td>Row shows "Sync failed" and Retry</td><td></td><td><a href="scenario-onboard.html">Onboard</a> · <a href="scenario-denied.html">Denied</a></td></tr>
+<tr><td><b>Artifacts</b></td><td><a href="screen-artifacts.html">Artifacts</a></td><td><a href="screen-artifacts-missing.html">None on branch</a></td><td></td><td><a href="screen-manifest-invalid.html">Invalid manifest</a></td><td></td><td><a href="scenario-onboard.html">Onboard</a> · <a href="scenario-bad-manifest.html">BadManifest</a></td></tr>
+<tr><td><b>Canvas</b></td><td><a href="screen-canvas.html">Canvas</a> · <a href="screen-canvas-long.html">1,000 frames</a></td><td>Page with 0 frames: "This page has no frames" <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span></td><td><a href="screen-canvas-loading.html">Loading</a> · <a href="screen-render-progress.html">Rendering</a></td><td><a href="screen-render-failed.html">Render failed</a></td><td></td><td><a href="scenario-onboard.html">Onboard</a> · <a href="scenario-render-fail.html">RenderFail</a></td></tr>
+<tr><td><b>Frame</b></td><td><a href="screen-frame-selected.html">Selected</a> · <a href="screen-preview.html">Preview</a> · <a href="screen-play.html">Play</a></td><td></td><td>Placeholder until rendered</td><td><a href="screen-render-failed.html">Render failed</a></td><td></td><td><a href="scenario-onboard.html">Onboard</a> · <a href="scenario-render-fail.html">RenderFail</a></td></tr>
+<tr><td><b>Inspect and source</b></td><td><a href="screen-inspector.html">Inspector</a> · <a href="screen-source.html">Source</a></td><td>"Select an element in the preview to inspect it"</td><td></td><td>"Source is binary" for images</td><td></td><td><a href="scenario-compare.html">Compare</a> · <a href="scenario-render-fail.html">RenderFail</a></td></tr>
+<tr><td><b>History</b></td><td><a href="screen-timeline.html">Timeline</a> · <a href="screen-branches.html">Branches</a></td><td><a href="screen-initial-commit.html">First commit</a></td><td>"Loading history…"</td><td><a href="screen-manifest-invalid.html">Invalid commit</a></td><td></td><td><a href="scenario-compare.html">Compare</a> · <a href="scenario-bad-manifest.html">BadManifest</a></td></tr>
+<tr><td><b>Compare</b></td><td><a href="screen-compare.html">Summary</a> · <a href="screen-added.html">Added</a> · <a href="screen-removed.html">Removed</a></td><td>"No frame changed." when all unchanged; "Nothing matches the filter."</td><td>Pending frames render first</td><td>Failed frames listed as "failed"</td><td></td><td><a href="scenario-compare.html">Compare</a> · <a href="scenario-render-fail.html">RenderFail</a></td></tr>
+<tr><td><b>Divider</b></td><td><a href="screen-slider.html">Divider</a> · <a href="screen-source-diff.html">Source diff</a></td><td></td><td></td><td><a href="screen-slider-resized.html">Sizes differ</a></td><td></td><td><a href="scenario-compare.html">Compare</a> · <a href="scenario-bad-manifest.html">BadManifest</a></td></tr>
+<tr><td><b>Review</b></td><td><a href="screen-comments.html">Comments</a> · <a href="screen-comment-new.html">New</a> · <a href="screen-approve.html">Approve</a> · <a href="screen-approved.html">Approved</a></td><td>"No comments on this commit"</td><td></td><td><a href="screen-stale.html">Stale approval</a></td><td>Read-only for everyone who can read the repository</td><td><a href="scenario-review.html">Review</a> · <a href="scenario-stale.html">Stale</a></td></tr>
+<tr><td><b>Settings</b></td><td><a href="screen-settings.html">Settings</a> · <a href="screen-settings-access.html">Repositories and tokens</a></td><td>"No agent tokens yet"</td><td></td><td></td><td></td><td><a href="scenario-onboard.html">Onboard</a> · <a href="scenario-denied.html">Denied</a></td></tr>
+<tr><td><b>Phone</b></td><td><a href="screen-mobile-frames.html">Frames</a> · <a href="screen-mobile-changes.html">Changes</a> · <a href="screen-mobile-slider.html">Divider</a> · <a href="screen-mobile-comment.html">Comment</a></td><td>Same texts as desktop</td><td>Same placeholders</td><td>Same cards</td><td></td><td><a href="scenario-mobile.html">Mobile</a> · <a href="scenario-denied.html">Denied</a></td></tr>
+</table>
+<p style="margin-top:12px;color:var(--muted)">Long content: frame titles are cut to one line (ellipsis) with the full title in the right panel; a tooltip <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>; commit messages show the first line; repository names wrap. Disabled controls: Swap is disabled when A is none or B is the working tree, and a branch Compare is disabled when the branch has no artifact. Approve disabled while rendering <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>.</p>
+</div>
+</body>
+</html>

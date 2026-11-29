@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decisions 7 to 12</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</head>
+<body>
+<div data-page="v1" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" style="position:relative;width:1400px;min-height:1900px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><a data-banner="superseded" data-href="v2-Decisions2.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
+<p class="k">Decisions 7 to 12 · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Decisions 7 to 12: diffing, agents, reviews, sign-in, hosting, build order</h1>
+<p style="max-width:1050px">Same record shape as <a href="decisions.html">Decisions 1 to 6</a>. Sources on <a href="sources.html">Sources</a>.</p>
+
+<div class="g">
+<article data-decision="d7-diff" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>7 · Change detection: frame identity plus a render hash</h2>
+<p><b>Problem.</b> Say for every frame, between any two commits, whether it was added, removed, moved, resized, visibly changed or only changed in source, without rendering everything again.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Match frames by manifest <code>id</code>; decide change by comparing each frame's render key and image hash.</b> Render key = SHA-256 of the frame's source blob, every dependency blob the renderer actually requested, the manifest size, the renderer version and device pixel ratio. Same key means the stored render is reused. Different key and different PNG hash means a visible change; different key and same PNG means source-only.</li>
+<li data-option data-why-not="Comparing only Git blob ids of frame files misses changes that arrive through shared CSS, fonts or images, and reports a visible change for a reformatted file.">Git diff of frame files only. <i>Misses shared-file changes; false positives.</i></li>
+<li data-option data-why-not="Rendering every frame of both commits and comparing all pixels is correct but costs minutes per comparison at 1,000 frames.">Render and compare everything every time. <i>Too slow.</i></li>
+<li data-option data-why-not="Matching frames by position or by image similarity guesses identity and breaks when frames are rearranged, which AI authors do often.">Infer identity from position or similarity. <i>Guessing.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>The dependency list is known only after a first render, so a frame is rendered at least once per distinct set of inputs. A renderer upgrade changes every key; old renders are kept under the old version and a commit is re-rendered only when opened (the comparison then states "rendered with engine 1 and 2" and recomputes both sides with the current engine).</p>
+<h3>Validation</h3>
+<p>M3 fixture repository with one commit per class (added, removed, moved, resized, visible change through shared CSS only, whitespace-only edit, renamed id): the classifier's output must equal the expected table on <a href="diffing.html">Diffing</a>.</p>
+</article>
+
+<article data-decision="d8-mcp" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>8 · Agent access: read-only MCP tools; editing stays in the agent's own tools</h2>
+<p><b>Problem.</b> Any coding agent must be able to see what it made (render, look, measure, validate) before and after committing.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>An MCP server exposing 13 read and render tools</b>, started as <code>studio mcp</code> over stdio for a local working tree (including uncommitted files) and served over Streamable HTTP by the hosted product. Built on the official TypeScript SDK. No tool writes to the repository.</li>
+<li data-option data-why-not="Patch and apply tools (issue 6) duplicate what every agent already does with its file and Git tools, and make the server a second writer that must handle conflicts, auth scopes and partial failures.">MCP tools that edit and commit. <i>Duplicate capability; write risk.</i></li>
+<li data-option data-why-not="A plain HTTP API or CLI alone works but each agent then needs custom instructions; MCP gives discovery and typed schemas for free. The CLI still exists and the MCP tools call the same functions.">CLI or REST only. <i>No discovery; kept as the layer underneath.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>The SDK has two release lines (1.x and a newer 2.x package); which is stable was not settled by the sources read, so M4 starts with a one-day spike on both and pins one. Screenshots are returned as image content capped at 1,568 px on the long side by default, with a crop tool for detail, to keep agent context small.</p>
+<h3>Validation</h3>
+<p>M4: from a fresh agent session with only the server connected, the loop "edit a frame, render, read diagnostics, fix, validate" completes on the fixture repository without the agent reading Artifact Studio's source. Tested with two different agent clients.</p>
+</article>
+
+<article data-decision="d9-reviews" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>9 · Reviews live in the product database, pinned to commit and render</h2>
+<p><b>Problem.</b> Comments point at a spot on a frame at an exact state; approval must mean "this exact picture" and must not silently cover later changes.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>SQLite tables for comments and approvals.</b> Each row stores repository, artifact, full commit SHA, frame id, the frame's image hash and optional element path and x, y. An approval covers an artifact at one commit and records the image hash of every frame; at a later commit it is "current" if all hashes are equal and "stale" otherwise, listing which frames changed.</li>
+<li data-option data-why-not="GitHub pull-request reviews attach to lines of a diff, not to a point on an image, and do not exist for commits pushed straight to main, which is how the owner works.">GitHub PR reviews and comments. <i>Line-based; needs pull requests.</i></li>
+<li data-option data-why-not="Review files committed to the repository make every comment a commit, need write access to contents (the App is read-only by design), and change the very history being reviewed.">Comments as files in Git. <i>Needs write access; pollutes history.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Reviews are not in Git, so they need their own backup (the same nightly copy as the database) and an export (<code>GET …/reviews.json</code>). A commit status check on GitHub ("Blueprint approved") is specified but built later; it is the only feature that would need a write permission (<code>statuses: write</code>), requested only when the owner turns it on.</p>
+<h3>Validation</h3>
+<p>M6 tests: approve at commit A; a commit that changes only an unrelated artifact keeps "current"; a commit that changes one frame's pixels shows "stale, 1 frame changed"; a whitespace-only commit keeps "current".</p>
+</article>
+
+<article data-decision="d10-auth" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>10 · Sign-in and repository access: one GitHub App, read-only</h2>
+<p><b>Problem.</b> People sign in, the server reads private repositories, and nobody sees a repository they cannot see on GitHub.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>A GitHub App with repository permissions Contents: read and Metadata: read, subscribed to push and installation events.</b> Users sign in through the App's OAuth flow; the server fetches with short-lived installation tokens; every request for a repository checks that the signed-in user can read it on GitHub (result cached 60 seconds).</li>
+<li data-option data-why-not="A classic OAuth App needs the broad repo scope (read and write to every repository the user can reach) and its tokens do not expire.">OAuth App with repo scope. <i>Far too broad.</i></li>
+<li data-option data-why-not="A personal access token pasted into settings works for one person only, is long-lived and trains a bad habit; kept for nothing.">Personal access token. <i>Single user; long-lived secret.</i></li>
+<li data-option data-why-not="Own email and password accounts add password storage, reset flows and a second permission model that can drift from GitHub's.">Own accounts. <i>Duplicate identity.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Sign-in requires a GitHub account. Sessions are a signed, HttpOnly, SameSite=Lax cookie holding a session id; user tokens are encrypted at rest and refreshed; the App's private key is read from a file outside the repository. The local product has no sign-in: it binds to 127.0.0.1 and serves only the repository it was started in.</p>
+<h3>Validation</h3>
+<p>M5 tests with two GitHub accounts: account B, not a collaborator, receives the "no access" screen for A's private project and a 404 from every API and image URL; removing the App from a repository makes it unreadable within one webhook delivery.</p>
+</article>
+
+<article data-decision="d11-hosting" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>11 · Hosting: one small virtual server running one container</h2>
+<p><b>Problem.</b> Headless Chromium needs about 1 GB of memory while rendering; cost must stay minimal; rendering must use a pinned operating system and fonts.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>One virtual server (2 vCPU, 4 GB) running Docker:</b> the app container built on the official Playwright image pinned by digest, plus Caddy for HTTPS. Data (SQLite file, clones, render store) on the server disk with a nightly off-server backup. Listed around €6 per month at Hetzner on the fetch date; price and availability to be confirmed at order time.</li>
+<li data-option data-why-not="Serverless functions cannot run Chromium within typical size and time limits without a paid browser service, and have no local disk for clones and the render store.">Serverless (Vercel, Workers). <i>No Chromium, no disk.</i></li>
+<li data-option data-why-not="Usage-priced container platforms (Fly.io, Railway) are convenient but a 4 GB always-on machine with a volume costs several times the virtual server.">Managed container platform. <i>Several times the price.</i></li>
+<li data-option data-why-not="Kubernetes or separate worker machines solve a scaling problem this product does not have.">Cluster with separate workers. <i>Unneeded.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>One server is a single point of failure: acceptable because Git holds the source of truth and every render can be recomputed; only reviews are unique data, hence the backup. Renders run two at a time; a 1,000-frame first render is minutes (target on <a href="performance.html">Performance</a>). Spending money and choosing the provider is the owner's decision, listed on <a href="questions.html">Questions</a>.</p>
+<h3>Validation</h3>
+<p>M5: deploy from a clean server with one documented command; restore from the nightly backup to a second server and open an approved comparison.</p>
+</article>
+
+<article data-decision="d12-order" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>12 · Build order: local slider first, GitHub and accounts after</h2>
+<p><b>Problem.</b> The existing issues start with a monorepo and GitHub sign-in; the riskiest and most valuable part (deterministic render and the two-commit divider) comes late.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>M0 format and validator → M1 render → M2 local viewer with the divider on a local repository (the proof of concept) → M3 history, classification, inspection, search, Play → M4 MCP (local) → M5 hosted: GitHub App, sign-in, webhook → M6 reviews and phone → M7 performance → M8 move this blueprint into the product.</b></li>
+<li data-option data-why-not="The brief's suggested order puts GitHub integration before MCP and inspection; but agents need the local render-and-inspect loop to author well, and it has no dependency on GitHub.">GitHub integration before MCP and inspection. <i>Delays the authoring loop for no dependency reason.</i></li>
+<li data-option data-why-not="Building accounts, database and deployment first (issues 2, 8, 9) produces nothing a person can judge and delays learning whether deterministic rendering works at all.">Platform first. <i>Value and risk both arrive last.</i></li>
+<li data-option data-why-not="Building reviews before history and comparison would pin approvals to states that cannot yet be compared.">Reviews early. <i>Depends on the render hash.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Until M5 the product is local only, so reviewing happens on the owner's machine. Hosted concerns (auth checks on every route, tenant ids on rows) are designed in from M2: every row already carries a repository id and the store is keyed by hash, so M5 adds a login in front, not a rewrite.</p>
+<h3>Validation</h3>
+<p>Each milestone ends with a demonstration a person performs, listed on <a href="plan.html">Roadmap</a>; no milestone's acceptance depends on a later one (the earlier issues' "reviewed in Artifact Studio" criterion is removed until M8).</p>
+</article>
+</div>
+</div>
+</body>
+</html>

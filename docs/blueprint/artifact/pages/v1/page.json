@@ -1,0 +1,1022 @@
+{
+  "id": "v1",
+  "title": "v1 · superseded by v2 · 2026-11-28",
+  "sections": [
+    {
+      "id": "cover",
+      "title": "Cover"
+    },
+    {
+      "id": "plan",
+      "title": "Plan"
+    },
+    {
+      "id": "play",
+      "title": "Play"
+    },
+    {
+      "id": "flows",
+      "title": "Flows"
+    },
+    {
+      "id": "architecture",
+      "title": "Architecture"
+    },
+    {
+      "id": "design",
+      "title": "Design"
+    },
+    {
+      "id": "decisions",
+      "title": "Decisions"
+    },
+    {
+      "id": "deploy",
+      "title": "Deploy"
+    },
+    {
+      "id": "questions",
+      "title": "Questions"
+    },
+    {
+      "id": "history",
+      "title": "History"
+    },
+    {
+      "id": "screens",
+      "title": "Screens"
+    }
+  ],
+  "frames": [
+    {
+      "id": "cover",
+      "title": "Start here",
+      "src": "frames/cover.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1770,
+      "section": "cover"
+    },
+    {
+      "id": "progress",
+      "title": "Build progress",
+      "src": "frames/progress.html",
+      "x": 1520,
+      "y": 0,
+      "w": 560,
+      "h": 570,
+      "section": "cover"
+    },
+    {
+      "id": "product",
+      "title": "A · Product definition",
+      "src": "frames/product.html",
+      "x": 2160,
+      "y": 0,
+      "w": 1280,
+      "h": 1500,
+      "section": "cover"
+    },
+    {
+      "id": "requirements",
+      "title": "A · Requirements and MVP scope",
+      "src": "frames/requirements.html",
+      "x": 3520,
+      "y": 0,
+      "w": 1280,
+      "h": 1500,
+      "section": "plan"
+    },
+    {
+      "id": "ia",
+      "title": "B · Information architecture",
+      "src": "frames/ia.html",
+      "x": 4880,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "section": "cover"
+    },
+    {
+      "id": "scenario-onboard",
+      "title": "Scenario · first run to canvas",
+      "src": "frames/scenario-onboard.html",
+      "x": 0,
+      "y": 1890,
+      "w": 960,
+      "h": 770,
+      "section": "play"
+    },
+    {
+      "id": "scenario-compare",
+      "title": "Scenario · compare two commits",
+      "src": "frames/scenario-compare.html",
+      "x": 1040,
+      "y": 1890,
+      "w": 960,
+      "h": 700,
+      "section": "play"
+    },
+    {
+      "id": "scenario-review",
+      "title": "Scenario · comment and approve",
+      "src": "frames/scenario-review.html",
+      "x": 2080,
+      "y": 1890,
+      "w": 960,
+      "h": 700,
+      "section": "play"
+    },
+    {
+      "id": "scenario-mobile",
+      "title": "Scenario · review on a phone",
+      "src": "frames/scenario-mobile.html",
+      "x": 3120,
+      "y": 1890,
+      "w": 960,
+      "h": 700,
+      "section": "play"
+    },
+    {
+      "id": "scenario-render-fail",
+      "title": "Scenario · a render fails",
+      "src": "frames/scenario-render-fail.html",
+      "x": 4160,
+      "y": 1890,
+      "w": 960,
+      "h": 700,
+      "section": "play"
+    },
+    {
+      "id": "scenario-bad-manifest",
+      "title": "Scenario · invalid or missing artifact",
+      "src": "frames/scenario-bad-manifest.html",
+      "x": 5200,
+      "y": 1890,
+      "w": 960,
+      "h": 700,
+      "section": "play"
+    },
+    {
+      "id": "scenario-denied",
+      "title": "Scenario · access lost",
+      "src": "frames/scenario-denied.html",
+      "x": 6240,
+      "y": 1890,
+      "w": 960,
+      "h": 700,
+      "section": "play"
+    },
+    {
+      "id": "scenario-stale",
+      "title": "Scenario · approval goes stale",
+      "src": "frames/scenario-stale.html",
+      "x": 7280,
+      "y": 1890,
+      "w": 960,
+      "h": 700,
+      "section": "play"
+    },
+    {
+      "id": "state-matrix",
+      "title": "State matrix",
+      "src": "frames/state-matrix.html",
+      "x": 8320,
+      "y": 1890,
+      "w": 1280,
+      "h": 900,
+      "section": "play"
+    },
+    {
+      "id": "slider-prototype",
+      "title": "Before / after divider · working prototype",
+      "src": "frames/slider-prototype.html",
+      "x": 9680,
+      "y": 1890,
+      "w": 1280,
+      "h": 870,
+      "section": "play"
+    },
+    {
+      "id": "flow-onboard",
+      "title": "UML activity · first run",
+      "src": "frames/flow-onboard.html",
+      "x": 0,
+      "y": 2910,
+      "w": 1400,
+      "h": 800,
+      "section": "flows"
+    },
+    {
+      "id": "flow-compare",
+      "title": "UML activity · history and compare",
+      "src": "frames/flow-compare.html",
+      "x": 1480,
+      "y": 2910,
+      "w": 1400,
+      "h": 800,
+      "section": "flows"
+    },
+    {
+      "id": "flow-review",
+      "title": "UML activity · review and approval",
+      "src": "frames/flow-review.html",
+      "x": 2960,
+      "y": 2910,
+      "w": 1400,
+      "h": 800,
+      "section": "flows"
+    },
+    {
+      "id": "state-render",
+      "title": "UML state machine · render job",
+      "src": "frames/state-render.html",
+      "x": 4440,
+      "y": 2910,
+      "w": 1100,
+      "h": 640,
+      "section": "flows"
+    },
+    {
+      "id": "state-approval",
+      "title": "UML state machine · frame approval",
+      "src": "frames/state-approval.html",
+      "x": 5620,
+      "y": 2910,
+      "w": 1100,
+      "h": 640,
+      "section": "flows"
+    },
+    {
+      "id": "edge-cases",
+      "title": "Edge cases",
+      "src": "frames/edge-cases.html",
+      "x": 6800,
+      "y": 2910,
+      "w": 1400,
+      "h": 1300,
+      "section": "flows"
+    },
+    {
+      "id": "context",
+      "title": "E · System context (C4)",
+      "src": "frames/context.html",
+      "x": 0,
+      "y": 4330,
+      "w": 1280,
+      "h": 880,
+      "section": "architecture"
+    },
+    {
+      "id": "components",
+      "title": "E · UML component diagram",
+      "src": "frames/components.html",
+      "x": 1360,
+      "y": 4330,
+      "w": 1400,
+      "h": 900,
+      "section": "architecture"
+    },
+    {
+      "id": "deployment",
+      "title": "E · UML deployment diagram",
+      "src": "frames/deployment.html",
+      "x": 2840,
+      "y": 4330,
+      "w": 1280,
+      "h": 800,
+      "section": "architecture"
+    },
+    {
+      "id": "use-cases",
+      "title": "E · UML use case diagram",
+      "src": "frames/use-cases.html",
+      "x": 4200,
+      "y": 4330,
+      "w": 1280,
+      "h": 800,
+      "section": "architecture"
+    },
+    {
+      "id": "class-model",
+      "title": "E · UML class diagram",
+      "src": "frames/class-model.html",
+      "x": 5560,
+      "y": 4330,
+      "w": 1400,
+      "h": 900,
+      "section": "architecture"
+    },
+    {
+      "id": "er-schema",
+      "title": "F · Database schema (ER)",
+      "src": "frames/er-schema.html",
+      "x": 7040,
+      "y": 4330,
+      "w": 1400,
+      "h": 1000,
+      "section": "architecture"
+    },
+    {
+      "id": "seq-render",
+      "title": "E · UML sequence · render a commit",
+      "src": "frames/seq-render.html",
+      "x": 8520,
+      "y": 4330,
+      "w": 1280,
+      "h": 900,
+      "section": "architecture"
+    },
+    {
+      "id": "seq-compare",
+      "title": "E · UML sequence · compare two commits",
+      "src": "frames/seq-compare.html",
+      "x": 9880,
+      "y": 4330,
+      "w": 1280,
+      "h": 900,
+      "section": "architecture"
+    },
+    {
+      "id": "seq-author",
+      "title": "E · UML sequence · agent authoring loop",
+      "src": "frames/seq-author.html",
+      "x": 11240,
+      "y": 4330,
+      "w": 1280,
+      "h": 900,
+      "section": "architecture"
+    },
+    {
+      "id": "seq-git-hub",
+      "title": "E · UML sequence · GitHub install and push",
+      "src": "frames/seq-git-hub.html",
+      "x": 12600,
+      "y": 4330,
+      "w": 1280,
+      "h": 900,
+      "section": "architecture"
+    },
+    {
+      "id": "format",
+      "title": "F · Artifact format and repository layout",
+      "src": "frames/format.html",
+      "x": 0,
+      "y": 5450,
+      "w": 1400,
+      "h": 2040,
+      "section": "architecture"
+    },
+    {
+      "id": "manifest",
+      "title": "F · Manifest schema and sample files",
+      "src": "frames/manifest.html",
+      "x": 1480,
+      "y": 5450,
+      "w": 1400,
+      "h": 2000,
+      "section": "architecture"
+    },
+    {
+      "id": "render-spec",
+      "title": "F · Rendering, cache and job lifecycle",
+      "src": "frames/render-spec.html",
+      "x": 2960,
+      "y": 5450,
+      "w": 1400,
+      "h": 2070,
+      "section": "architecture"
+    },
+    {
+      "id": "diffing",
+      "title": "F · Change classification and diagnostics",
+      "src": "frames/diffing.html",
+      "x": 4440,
+      "y": 5450,
+      "w": 1400,
+      "h": 1830,
+      "section": "architecture"
+    },
+    {
+      "id": "endpoints",
+      "title": "F · HTTP API contracts",
+      "src": "frames/endpoints.html",
+      "x": 5920,
+      "y": 5450,
+      "w": 1400,
+      "h": 2260,
+      "section": "architecture"
+    },
+    {
+      "id": "mcp",
+      "title": "F · MCP tool contracts",
+      "src": "frames/mcp.html",
+      "x": 7400,
+      "y": 5450,
+      "w": 1400,
+      "h": 2330,
+      "section": "architecture"
+    },
+    {
+      "id": "errors",
+      "title": "F · Errors, events and observability",
+      "src": "frames/errors.html",
+      "x": 8880,
+      "y": 5450,
+      "w": 1400,
+      "h": 1870,
+      "section": "architecture"
+    },
+    {
+      "id": "security",
+      "title": "E · Security and threat model",
+      "src": "frames/security.html",
+      "x": 10360,
+      "y": 5450,
+      "w": 1400,
+      "h": 2100,
+      "section": "architecture"
+    },
+    {
+      "id": "performance",
+      "title": "F · Performance targets and measurement",
+      "src": "frames/performance.html",
+      "x": 11840,
+      "y": 5450,
+      "w": 1400,
+      "h": 1400,
+      "section": "architecture"
+    },
+    {
+      "id": "design-direction",
+      "title": "C · Design direction",
+      "src": "frames/design-direction.html",
+      "x": 0,
+      "y": 7900,
+      "w": 1280,
+      "h": 920,
+      "section": "design"
+    },
+    {
+      "id": "design-tokens",
+      "title": "C · Colour tokens",
+      "src": "frames/design-tokens.html",
+      "x": 1360,
+      "y": 7900,
+      "w": 1280,
+      "h": 1300,
+      "section": "design"
+    },
+    {
+      "id": "design-type",
+      "title": "C · Type, spacing, icons, motion",
+      "src": "frames/design-type.html",
+      "x": 2720,
+      "y": 7900,
+      "w": 1280,
+      "h": 1000,
+      "section": "design"
+    },
+    {
+      "id": "ui-components",
+      "title": "C · Components and interaction states",
+      "src": "frames/ui-components.html",
+      "x": 4080,
+      "y": 7900,
+      "w": 1400,
+      "h": 1670,
+      "section": "design"
+    },
+    {
+      "id": "decisions",
+      "title": "Decisions 1 to 6",
+      "src": "frames/decisions.html",
+      "x": 0,
+      "y": 9690,
+      "w": 1400,
+      "h": 1900,
+      "section": "decisions"
+    },
+    {
+      "id": "decisions2",
+      "title": "Decisions 7 to 12",
+      "src": "frames/decisions2.html",
+      "x": 1480,
+      "y": 9690,
+      "w": 1400,
+      "h": 1900,
+      "section": "decisions"
+    },
+    {
+      "id": "plan",
+      "title": "G · Roadmap, milestones, acceptance",
+      "src": "frames/plan.html",
+      "x": 2960,
+      "y": 9690,
+      "w": 1400,
+      "h": 1900,
+      "section": "plan"
+    },
+    {
+      "id": "poc",
+      "title": "G · Proof-of-concept experiments",
+      "src": "frames/poc.html",
+      "x": 4440,
+      "y": 9690,
+      "w": 1280,
+      "h": 1100,
+      "section": "plan"
+    },
+    {
+      "id": "issues",
+      "title": "G · Proposed issue breakdown",
+      "src": "frames/issues.html",
+      "x": 5800,
+      "y": 9690,
+      "w": 1400,
+      "h": 1900,
+      "section": "plan"
+    },
+    {
+      "id": "deploy",
+      "title": "G · Deploy, operations, cost",
+      "src": "frames/deploy.html",
+      "x": 7280,
+      "y": 9690,
+      "w": 1280,
+      "h": 1030,
+      "section": "deploy"
+    },
+    {
+      "id": "questions",
+      "title": "Open questions and risks",
+      "src": "frames/questions.html",
+      "x": 8640,
+      "y": 9690,
+      "w": 1280,
+      "h": 950,
+      "section": "questions"
+    },
+    {
+      "id": "history",
+      "title": "History",
+      "src": "frames/history.html",
+      "x": 10000,
+      "y": 9690,
+      "w": 960,
+      "h": 600,
+      "section": "history"
+    },
+    {
+      "id": "sources",
+      "title": "Research sources",
+      "src": "frames/sources.html",
+      "x": 11040,
+      "y": 9690,
+      "w": 1280,
+      "h": 1100,
+      "section": "history"
+    },
+    {
+      "id": "screen-sign-in",
+      "title": "Screen · Sign in",
+      "src": "frames/screen-sign-in.html",
+      "x": 0,
+      "y": 12350,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-welcome",
+      "title": "Screen · Welcome",
+      "src": "frames/screen-welcome.html",
+      "x": 1520,
+      "y": 12350,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-connect",
+      "title": "Screen · Connect GitHub",
+      "src": "frames/screen-connect.html",
+      "x": 3040,
+      "y": 12350,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-repos",
+      "title": "Screen · Choose repository",
+      "src": "frames/screen-repos.html",
+      "x": 4560,
+      "y": 12350,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-repos-empty",
+      "title": "Screen · No repositories granted",
+      "src": "frames/screen-repos-empty.html",
+      "x": 6080,
+      "y": 12350,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-dashboard",
+      "title": "Screen · Projects",
+      "src": "frames/screen-dashboard.html",
+      "x": 7600,
+      "y": 12350,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-dashboard-empty",
+      "title": "Screen · Projects, empty",
+      "src": "frames/screen-dashboard-empty.html",
+      "x": 9120,
+      "y": 12350,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-artifacts",
+      "title": "Screen · Artifacts in a project",
+      "src": "frames/screen-artifacts.html",
+      "x": 10640,
+      "y": 12350,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-artifacts-missing",
+      "title": "Screen · No artifact in repository",
+      "src": "frames/screen-artifacts-missing.html",
+      "x": 0,
+      "y": 13370,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-manifest-invalid",
+      "title": "Screen · Invalid manifest",
+      "src": "frames/screen-manifest-invalid.html",
+      "x": 1520,
+      "y": 13370,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-canvas-loading",
+      "title": "Screen · Canvas loading",
+      "src": "frames/screen-canvas-loading.html",
+      "x": 3040,
+      "y": 13370,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-canvas",
+      "title": "Screen · Canvas workspace",
+      "src": "frames/screen-canvas.html",
+      "x": 4560,
+      "y": 13370,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-frame-selected",
+      "title": "Screen · Frame selected",
+      "src": "frames/screen-frame-selected.html",
+      "x": 6080,
+      "y": 13370,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-sections",
+      "title": "Screen · Section navigation",
+      "src": "frames/screen-sections.html",
+      "x": 7600,
+      "y": 13370,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-search",
+      "title": "Screen · Search frames",
+      "src": "frames/screen-search.html",
+      "x": 9120,
+      "y": 13370,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-canvas-long",
+      "title": "Screen · Canvas, long content",
+      "src": "frames/screen-canvas-long.html",
+      "x": 10640,
+      "y": 13370,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-preview",
+      "title": "Screen · Frame preview",
+      "src": "frames/screen-preview.html",
+      "x": 0,
+      "y": 14390,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-play",
+      "title": "Screen · Play mode",
+      "src": "frames/screen-play.html",
+      "x": 1520,
+      "y": 14390,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-inspector",
+      "title": "Screen · Element inspector",
+      "src": "frames/screen-inspector.html",
+      "x": 3040,
+      "y": 14390,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-source",
+      "title": "Screen · Source inspector",
+      "src": "frames/screen-source.html",
+      "x": 4560,
+      "y": 14390,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-timeline",
+      "title": "Screen · Commit timeline",
+      "src": "frames/screen-timeline.html",
+      "x": 6080,
+      "y": 14390,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-branches",
+      "title": "Screen · Branch and version picker",
+      "src": "frames/screen-branches.html",
+      "x": 7600,
+      "y": 14390,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-compare",
+      "title": "Screen · Commit comparison",
+      "src": "frames/screen-compare.html",
+      "x": 9120,
+      "y": 14390,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-slider",
+      "title": "Screen · Before / after divider",
+      "src": "frames/screen-slider.html",
+      "x": 10640,
+      "y": 14390,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-slider-resized",
+      "title": "Screen · Divider, frame size changed",
+      "src": "frames/screen-slider-resized.html",
+      "x": 0,
+      "y": 15410,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-added",
+      "title": "Screen · Added frame",
+      "src": "frames/screen-added.html",
+      "x": 1520,
+      "y": 15410,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-removed",
+      "title": "Screen · Removed frame",
+      "src": "frames/screen-removed.html",
+      "x": 3040,
+      "y": 15410,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-source-diff",
+      "title": "Screen · Source diff",
+      "src": "frames/screen-source-diff.html",
+      "x": 4560,
+      "y": 15410,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-initial-commit",
+      "title": "Screen · First commit, nothing before",
+      "src": "frames/screen-initial-commit.html",
+      "x": 6080,
+      "y": 15410,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-comments",
+      "title": "Screen · Review comments",
+      "src": "frames/screen-comments.html",
+      "x": 7600,
+      "y": 15410,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-comment-new",
+      "title": "Screen · New comment on an element",
+      "src": "frames/screen-comment-new.html",
+      "x": 9120,
+      "y": 15410,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-approve",
+      "title": "Screen · Approve dialog",
+      "src": "frames/screen-approve.html",
+      "x": 10640,
+      "y": 15410,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-approved",
+      "title": "Screen · Approved",
+      "src": "frames/screen-approved.html",
+      "x": 0,
+      "y": 16430,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-stale",
+      "title": "Screen · Stale approval",
+      "src": "frames/screen-stale.html",
+      "x": 1520,
+      "y": 16430,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-render-progress",
+      "title": "Screen · Render in progress",
+      "src": "frames/screen-render-progress.html",
+      "x": 3040,
+      "y": 16430,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-render-failed",
+      "title": "Screen · Render failed",
+      "src": "frames/screen-render-failed.html",
+      "x": 4560,
+      "y": 16430,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-denied",
+      "title": "Screen · Permission denied",
+      "src": "frames/screen-denied.html",
+      "x": 6080,
+      "y": 16430,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-session-expired",
+      "title": "Screen · Session expired",
+      "src": "frames/screen-session-expired.html",
+      "x": 7600,
+      "y": 16430,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-settings",
+      "title": "Screen · Settings",
+      "src": "frames/screen-settings.html",
+      "x": 9120,
+      "y": 16430,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-settings-access",
+      "title": "Screen · Settings, GitHub access",
+      "src": "frames/screen-settings-access.html",
+      "x": 10640,
+      "y": 16430,
+      "w": 1440,
+      "h": 900,
+      "section": "screens"
+    },
+    {
+      "id": "screen-mobile-frames",
+      "title": "Phone · Frames",
+      "src": "frames/screen-mobile-frames.html",
+      "x": 0,
+      "y": 17450,
+      "w": 390,
+      "h": 844,
+      "section": "screens"
+    },
+    {
+      "id": "screen-mobile-changes",
+      "title": "Phone · Changed frames",
+      "src": "frames/screen-mobile-changes.html",
+      "x": 470,
+      "y": 17450,
+      "w": 390,
+      "h": 844,
+      "section": "screens"
+    },
+    {
+      "id": "screen-mobile-slider",
+      "title": "Phone · Before / after divider",
+      "src": "frames/screen-mobile-slider.html",
+      "x": 940,
+      "y": 17450,
+      "w": 390,
+      "h": 844,
+      "section": "screens"
+    },
+    {
+      "id": "screen-mobile-comment",
+      "title": "Phone · Comment and approve",
+      "src": "frames/screen-mobile-comment.html",
+      "x": 1410,
+      "y": 17450,
+      "w": 390,
+      "h": 844,
+      "section": "screens"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scenario · first run to canvas</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</head>
+<body>
+<div data-page="v1" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" data-section="play" data-scenario="ScenarioOnboard" data-kind="happy" data-story="As a product owner, I want to connect a repository and see its blueprint on the canvas, so that I can review what my agent built." style="position:relative;width:960px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:770px;padding:32px 36px;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45"><a data-banner="superseded" data-href="v2-ScenarioOnboard.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
+<p class="k">B · Scenario · happy · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1 style="font-size:24px">Connect a repository and reach the canvas</h1>
+<p style="font-size:14px"><b>Story.</b> As a product owner, I want to connect a repository and see its blueprint on the canvas, so that I can review what my agent built.</p>
+<div style="display:grid;grid-template-columns:1.55fr 1fr;gap:28px">
+<div><h2 style="margin-top:6px">Steps (each opens the screen that shows it)</h2>
+<ol>
+<li style="margin:0 0 7px"><a href="screen-sign-in.html" data-flow="v1-FlowOnboard:signin" data-endpoint="GET /auth/github/start">Press "Sign in with GitHub"</a><br><span style="color:var(--muted);font-size:12px">System: redirects to GitHub with a one-time state value. <code>GET /auth/github/start</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-welcome.html" data-flow="v1-FlowOnboard:callback" data-endpoint="GET /auth/github/callback">Return from GitHub to the welcome screen</a><br><span style="color:var(--muted);font-size:12px">System: checks the state value and sets the session cookie. <code>GET /auth/github/callback</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-connect.html" data-flow="v1-FlowOnboard:install" data-endpoint="GET /api/installations">Press "Install the GitHub App"</a><br><span style="color:var(--muted);font-size:12px">System: lists the installations this account can use. <code>GET /api/installations</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-repos.html" data-flow="v1-FlowOnboard:pick" data-endpoint="POST /api/repos">Tick acme/shop and press Add</a><br><span style="color:var(--muted);font-size:12px">System: creates the project and queues a clone job. <code>POST /api/repos</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-dashboard.html" data-flow="v1-FlowOnboard:index" data-endpoint="GET /api/repos">See acme/shop appear on Projects</a><br><span style="color:var(--muted);font-size:12px">System: clones, finds every artifact.json and validates it. <code>GET /api/repos</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-artifacts.html" data-flow="v1-FlowOnboard:artifacts" data-endpoint="GET /api/repos/:owner/:repo/artifacts">Open "Shop blueprint"</a><br><span style="color:var(--muted);font-size:12px">System: returns the artifacts on the default branch. <code>GET /api/repos/:owner/:repo/artifacts</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-canvas-loading.html" data-flow="v1-StateRender:queued" data-endpoint="POST /api/repos/:owner/:repo/artifacts/:artifact/render">The canvas opens with placeholders</a><br><span style="color:var(--muted);font-size:12px">System: queues the frames in view at priority 0. <code>POST /api/repos/:owner/:repo/artifacts/:artifact/render</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-render-progress.html" data-flow="v1-StateRender:rendering" data-endpoint="GET /api/repos/:owner/:repo/events">Watch frames fill in</a><br><span style="color:var(--muted);font-size:12px">System: sends one render.frame event per finished frame. <code>GET /api/repos/:owner/:repo/events</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-canvas.html" data-flow="v1-FlowOnboard:canvas" data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/snapshot">Pan and zoom the finished canvas</a><br><span style="color:var(--muted);font-size:12px">System: returns pages, frames, positions and image hashes. <code>GET /api/repos/:owner/:repo/artifacts/:artifact/snapshot</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-frame-selected.html" data-flow="v1-StateRender:ok" data-endpoint="GET /img/:repoId/:hash">Select the Cart frame</a><br><span style="color:var(--muted);font-size:12px">System: serves the stored image by its hash, cached for a year. <code>GET /img/:repoId/:hash</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-canvas-long.html" data-flow="v1-FlowOnboard:canvas">Open the 1,000-frame page and zoom out</a><br><span style="color:var(--muted);font-size:12px">System: draws far-away frames as rectangles; no request.</span></li>
+</ol></div>
+<div><h2 style="margin-top:6px">Accepted when</h2>
+<ul><li>From a new account to a visible canvas without reading documentation.</li><li>The canvas is usable before every frame is rendered.</li><li>No step asks for a permission beyond Contents read and Metadata read.</li><li>A project never shows as ready while its clone is running.</li></ul>
+<h2>Diagrams this walks</h2>
+<p><a href="flow-onboard.html">FlowOnboard</a> · <a href="state-render.html">StateRender</a></p></div>
+</div>
+</div>
+</body>
+</html>

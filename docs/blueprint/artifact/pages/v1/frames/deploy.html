@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>G · Deploy, operations, cost</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</head>
+<body>
+<div data-page="v1" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" data-section="deploy"  style="position:relative;width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1030px;padding:48px 56px;background:var(--bg);color:var(--ink)"><a data-banner="superseded" data-href="v2-Deploy.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
+<p class="k">G · Deploy, operations, cost · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Deploy: one server, one command, about €6 a month</h1>
+
+<p style="max-width:1100px">Picture: <a href="deployment.html">deployment diagram</a>. Reasons: <a href="decisions2.html">decision 11</a>. Until M5 there is nothing to deploy: the product runs with <code>npx artifact-studio serve</code> inside a repository. Renting a server and choosing the provider is the owner's decision (<a href="questions.html">Questions</a>).</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div><h2>Environments</h2>
+<table><tr><th>Name</th><th>Where</th><th>Data</th></tr>
+<tr><td>Local</td><td>The agent's or owner's machine, bound to 127.0.0.1.</td><td>Cache in <code>.studio/</code> inside the working copy; safe to delete.</td></tr>
+<tr><td>Production</td><td>One virtual server, 2 vCPU, 4 GB memory, 40 GB disk, Docker.</td><td><code>/data/studio.db</code>, <code>/data/repos</code>, <code>/data/store</code>.</td></tr>
+<tr><td>Restore test</td><td>A second server created for an hour each quarter.</td><td>Last night's backup.</td></tr></table>
+<p style="margin-top:6px">No staging: CI runs in the same pinned image, and a release can be tried locally against real repositories.</p>
+<h2>How it ships</h2>
+<ol><li>Tag a commit on <code>main</code> after CI is green.</li><li>On the server: <code>git fetch --tags &amp;&amp; git checkout vX.Y.Z &amp;&amp; docker compose up -d --build</code>.</li><li>At start the app copies <code>studio.db</code> to <code>studio.db.pre-vX.Y.Z</code>, runs migrations, then answers <code>/healthz</code>.</li><li>Roll back: check out the previous tag, restore the copied database, same command.</li></ol>
+<p>First install: create the GitHub App from the manifest in <code>deploy/app-manifest.json</code>, put its id, private key, webhook secret and OAuth secret in <code>/etc/studio/env</code> (mode 600, root), point the domain's A record at the server, run the command. Caddy gets the certificate.</p>
+<h2>Cost per month</h2>
+<table><tr><th>Item</th><th>Cost</th><th>Source</th></tr>
+<tr><td>Server, 2 vCPU 4 GB</td><td>about €6 (Hetzner listed €5.99 Arm or €5.49 x86 before IPv4)</td><td>Fetched 2026-11-28, see <a href="sources.html">Sources</a>; confirm at order.</td></tr>
+<tr><td>Backup storage, a few GB</td><td>not priced</td><td>No price was fetched this session.</td></tr>
+<tr><td>Domain</td><td>not priced</td><td>A subdomain of a domain the owner has costs nothing.</td></tr>
+<tr><td>GitHub App, TLS certificate, CI on a public runner</td><td>no charge expected</td><td>GitHub Actions minutes for a private repository were not checked this session.</td></tr></table></div>
+<div><h2>Operations</h2>
+<table><tr><th>Job</th><th>How</th><th>When</th></tr>
+<tr><td>Backup</td><td>SQLite online backup of <code>studio.db</code> to a file, then restic to an off-server bucket, encrypted, 14 days kept. Clones and renders are not backed up: Git and the renderer rebuild them.</td><td>Nightly</td></tr>
+<tr><td>Health</td><td><code>GET /healthz</code> returns ok, queue depth and engine version; an outside uptime check calls it.</td><td>Every minute</td></tr>
+<tr><td>Logs</td><td>JSON lines to standard output, kept by Docker with rotation (50 MB × 5). No user content or tokens in logs.</td><td>Always</td></tr>
+<tr><td>Clean-up</td><td><code>studio gc</code>: delete renders no kept commit uses, least recently opened first.</td><td>Weekly, and on disk pressure</td></tr>
+<tr><td>Updates</td><td>Base image digest and dependencies raised by a pull request; engine version bump re-renders on demand.</td><td>Monthly or on a security release</td></tr>
+<tr><td>Secrets</td><td>App private key and token encryption key in root-only files outside <code>/data</code> and outside backups; rotation steps in <code>deploy/README.md</code>.</td><td>On suspicion, and yearly</td></tr></table>
+<h2>When the disk fills</h2>
+<table><tr><th>Disk used</th><th>What the server does</th><th>What people see</th></tr>
+<tr><td>80%</td><td>Runs <code>studio gc</code> now. Logs a warning.</td><td>Nothing.</td></tr>
+<tr><td>90%</td><td>Stops background renders (priority 3). Viewport and branch-head renders continue. Clean-up also drops renders of commits not opened for 30 days.</td><td>A notice in Settings: "Storage is nearly full".</td></tr>
+<tr><td>95%</td><td>Refuses new render jobs: they end <code>failed</code> with error <code>store_full</code>. Everything already rendered stays viewable; comments and approvals still save (the database has a reserved 1 GB).</td><td>The render-failed frame state with that reason, see <a href="screen-render-failed.html">Render failed</a>.</td></tr></table>
+<p style="margin-top:6px">At roughly 0.6 MB a rendered frame (a guess until M1) 40 GB holds about 60,000 distinct renders. The fix for a full disk is a bigger volume, which is a resize, not a migration.</p>
+<h2>If the server is lost</h2>
+<p>New server, same command, restore <code>studio.db</code> from the bucket. Repositories are cloned again on first open and frames render again on demand. Lost for good: reviews and comments made since the last nightly backup.</p></div></div>
+
+</div>
+</body>
+</html>

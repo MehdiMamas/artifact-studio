@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F · MCP tool contracts</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{font:12px/1.5 var(--font-mono);white-space:nowrap}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+pre b{font-weight:400;color:var(--dg-muted)}
+
+h2.ab{background:var(--ok-bg);border-left:6px solid var(--ok);padding:6px 10px;color:var(--ok)}
+h2.ab::before{content:"AS BUILT · matches the code · ";font:500 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
+h2:has([data-status-tag="planned"]){background:var(--warn-bg);border-left:6px dashed var(--warn);padding:6px 10px;color:var(--warn)}
+.pl{color:var(--warn);text-decoration:line-through;text-decoration-color:var(--warn)}
+.pl::before{content:"PLANNED, NOT BUILT ";font:500 10px var(--font-mono);display:inline-block;text-decoration:none;margin-right:4px}
+.bt{background:var(--ok-bg);color:var(--ink);padding:1px 4px;border-radius:3px}
+.bt::before{content:"BUILT ";font:500 10px var(--font-mono);color:var(--ok);margin-right:4px}
+</style>
+</head>
+<body>
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" style="width:1400px;min-height:2330px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
+<p class="k">F · MCP contracts · v2 · created 2026-11-28 · updated 2026-11-29</p>
+<h1>MCP: how any agent reads, renders and checks its own work</h1>
+<p style="max-width:1180px">Thirteen tools, all read or render. None writes a file, commits, comments or approves: the agent edits with its own file and Git tools, then asks Artifact Studio what the result looks like. The same tool code runs in two places. <b>Local</b>: <code>studio mcp</code> over stdio, started in a repository, sees uncommitted files through the ref <code>WORKTREE</code>. <b>Server mode</b>: <code>POST /mcp</code> (Streamable HTTP) with an agent token, sees pushed commits only. Decision record: <a href="decisions2.html">D8</a>.</p>
+
+<h2>Arguments every tool shares</h2>
+<table>
+<tr><th>Argument</th><th>Type</th><th>Default</th><th>Meaning</th></tr>
+<tr><td>project</td><td>string</td><td>local: the only project. Server mode: required</td><td><code>owner/name</code> server mode, <code>local</code> on stdio</td></tr>
+<tr><td>artifact</td><td>slug</td><td>the only artifact, else required</td><td><code>artifact.json</code> id</td></tr>
+<tr><td>ref</td><td>string</td><td>local <code>WORKTREE</code>, server mode the default branch</td><td>Branch, tag, SHA (7 to 40 hex) or <code>WORKTREE</code>. Every result repeats the resolved full <code>sha</code> (<code>null</code> for the working tree)</td></tr>
+<tr><td>page</td><td>slug</td><td>first page in <code>artifact.json</code></td><td>Blueprint version page</td></tr>
+<tr><td>frame</td><td>slug</td><td>required where listed</td><td>Frame id inside the page</td></tr>
+</table>
+
+<h2>The tools</h2>
+<table>
+<tr><th>Tool</th><th>Input (besides the shared ones)</th><th>Returns</th></tr>
+<tr><td>list_projects</td><td>none (takes no shared arguments)</td><td>Projects this caller may read, each with <code>defaultBranch</code>, <code>head</code> and its artifacts (<code>id</code>, <code>root</code>, <code>title</code>, <code>pages[]</code>, <code>frameCount</code>)</td></tr>
+<tr><td>list_commits</td><td><code>limit</code> 1 to 100 (20), <code>before</code> sha, <code>all</code> boolean</td><td>Commits that touched the artifact, newest first: <code>sha</code>, <code>parents[]</code>, <code>message</code>, <code>author</code>, <code>date</code>, <code>valid</code></td></tr>
+<tr><td>list_frames</td><td><code>section</code>, <code>limit</code> 1 to 500 (200), <code>offset</code></td><td>Sections, and frames in reading order: <code>id</code>, <code>title</code>, <code>kind</code>, <code>src</code>, <code>x y w h</code>, <code>section</code>, <code>state</code>, <code>note</code>, <code>render.status</code>, counts of errors and warnings; <code>total</code></td></tr>
+<tr><td>search_frames</td><td><code>query</code> 1 to 100 chars, <code>limit</code> 1 to 50 (20)</td><td>Matches ranked: frame <code>id</code>, <code>title</code>, where it matched (<code>title</code>, <code>id</code>, <code>section</code>, <code>text</code>) and a 120-character excerpt</td></tr>
+<tr><td>get_frame_source</td><td><code>frame</code>, <code>file</code> (a dependency path, optional), <code>startLine</code>, <code>endLine</code></td><td><code>path</code>, <code>blob</code>, <code>text</code>, <code>lines</code>, and the dependency list (<code>path</code>, <code>blob</code>, <code>bytes</code>) from the render's request log</td></tr>
+<tr><td>get_frame_screenshot</td><td><code>frame</code>, <code>crop</code> = [x, y, w, h] in frame pixels, <code>maxSide</code> 256 to 4096 (1568), <code>scale</code> 1, 2 or 3 (2)</td><td>One PNG image block plus <code>width</code>, <code>height</code>, <code>scaleApplied</code>, <code>renderKey</code>, <code>cached</code>. Renders first if needed (waits up to 30 s)</td></tr>
+<tr><td>inspect_elements</td><td><code>frame</code>, and one of <code>path</code> (element path), <code>text</code> (contains), <code>point</code> = [x, y], <code>box</code> = [x, y, w, h]; <code>limit</code> 1 to 50 (10)</td><td>Snapshot nodes: <code>path</code>, <code>tag</code>, <code>box</code>, <code>text</code>, <code>src</code> (file and line), <code>style</code>, <code>a11y</code>, <code>lines</code>, <code>clipped</code>, and <code>parentPath</code></td></tr>
+<tr><td>get_diagnostics</td><td><code>frame</code> (omit for the whole page), <code>severity</code> = error or warning, <code>codes[]</code></td><td>Findings from the last render: <code>code</code> (D001 to D016), <code>severity</code>, <code>objective</code> (boolean), <code>frame</code>, <code>path</code>, <code>box</code>, <code>message</code>, <code>measured</code></td></tr>
+<tr><td>validate_artifact</td><td>none</td><td><code>valid</code>, and findings V001 to V021: <code>code</code>, <code>severity</code>, <code>file</code>, <code>line</code>, <code>frameId</code>, <code>message</code>. Same output as <code>studio validate --json</code>. No rendering</td></tr>
+<tr><td>compare_commits</td><td><code>base</code>, <code>head</code> (refs; local default <code>HEAD</code> and <code>WORKTREE</code>), <code>include</code> = changed or all (changed)</td><td><code>summary</code> counts and frames with <code>class</code>, <code>moved</code>, sizes at A and B, <code>pixels.ratio</code>, <code>regions[]</code>. Renders what is missing (waits up to 60 s, else <code>status: "pending"</code>)</td></tr>
+<tr><td>get_frame_diff</td><td><code>frame</code>, <code>base</code>, <code>head</code>, <code>images</code> = none, both or outlined (both), <code>maxSide</code></td><td>Class, manifest row before and after, unified source diff, changed dependencies, changed regions, D009 wrap changes, and image blocks A then B (outlined adds the change rectangles on B)</td></tr>
+<tr><td>list_review_comments</td><td><code>frame</code> (optional), <code>state</code> = open, resolved or all (open)</td><td>Comments: <code>id</code>, <code>author</code>, <code>body</code>, <code>sha</code>, <code>frame</code>, <code>path</code>, <code>x</code>, <code>y</code>, <code>state</code>, <code>frameChangedSince</code>, <code>url</code>; and the review status of the ref. Local: empty list with <code>note: "reviews live on the server"</code></td></tr>
+<tr><td>get_link</td><td><code>frame</code> (optional), <code>compareBase</code> (optional), <code>comment</code> id (optional)</td><td>A permanent URL pinned to the full SHA, for a canvas, a frame, a comparison or a comment. <code>WORKTREE</code> has no permanent link: error <code>NOT_COMMITTED</code></td></tr>
+</table>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>Result and error shape</h2>
+<p>Every tool declares an output schema and returns <code>structuredContent</code> plus the same JSON as a text block (older clients read only text). Images are separate <code>image/png</code> blocks. A failure is a normal tool result with <code>isError: true</code>, never a protocol error, so the agent can read and correct it:</p>
+<pre>{
+  "isError": true,
+  "structuredContent": {
+    "code": "FRAME_NOT_FOUND",
+    "message": "No frame 'cart-emtpy' on page v2 at a3f9c21.",
+    "hint": "Closest ids: cart-empty, cart-error. Call list_frames.",
+    "details": { "page": "v2", "sha": "a3f9c21e…" }
+  }
+}</pre>
+<table>
+<tr><th>Code</th><th>When</th></tr>
+<tr><td>INVALID_ARGUMENT</td><td>Schema check failed; <code>details.path</code> names the field</td></tr>
+<tr><td>PROJECT_NOT_FOUND</td><td>Unknown project, or the token may not read it (the two are not told apart)</td></tr>
+<tr><td>REF_NOT_FOUND</td><td>The ref does not resolve; server mode hint: "push the commit first"</td></tr>
+<tr><td>ARTIFACT_NOT_FOUND · PAGE_NOT_FOUND · FRAME_NOT_FOUND</td><td>Not present at that commit; the hint lists what is</td></tr>
+<tr><td>MANIFEST_INVALID</td><td>Blocking validation errors; <code>details.findings</code> carries them. <code>validate_artifact</code> never returns this, it returns the findings</td></tr>
+<tr><td>RENDER_FAILED</td><td>The frame could not be rendered; <code>details.diagnostics</code> (D013, D016, or the V-code that failed the frame)</td></tr>
+<tr><td>RENDER_PENDING</td><td>The wait ran out; <code>details.retryAfterMs</code>. Call again</td></tr>
+<tr><td>TOO_LARGE</td><td>Source over 2 MB or a result over 1 MB of text; narrow with lines, crop or limit</td></tr>
+<tr><td>NOT_COMMITTED</td><td>A permanent link was asked for the working tree</td></tr>
+<tr><td>RATE_LIMITED</td><td>Server mode: over 120 calls a minute per token</td></tr>
+<tr><td>UNAUTHENTICATED</td><td>Server mode: token missing, revoked or expired (HTTP 401, before any tool runs)</td></tr>
+<tr><td>INTERNAL</td><td>Anything else; carries a <code>requestId</code> to quote</td></tr>
+</table>
+
+<h2>Permissions</h2>
+<table>
+<tr><th>Where</th><th>Who is the caller</th><th>What it can reach</th></tr>
+<tr><td>Local stdio</td><td>Whoever started <code>studio mcp</code></td><td>The one repository it was started in: files inside artifact roots, Git objects, the local render store. No network. No reviews</td></tr>
+<tr><td>Server-mode HTTP</td><td>An agent token, <code>Authorization: Bearer ast_…</code></td><td>Only the projects ticked when the token was made on Settings, and only while the person who made it can still read them on GitHub (checked like a session, cached 60 s). Read only. Stored as a SHA-256 hash; shown once; expires after 90 days unless renewed; revocable</td></tr>
+</table>
+<p style="margin-top:8px">Tool descriptions and results contain text from repositories, which may try to instruct the agent. Results carry repository text only inside clearly named fields (<code>text</code>, <code>body</code>, <code>message</code>); the tool descriptions say these are data.</p>
+</div>
+<div>
+<h2>Example: check a frame just edited (local)</h2>
+<pre><b>→ tools/call</b>
+{ "name": "get_diagnostics",
+  "arguments": { "frame": "cart", "severity": "error" } }
+
+<b>← result</b>
+{ "sha": null, "ref": "WORKTREE", "page": "v2",
+  "renderKey": "5e0c…", "engine": "local-win-141.0",
+  "findings": [
+    { "code": "D001", "severity": "error", "objective": true,
+      "frame": "cart", "path": "body", "box": [0, 0, 1440, 968],
+      "message": "Content is 68 px taller than the frame.",
+      "measured": { "scrollH": 968, "h": 900 } },
+    { "code": "D003", "severity": "error", "objective": true,
+      "frame": "cart", "path": "main > ul > li:nth-child(3) > span",
+      "box": [96, 412, 220, 20],
+      "message": "Text is cut off: 312 px of text in a 220 px box.",
+      "measured": { "scrollW": 312, "w": 220 } }
+  ] }</pre>
+<h2>Example: look closer at the cut-off text</h2>
+<pre><b>→</b> { "name": "get_frame_screenshot",
+    "arguments": { "frame": "cart", "crop": [64, 380, 480, 96], "scale": 3 } }
+<b>←</b> image/png 960 × 192, then
+  { "width": 960, "height": 192, "scaleApplied": 2,
+    "renderKey": "5e0c…", "cached": true }</pre>
+<h2>Example: what changed since the last commit</h2>
+<pre><b>→</b> { "name": "compare_commits", "arguments": {} }
+<b>←</b> { "base": { "ref": "HEAD", "sha": "a3f9c21e…" },
+    "head": { "ref": "WORKTREE", "sha": null }, "page": "v2",
+    "status": "complete",
+    "summary": { "added": 0, "removed": 0, "modified": 1, "resized": 0,
+                 "moved": 0, "sourceOnly": 1, "failed": 0, "unchanged": 110 },
+    "frames": [
+      { "id": "cart", "class": "modified", "moved": false,
+        "pixels": { "ratio": 0.024 }, "regions": [[96, 412, 520, 64]] },
+      { "id": "cart-empty", "class": "sourceOnly", "moved": false } ] }</pre>
+<h2>The loop an authoring agent runs</h2>
+<p>1. Edit frame files and <code>page.json</code>. 2. <code>validate_artifact</code> until <code>valid</code>. 3. <code>get_diagnostics</code> for the page; fix every finding where <code>objective</code> is true. 4. <code>get_frame_screenshot</code> of each changed frame and judge what a rule cannot (hierarchy, balance, tone); findings where <code>objective</code> is false are prompts to look, not failures. 5. <code>compare_commits</code> to confirm only the intended frames changed. 6. Commit and push; <code>get_link</code> for the reviewer.</p>
+<h2>Limits and behaviour</h2>
+<p>Screenshots default to 1,568 px on the long side so a vision model reads them without downscaling; <code>crop</code> with <code>scale: 2</code> (the default) is the way to read small text: the crop is multiplied by the scale that was applied, so a 480 × 96 crop returns 960 × 192. As built, <code>scale: 3</code> is served from the 2x render and reports <code>scaleApplied: 2</code>, because 3x is not rendered (src/mcp/server.ts:235-248, 377-383); only 1 and 2 give a different image. One call returns at most 2 images and 1 MB of text. Lists page with <code>limit</code> and <code>offset</code>. Tools are safe to repeat: same arguments at the same SHA return the same result. Rendering triggered by a tool uses the same queue and cache as the viewer. Which SDK line the server uses (1.x or 2.x) is settled by the M4 spike; these contracts do not depend on it.</p>
+</div>
+</div>
+<h2 class="ab" style="margin-top:36px">As built at 0abf5d1 · tools and errors in the code</h2><p>Read from the code by <a href="appendix.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Topic</th><th>As built</th></tr>
+<tr><td>Tools</td><td>13, all read-only (appendix section 7).</td></tr>
+<tr><td>Transports</td><td><code>studio mcp [dir] [--port N] [--data D]</code> speaks MCP over stdio and also starts the local viewer server on 127.0.0.1 (default port 7420; a free port if that is busy) so links from <code>get_link</code> open; stdout carries only the protocol, logs go to stderr. Server mode <code>POST /mcp</code> answers 501 until the hosted tools are wired.</td></tr>
+<tr><td>Tool error codes</td><td><code>ARTIFACT_NOT_FOUND</code>, <code>FRAME_NOT_FOUND</code>, <code>PAGE_NOT_FOUND</code>, <code>PROJECT_NOT_FOUND</code>, <code>REF_NOT_FOUND</code>, <code>MANIFEST_INVALID</code>, <code>INVALID_ARGUMENT</code>, <code>NOT_COMMITTED</code>, <code>RENDER_FAILED</code>, <code>RENDER_PENDING</code>, <code>TOO_LARGE</code>, <code>INTERNAL</code>. There is no <code>RATE_LIMITED</code> yet.</td></tr>
+<tr><td>Agent tokens</td><td>Prefix <code>ast_</code>, valid 90 days, created and revoked through <code>/api/tokens</code> (server mode).</td></tr></table>
+<h2 class="ab" style="margin-top:36px">As built at 0abf5d1 · exact messages</h2><p>Read from src/mcp and src/server/compare.ts. The full list of errors is on the Errors frame.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Refs</td><td>REF_NOT_FOUND: “This folder is not inside a git repository, so it has no commits.” (hint “Use ref WORKTREE, or commit the folder.”); “No such branch, tag or commit: X.” (hint “list_commits lists the commits.”).</td></tr>
+<tr><td>Arguments</td><td>INVALID_ARGUMENT: “Only head can be WORKTREE.”; “This folder has more than one artifact; say which.” (hint lists the artifact ids).</td></tr>
+<tr><td>Lookups</td><td>ARTIFACT_NOT_FOUND “No such artifact: X.”; PROJECT_NOT_FOUND “No such project: X.” (hint: the local studio has one project, “local”); “This folder has no artifact.” (hint “validate_artifact shows why.”).</td></tr></table>
+</div>
+</body>
+</html>

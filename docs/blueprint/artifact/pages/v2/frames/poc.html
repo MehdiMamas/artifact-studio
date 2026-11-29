@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>G · Proof-of-concept experiments</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</head>
+<body>
+<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" data-section="plan"  style="width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1398px;padding:48px 56px;background:var(--bg);color:var(--ink)">
+<p class="k">G · Proof-of-concept experiments · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Experiments that can change the plan</h1>
+
+<p style="max-width:1100px">Each experiment answers one question the design rests on, has a pass line decided now, and names what changes if it fails. E1, E3, E4 and E8 run in CI (scripts/e3.ts, e4.ts, e8.ts; determinism.yml for E1); E2, E5, E6 and E7 have not been run. They are small enough to run inside the milestone shown.</p>
+<table><tr><th></th><th>Question</th><th>Method</th><th>Pass</th><th>If it fails</th><th>When</th></tr>
+<tr><td>E1</td><td>Is a render the same picture every time?</td><td>Render 12 template frames 20 times each in the pinned image, on two different host machines; compare PNG SHA-256.</td><td>One hash per frame across all runs and both hosts.</td><td>Make "pixelmatch at threshold 0 finds zero changed pixels" the equality test in place of the file hash (decoded pixels, still no tolerance); record the cause (fonts, GPU raster) on <a href="render-spec.html">Rendering</a>.</td><td>M1</td></tr>
+<tr><td>E2</td><td>Does the snapshot describe the picture?</td><td>For 200 elements across the templates, draw each snapshot box over the PNG and compare with Chromium's own highlight.</td><td>Every box within 1 px.</td><td>Take boxes from <code>getBoxQuads</code> per element instead of the snapshot API; inspector ships after M3 if still off.</td><td>M1</td></tr>
+<tr><td>E3</td><td>Can the divider move without layout?</td><td>Two 2880 × 1800 images, scripted 10 s drag, Chromium trace.</td><td>No Layout event; no frame over 16 ms at 1440 × 900 at 2× (as built the script counts frames over 17.5 ms, because a 60 Hz frame is 16.7 ms; the cut must match the <code>at</code> parameter, and a bad <code>at</code> falls back to 50).</td><td>Draw both images on one 2D canvas and repaint the cut; same behaviour, different technique.</td><td>M2</td></tr>
+<tr><td>E4</td><td>Does a plain DOM canvas hold 5,000 frames?</td><td>Generated 5,000-frame page, scripted pan and zoom path, element counter and frame times.</td><td>At most 300 elements alive; median 30 frames a second or better; at least 50 distinct image URLs in use (as built 5,000 frames by default, E4_FRAMES, on a 10-wide grid; the run fails if any of the three is missed).</td><td>The fallback in <a href="decisions.html">decision 3</a>: frame images drawn on a 2D canvas, overlays stay in the DOM.</td><td>M2, repeated in M7</td></tr>
+<tr><td>E5</td><td>Is a partial clone fast enough for old commits?</td><td>Bare <code>--filter=blob:none</code> clone of a repository with 500 commits; time <code>git cat-file --batch</code> for one artifact at 20 random commits, cold and warm.</td><td>Cold under 5 s per commit, warm under 300 ms.</td><td>Fetch blobs for the artifact root at index time (<code>git fetch</code> with a path-limited filter) so opening never waits on GitHub.</td><td>M5 (local repositories need no clone)</td></tr>
+<tr><td>E6</td><td>Is PlantUML safe and fast enough?</td><td>Pinned jar with the sandbox security profile and no network; render 20 diagrams; try <code>!include</code> of a file outside the artifact.</td><td>Under 3 s per diagram warm; the include is refused.</td><td>Keep <code>.puml</code> out of v1; diagrams are authored as SVG or HTML frames.</td><td>M1</td></tr>
+<tr><td>E7</td><td>Which MCP SDK line?</td><td>Build <code>list_frames</code> and <code>get_frame_screenshot</code> on SDK v1 and on v2; connect from two agent clients over stdio and Streamable HTTP.</td><td>Both tools work in both clients on the chosen line.</td><td>Stay on v1 (the line most clients were built against) and note the reason on <a href="mcp.html">MCP tools</a>.</td><td>M4, one day</td></tr>
+<tr><td>E8</td><td>Is pixel comparison fast enough?</td><td>pixelmatch on 100 pairs of 2880 × 1800 PNG, 10% of them different.</td><td>Under 150 ms a pair; equal hashes skip it entirely.</td><td>Swap in odiff behind the same function; nothing else changes.</td><td>M3</td></tr></table>
+<h2>The first proof: two commits and the divider (end of M2)</h2>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div><ol>
+<li>In an empty Git repository, an agent with only this canvas's <a href="format.html">format frame</a> writes <code>blueprint/artifact.json</code>, one page and three HTML frames.</li>
+<li>The agent runs <code>studio validate blueprint</code> until it prints no errors, then <code>studio render blueprint</code> and reads the diagnostics.</li>
+<li>The agent commits. This is commit A.</li>
+<li>The agent changes one frame's text and colour, adds a fourth frame, deletes one, and commits. This is commit B.</li>
+<li>A person runs <code>studio serve</code> and opens the address it prints (<code>http://127.0.0.1:&lt;port&gt;</code>).</li>
+<li>They pick A and B. The list shows 1 modified, 1 added, 1 removed, 1 unchanged.</li>
+<li>They open the modified frame and drag the divider from one side to the other.</li>
+</ol></div>
+<div><p><b>It counts as proven when</b></p><ul>
+<li>Steps 1 to 4 need no help from a person and no tool besides files, Git and <code>studio</code>.</li>
+<li>Step 6 shows exactly those four classes.</li>
+<li>In step 7 the two pictures stay still and only the cut moves (asserted by the E3 test, and seen by the owner).</li>
+<li>Checking out commit A again and rendering gives the same PNG hashes as before.</li>
+</ul><p style="color:var(--muted)">What this does not prove: GitHub access, many users, large canvases, reviews. Those are M5 to M7. The interactive frame <a href="slider-prototype.html">divider prototype</a> on this canvas is a drawing of the interaction, not this proof.</p></div></div>
+
+<h2 style="margin-top:36px">CI facts As built at 0abf5d1</h2><p>From <code>.github/workflows/ci.yml</code>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Image</td><td>mcr.microsoft.com/playwright:v1.65.1-noble-amd64, pinned by digest, run with <code>--ipc=host</code> (Chromium needs shared memory).</td></tr>
+<tr><td>Limits</td><td>timeout-minutes 15; Node 24; XDG_CACHE_HOME=/__w/.studio-cache.</td></tr>
+<tr><td>Java</td><td>Installs <code>default-jre-headless</code>; no Java version is pinned (the distro default).</td></tr>
+<tr><td>PlantUML jar cache</td><td>Path /__w/.studio-cache/artifact-studio, cache key <code>plantuml-1.2026.10</code>.</td></tr>
+<tr><td>Steps in order</td><td>typecheck, test, build, E3, E4, E8.</td></tr>
+</table>
+</div>
+</body>
+</html>

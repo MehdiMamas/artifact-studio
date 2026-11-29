@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F · Errors, events and observability</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{font:12px/1.5 var(--font-mono);white-space:nowrap}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div data-page="v1" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" style="position:relative;width:1400px;min-height:1870px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><a data-banner="superseded" data-href="v2-Errors.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
+<p class="k">F · Error model · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Errors: one shape, one code list, one screen each</h1>
+<p style="max-width:1180px">Three rules. A failure is as small as it can be: one bad frame never hides the other 111, one bad page never hides the artifact. Every failure the user can meet has a designed screen or banner with a next step. Nothing is retried silently for ever: each retry has a count, and the last failure is shown with the exact reason.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>HTTP error body</h2>
+<pre>HTTP/1.1 422
+Content-Type: application/json
+
+{ "error": {
+    "code": "MANIFEST_INVALID",
+    "message": "blueprint/pages/v2/page.json has 2 errors.",
+    "hint": "Fix the manifest and push again.",
+    "details": { "sha": "9d41e07…", "findings": [
+      { "code": "V006", "severity": "error",
+        "file": "blueprint/pages/v2/page.json", "line": 41,
+        "frameId": "cart", "message": "Frame id 'cart' is used twice." } ] },
+    "requestId": "req_01JDK3…" } }</pre>
+<p><code>code</code> is stable and is what clients switch on. <code>message</code> and <code>hint</code> are written for a person and may change. <code>requestId</code> appears in the server log line for the same request. MCP uses the same codes inside tool results (<a href="mcp.html">MCP contracts</a>).</p>
+</div>
+<div>
+<h2>Where failures are contained</h2>
+<table>
+<tr><th>Scope</th><th>Example</th><th>What still works</th></tr>
+<tr><td>Element</td><td>D003 text clipped</td><td>Everything. The frame shows a warning dot; the Inspect panel lists it</td></tr>
+<tr><td>Frame</td><td>D013 render timed out, V007 source missing</td><td>The frame box is drawn at its place with "Render failed" and the reason; class "failed" in comparisons; other frames unaffected</td></tr>
+<tr><td>Page</td><td>V005 page.json missing</td><td>Other pages open. This page shows the invalid-manifest screen</td></tr>
+<tr><td>Commit</td><td>V001 artifact.json is not JSON</td><td>Other commits open. The commit has "!" in History and cannot be compared</td></tr>
+<tr><td>Project</td><td>Clone failed, access removed</td><td>Other projects. The project row shows the state and a retry</td></tr>
+<tr><td>Service</td><td>GitHub is down</td><td>Everything already fetched and rendered stays viewable; a banner says new commits are delayed</td></tr>
+</table>
+</div>
+</div>
+
+<h2>Code list</h2>
+<table>
+<tr><th>Code</th><th>HTTP</th><th>Cause</th><th>What the user sees</th><th>Retry</th></tr>
+<tr><td>UNAUTHENTICATED</td><td>401</td><td>No session, session expired (30 days idle), or the GitHub authorisation was revoked</td><td><a href="screen-session-expired.html">Session expired</a>: "Sign in again" returns to the same URL</td><td>After sign-in, the failed request is repeated once</td></tr>
+<tr><td>BAD_CSRF</td><td>403</td><td>State-changing request without a valid <code>X-Studio-Csrf</code></td><td>The page reloads <code>/api/me</code> and repeats once; then "Reload the page"</td><td>Once</td></tr>
+<tr><td>PROJECT_NOT_FOUND</td><td>404</td><td>The repository is unknown, not connected, or the signed-in user cannot read it on GitHub. Deliberately one answer for all three</td><td><a href="screen-denied.html">No access</a>: names the repository from the URL only, says who can grant access</td><td>None</td></tr>
+<tr><td>REF_NOT_FOUND</td><td>404</td><td>Branch deleted, SHA not in the clone (force-pushed away, or not pushed)</td><td>Banner "Commit a1b2c3d is not in this repository any more" with "Open main"</td><td>One fetch, then the banner</td></tr>
+<tr><td>ARTIFACT_NOT_FOUND</td><td>404</td><td>No <code>artifact.json</code> with that id at the commit</td><td><a href="screen-artifacts-missing.html">No artifacts on this branch</a>, with the last commit that had one</td><td>None</td></tr>
+<tr><td>PAGE_NOT_FOUND</td><td>404</td><td>The page id is not in <code>artifact.json</code> at the commit</td><td>Banner "This page does not exist at a1b2c3d", page picker open</td><td>None</td></tr>
+<tr><td>FRAME_NOT_FOUND</td><td>404</td><td>The frame id is not on the page at the commit</td><td>Canvas opens without a selection, toast "Frame cart-promo is not in this commit" with "Find it in History"</td><td>None</td></tr>
+<tr><td>MANIFEST_INVALID</td><td>422</td><td>Artifact- or page-scope validation errors (V001 to V006, V020). Frame-scope errors (V007, V009, V010, V012 to V017, V021) never return this: the snapshot is 200 and only that frame is <code>failed</code></td><td><a href="screen-manifest-invalid.html">Invalid manifest</a>: findings with file and line, link to the last valid commit</td><td>None; a new commit fixes it</td></tr>
+<tr><td>INVALID_ARGUMENT</td><td>400</td><td>Query or body fails its schema</td><td>Never from the viewer's own links; a hand-edited URL gets "This link is not valid" with "Open the canvas"</td><td>None</td></tr>
+<tr><td>RENDER_PENDING</td><td>409</td><td>An action needs renders that are not finished (approve, compare image)</td><td>The button is disabled with "Rendering 38 of 112 frames"</td><td>Automatic when <code>render.progress</code> completes</td></tr>
+<tr><td>RENDER_FAILED</td><td>200, inside the frame row</td><td>D013, D016, a frame-scope validation error, a compile failure (V021) or <code>store_full</code> (disk over 95%, see Deploy)</td><td><a href="screen-render-failed.html">Render failed</a> on the frame, with reason, log lines and "Retry render"</td><td>Timeout or engine crash: once automatically. Others: by button</td></tr>
+<tr><td>REPO_SYNCING</td><td>409</td><td>First clone not finished</td><td>Project row "Cloning… 40%"; opens by itself when ready</td><td>Automatic on <code>repo.sync</code></td></tr>
+<tr><td>GITHUB_UNAVAILABLE</td><td>503</td><td>GitHub API or Git fetch fails or times out (10 s)</td><td>Banner "GitHub is not answering. Showing what was fetched at 10:12." Viewing continues</td><td>3 tries: after 1 s, 4 s, 16 s; then every 5 minutes</td></tr>
+<tr><td>INSTALLATION_GONE</td><td>404</td><td>The App was uninstalled or suspended, or the repository was removed from it</td><td>No access screen; the project is marked "disconnected" for others, data kept 30 days then deleted</td><td>None</td></tr>
+<tr><td>TOO_LARGE</td><td>413</td><td>Source file over 2 MB, comment over 4,000 characters (more than 5,000 frames on a page is V003, so MANIFEST_INVALID)</td><td>Inline message at the control naming the limit</td><td>None</td></tr>
+<tr><td>RATE_LIMITED</td><td>429</td><td>More than 600 requests or 30 comments a minute</td><td>Toast "Too many requests. Trying again in 12 s"</td><td>Once, after <code>Retry-After</code></td></tr>
+<tr><td>CONFLICT</td><td>409</td><td>A comment was resolved or reopened by someone else since it was loaded (<code>PATCH</code> sends <code>expectedState</code>; a mismatch is 409)</td><td>The comment reloads with "Updated by someone else"</td><td>None</td></tr>
+<tr><td>INTERNAL</td><td>500</td><td>A bug</td><td>Banner "Something went wrong on our side" with the request id and "Reload"</td><td>GET requests once after 1 s</td></tr>
+</table>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>Background work that fails</h2>
+<table>
+<tr><th>Job</th><th>Attempts</th><th>After the last failure</th></tr>
+<tr><td>clone, fetch</td><td>3, backoff 1 s, 4 s, 16 s</td><td>Project <code>syncState: "error"</code> with the Git message; retried on the next push or by "Retry"</td></tr>
+<tr><td>render</td><td>2 (second only after a timeout, D013, or an engine crash, D016)</td><td>Render row <code>failed</code> with diagnostics; never retried on its own again for that render key</td></tr>
+<tr><td>compare</td><td>2</td><td>Comparison shows "Could not compare" with the reason; frames are still listed by source change</td></tr>
+<tr><td>webhook</td><td>GitHub redelivers; deliveries are deduplicated by <code>X-GitHub-Delivery</code></td><td>A missed push is healed by the next push, and by a fetch of every connected repository every 6 hours</td></tr>
+</table>
+<p style="margin-top:8px">Jobs that were running when the process stopped are put back to queued at start-up. The job table and its states are on <a href="performance.html">Performance, cache and jobs</a>.</p>
+</div>
+<div>
+<h2>In the browser</h2>
+<p>A lost connection shows a thin top banner "Offline. Showing what is loaded." Images and snapshots already loaded keep working (they are immutable and cached); actions that write are disabled, not queued. A comment being typed is kept in <code>sessionStorage</code> under the frame and SHA and restored after sign-in or reload. A React error boundary around each panel shows "This panel failed to load" with "Reload panel", so a bug in the inspector never takes the canvas down.</p>
+<h2>Logging</h2>
+<p>One JSON line per request and per job to standard output: time, level, <code>requestId</code>, route, status, duration, user id, repository id, error code. Never logged: tokens, cookies, webhook bodies, frame source, comment text. Logs rotate at 50 MB, 14 days kept. Errors with code INTERNAL also write the stack. No third-party error service in v1.</p>
+</div>
+</div>
+</div>
+</body>
+</html>

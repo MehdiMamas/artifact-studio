@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UML state machine · render job</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</head>
+<body>
+<div data-page="v1" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" data-section="flows" data-diagram="state" style="width:1100px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;position:relative;height:640px;background:var(--bg);color:var(--ink)"><a data-banner="superseded" data-href="v2-StateRender.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
+<div style="position:absolute;left:28px;top:22px;right:28px"><p class="k" style="color:var(--muted)">B · UML state machine · render of one frame · v1 · created 2026-11-28 · updated 2026-11-28</p><h1 style="font-size:24px;margin:0 0 6px">UML state machine: one render (a frame at one render key)</h1><p style="margin:0;max-width:1020px;font-size:12.5px;line-height:1.45;color:var(--muted)">A render belongs to a render key, not to a commit: two commits that did not touch a frame share one render. The state is the <code>renders.state</code> column. A dashed red border is a failure state.</p></div>
+<div data-node="queued" style="position:absolute;left:60px;top:170px;width:190px;height:64px;box-sizing:border-box;padding:6px 9px;background:var(--surface);border:2px solid var(--border);border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:11.5px;line-height:1.3;color:var(--ink);overflow:hidden"><b style="font-weight:600">queued</b><span style="color:var(--muted);font-size:10.5px">job row exists</span></div>
+<div data-node="rendering" style="position:absolute;left:330px;top:170px;width:190px;height:64px;box-sizing:border-box;padding:6px 9px;background:var(--surface);border:2px solid var(--border);border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:11.5px;line-height:1.3;color:var(--ink);overflow:hidden"><b style="font-weight:600">rendering</b><span style="color:var(--muted);font-size:10.5px">Chromium page open</span></div>
+<div data-node="ok" style="position:absolute;left:640px;top:120px;width:190px;height:64px;box-sizing:border-box;padding:6px 9px;background:var(--surface);border:2px solid var(--border);border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:11.5px;line-height:1.3;color:var(--ink);overflow:hidden"><b style="font-weight:600">ok</b><span style="color:var(--muted);font-size:10.5px">PNG and snapshot stored</span></div>
+<div data-node="failed" data-edge style="position:absolute;left:640px;top:270px;width:190px;height:64px;box-sizing:border-box;padding:6px 9px;background:color-mix(in srgb,var(--error) 14%,var(--surface));border:2px solid var(--error);border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:11.5px;line-height:1.3;color:var(--ink);overflow:hidden"><b style="font-weight:600">failed</b><span style="color:var(--muted);font-size:10.5px">diagnostic kept, no image</span></div>
+<svg role="img" aria-label="From queued to rendering" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--border);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateRender-37" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--border);stroke:none"/></marker></defs><path d="M 253.0 202.0 L 327.0 202.0" marker-end="url(#ar-StateRender-37)"/></svg>
+<span style="position:absolute;left:220px;top:193px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--muted)"><span style="background:var(--bg);padding:0 3px">worker claims job</span></span>
+<svg role="img" aria-label="From rendering to ok" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--border);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateRender-38" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--border);stroke:none"/></marker></defs><path d="M 523.0 186.2 L 637.0 167.8" marker-end="url(#ar-StateRender-38)"/></svg>
+<span style="position:absolute;left:510px;top:168px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--muted)"><span style="background:var(--bg);padding:0 3px">settled in 10 s</span></span>
+<svg role="img" aria-label="From rendering to failed" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--error);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateRender-39" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--error);stroke:none"/></marker></defs><path d="M 523.0 233.6 L 637.0 270.4" marker-end="url(#ar-StateRender-39)"/></svg>
+<span style="position:absolute;left:510px;top:243px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--error)"><span style="background:var(--bg);padding:0 3px">D013, D016, twice</span></span>
+<svg role="img" aria-label="From failed to queued" width="1100" height="640" viewBox="0 0 1100 640" style="position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--border);stroke-width:1.6;pointer-events:none"><defs><marker id="ar-StateRender-40" orient="auto" markerWidth="6" markerHeight="6" refX="4" refY="2.5"><path d="M0 0 L5 2.5 L0 5 Z" style="fill:var(--border);stroke:none"/></marker></defs><path d="M 637.0 285.1 L 253.0 218.9" marker-end="url(#ar-StateRender-40)"/></svg>
+<span style="position:absolute;left:375px;top:243px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--muted)"><span style="background:var(--bg);padding:0 3px">Retry render</span></span>
+<div style="position:absolute;left:28px;right:28px;top:380px"><table><tr><th>From</th><th>Event</th><th>To</th><th>What the person sees</th></tr><tr><td>(none)</td><td>Commit opened or pushed and no row for this render key</td><td>queued</td><td>Grey placeholder with the frame title</td></tr><tr><td>queued</td><td>Worker claims the job (frames in view first)</td><td>rendering</td><td>Placeholder with a moving bar</td></tr><tr><td>rendering</td><td>Page settled; PNG at 3 sizes and snapshot written</td><td>ok</td><td>The image; diagnostics count if any</td></tr><tr><td>rendering</td><td>Timeout (D013) or crash (D016): retried once, then</td><td>failed</td><td>Red "Render failed" card with the reason and Retry</td></tr><tr><td>rendering</td><td>Server restart</td><td>queued</td><td>Nothing: the row is re-queued at start-up</td></tr><tr><td>failed</td><td>Retry render pressed, or the engine is upgraded</td><td>queued</td><td>Placeholder again</td></tr><tr><td>ok</td><td>Never leaves: a render key is immutable. <code>studio gc</code> deletes rows no kept commit uses</td><td>(deleted)</td><td>Nothing</td></tr></table></div>
+</div>
+</body>
+</html>
