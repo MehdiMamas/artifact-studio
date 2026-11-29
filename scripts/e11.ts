@@ -118,6 +118,7 @@ try {
 } catch (e) {
   failed = true;
   console.error(await fetch(`${url}api/repos/local/fixture/artifacts/fixture/reviews?ref=HEAD`).then((r) => r.text()).catch(String));
+  if (current) console.error("alerts:", await current.locator("[role=alert]").allInnerTexts().catch(String));
   if (shots && current) await current.screenshot({ path: join(shots, "failure.png") }).catch(() => {});
   console.error(e instanceof Error ? e.message : e);
 } finally {
