@@ -1,0 +1,437 @@
+{
+ "set": 2,
+ "sha": "0abf5d1",
+ "canvas": "e45e924",
+ "results": [
+  {
+   "id": "u2-01",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-AppendixData constants / v2-UiComponents rail",
+   "missing": "No sentence that sections start collapsed above 300 frames; constants ROW 32, OVERSCAN 8, COLLAPSE_ABOVE 300 are on the canvas and the taker inferred correctly.",
+   "correct_fact": "Sections collapsed when frames > 300; 32 px rows, 8 overscan (src/web/App.tsx:11-14,357).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-02",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Endpoints search row",
+   "missing": "Missing: previous request aborted, text trimmed and cut to 100.",
+   "correct_fact": "Debounce 150 ms, abort previous, q.trim().slice(0,100), maxLength 100 (src/web/App.tsx:122-126,387).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-03",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Endpoints events row",
+   "missing": "SSE batching every 100 ms and the once-per-id 150 ms debounced render call are not stated.",
+   "correct_fact": "Batch 100 ms (App.tsx:111); render call debounced 150 ms once per frame id (App.tsx:151-160).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-04",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-UiComponents canvas states",
+   "missing": "Drawn state of ok, failed, queued rectangles is not on the canvas; the tier thresholds are right.",
+   "correct_fact": "Rect alpha 0.4 ok, 0.5 failed, 1 queued, fills muted/error/line (src/web/Canvas.tsx:133-135); tiers 256 / frame width (Canvas.tsx:109).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-05",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-AppendixData compare screen",
+   "missing": "1 s re-poll of a pending compare and 300 ms refresh after a compare event not stated.",
+   "correct_fact": "compare.tsx:90 (1000 ms), :105 (300 ms).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-06",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "v2-ScreenManifestInvalid",
+   "missing": "The 'Invalid manifest' screen is a To-be hosted design (table of findings, link to last valid commit) with no planned/built label, so the taker took it as built. As built the viewer shows title 'This artifact is not valid' (422) or 'Could not open the artifact', max 8 findings.",
+   "correct_fact": "src/web/App.tsx:95 (.slice(0,8)).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-07",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-08",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-AppendixData CLI exit table",
+   "missing": "Exact 'no artifact.json found' message and stderr/--json split not stated.",
+   "correct_fact": "src/cli/index.ts:154; unpinned note when engine id starts local-.",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-09",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-AppendixData section 11",
+   "missing": "Answer omitted exit 2 for a thrown error, that warnings alone do not fail, and the --json shape. The exit table is on the canvas (taker miss).",
+   "correct_fact": "src/cli/index.ts:159-194.",
+   "taker_miss": true
+  },
+  {
+   "id": "u2-10",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Endpoints / Routes",
+   "missing": "Malformed link answer (404 'No such link.') and accepted forms c/<40 hex>, compare/<a|none>...<b>, optional /f/<frame> not stated.",
+   "correct_fact": "src/server/app.ts:425-433.",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-11",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Errors / v2-Endpoints compare rows",
+   "missing": "Non-git folder behaviour is not stated, so nobody can build the 409 path or the empty commits list.",
+   "correct_fact": "409 not_a_repository 'This folder is not inside a git repository, so there is nothing to compare.' (src/server/compare.ts:78); /commits returns {git:false,dirty:false,commits:[]} (:238); MCP REF_NOT_FOUND hint 'Use ref WORKTREE, or commit the folder.' (src/mcp/server.ts:108).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-12",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Errors / v2-Endpoints compare",
+   "missing": "WORKTREE as the older side and unknown commit statuses missing.",
+   "correct_fact": "400 bad_ref 'Only the newer side can be the working tree.' (src/server/compare.ts:84); 404 not_found 'No such commit: <ref>' (:89); MCP INVALID_ARGUMENT 'Only head can be WORKTREE.' (src/mcp/server.ts:443).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-13",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Diffing classification table",
+   "missing": "Canvas has 8 classes and no 'pending' class; the taker's order omits it, and stats are said to be modified-only.",
+   "correct_fact": "Order failed, added, removed, resized, pending, modified, moved, source-only, unchanged (src/core/compare/compare.ts:48-58); pixel stats for ok+ok, same size, PNG on both, hash differs (:63).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-14",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Diffing algorithm",
+   "missing": "Missing: threshold 0 with antialiased counted, cell-doubling merge (about 16 px) down to 20 regions, whole frame changed on size mismatch, 500-pair cache.",
+   "correct_fact": "src/core/compare/compare.ts:62-63,76-100,121.",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-15",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "v2-Endpoints GET R/commits",
+   "missing": "Canvas says limit <= 100 and lists fields sha, parents, message, author, date, valid, changedFrames; code differs.",
+   "correct_fact": "limit 1-200, default 50, ref default HEAD; commit fields include kind (invalid|merge|first), frames, changed, side (src/server/compare.ts:226-240).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-16",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Performance cache / v2-Diffing",
+   "missing": "Cache-write condition and in-memory plan rules not on canvas; only the table key was given.",
+   "correct_fact": "Stored only when neither side is the working tree and nothing is queued, else status pending {done,total}; working-tree plan re-planned at most every 2 s; 50 commit plans in memory, oldest dropped; checkouts in <data>/checkouts (src/server/compare.ts:95-108,301,315-320).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-17",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Endpoints search row",
+   "missing": "As-built hit field list and ranking weights, Server-Timing header, FTS prefix terms.",
+   "correct_fact": "Response {q,total,frames[{id,title,section,w,h,field,snippet}]}; rank title 0, id 1, section 2, text 3 (src/server/app.ts:293-334).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-18",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Endpoints events row",
+   "missing": "Initial progress event on connect and event names progress/frame/compare as built (the taker gave the planned replay design).",
+   "correct_fact": "send progress {done,total} on connect; ': keep-alive' every 25 s (src/server/app.ts:440-454).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-19",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Endpoints webhook row",
+   "missing": "Canvas lists bad JSON before repeat delivery; code checks duplicate before JSON. The taker's claim that the appendix lists JSON, delivery, signature was not found (the appendix lists error ids only), so no real contradiction.",
+   "correct_fact": "Order: signature 401, delivery header 400, duplicate 200 {duplicate:true}, JSON 400; success 202; delivery id stored after success (src/server/github/app.ts:388-424).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-20",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-21",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-22",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Security",
+   "missing": "GitHub 403 rate-limit rule (retry-after, x-ratelimit-remaining 0, 'rate limit' text) gives GithubUnavailable and 503; 404 means no access.",
+   "correct_fact": "src/server/github/client.ts:125-130.",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-23",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Performance jobs",
+   "missing": "After a successful working-tree render that is already stale, the worker queues one ':again' render at priority 3, once per chain. Not on any frame; a rebuild would leave stale frames or loop.",
+   "correct_fact": "src/server/app.ts:124-135.",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-24",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "v2-Errors plan text / v2-Performance",
+   "missing": "Taker answered correctly, but the canvas contradicts itself: Errors says clone/fetch backoff 1 s, 4 s, 16 s and Performance says running rows go back to queued, while as built is 10 s, 20 s and a cut-short run counts as an attempt. The appendix-wins rule mitigates it; the plan text is not labelled planned.",
+   "correct_fact": "Backoff 5 << attempts s, 3 attempts; running rows return to queued and count (src/core/db/jobs.ts:77-85).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-25",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-26",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Operations installation events",
+   "missing": "installation_repositories as built: removal disconnects only the named repos.",
+   "correct_fact": "src/server/github/app.ts:402-421.",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-27",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-28",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-29",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-30",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-31",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Schema / v2-Performance cache",
+   "missing": "Taker says a failed render is a renders row with state failed; code never writes one. A failure leaves a snapshot_frames row with null renderKey and state failed; a hit needs the same engine, size, source blob, unchanged local deps and state ok, with a per-key in-process lock.",
+   "correct_fact": "src/core/render/cache.ts:28-57,91-94.",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-32",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-33",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-34",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-35",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-MCP tools",
+   "missing": "Exact INVALID_ARGUMENT message and hint listing artifact ids when several artifacts and none named (no match for it on the canvas).",
+   "correct_fact": "src/mcp/server.ts:118-126: 'This folder has more than one artifact; say which.' path [artifact].",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-36",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-37",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-38",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Security / v2-Deployment",
+   "missing": "How the token reaches git (http.extraheader Basic header, global/system config off, no prompt, 600 s timeout, token masked as *** in errors) is not on the canvas; security-relevant.",
+   "correct_fact": "git clone --bare --filter=blob:none, fetch --prune +refs/heads/*:refs/heads/* (src/core/git/mirror.ts:12-27).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-39",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  },
+  {
+   "id": "u2-40",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Deployment CI",
+   "missing": "Workflow triggers (src/core/render/**, scripts/determinism.ts, workflow, package-lock; dispatch), 12 frames x 20 on two runners, timeouts 20/15 min. Canvas M1 says a 30-frame set (a test goal, not the workflow).",
+   "correct_fact": "determinism.yml:1-14; ci.yml:9-16.",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-41",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Progress",
+   "missing": "Issue number tracking the hosted-viewer gap is not on the canvas; substance was right.",
+   "correct_fact": "Open issue #29 '[M5] Hosted mode has no viewer'; /api/local local only (src/server/app.ts:205-207,436; src/web/App.tsx:57).",
+   "taker_miss": false
+  },
+  {
+   "id": "u2-42",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": null,
+   "frame": null,
+   "missing": null,
+   "correct_fact": null,
+   "taker_miss": false
+  }
+ ],
+ "totals": {
+  "full": 16,
+  "partial": 24,
+  "miss": 2,
+  "excluded": 0,
+  "canvas_errors": 3,
+  "decision_gaps": 8,
+  "trivia": 16,
+  "taker_miss_count": 1
+ }
+}

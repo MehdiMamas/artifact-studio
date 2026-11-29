@@ -1,0 +1,301 @@
+{
+ "set": 2,
+ "sha": "0abf5d1",
+ "written": "2026-11-28",
+ "questions": [
+  {
+   "id": "u2-01",
+   "class": "UI",
+   "question": "A page has 450 frames. How does the left rail list them, and what is the default state of its sections?",
+   "answer": "Sections start collapsed when the page has more than 300 frames (COLLAPSE_ABOVE). The rail is a windowed list: rows are 32 px high and 8 extra rows are drawn above and below the visible window.",
+   "source": "src/web/App.tsx:11-14,357,374-375"
+  },
+  {
+   "id": "u2-02",
+   "class": "UI",
+   "question": "How does the search box talk to the server while the user types, and what are its input limits?",
+   "answer": "A request fires 150 ms after the last key, the previous request is aborted, and the text is trimmed and cut to 100 characters; the input itself has maxLength 100.",
+   "source": "src/web/App.tsx:122-126,387"
+  },
+  {
+   "id": "u2-03",
+   "class": "UI",
+   "question": "Render events arrive over SSE while the user watches. How often does the viewer apply them, and how does it ask for frames it can see?",
+   "answer": "Events are batched and applied every 100 ms. Visible frames whose status is still queued are requested through a render call debounced 150 ms, once per frame id.",
+   "source": "src/web/App.tsx:111,151-160"
+  },
+  {
+   "id": "u2-04",
+   "class": "UI",
+   "question": "On the canvas, which image size does a frame use, and what do ok, failed and queued frames look like when drawn only as rectangles?",
+   "answer": "Image size is thumb if the on-screen pixels (frame width x zoom x device pixel ratio) are 256 or fewer, 1x if they are up to the frame width, else 2x. Rectangles use alpha 0.4 for ok, 0.5 for failed, 1 for queued.",
+   "source": "src/web/Canvas.tsx:109,133"
+  },
+  {
+   "id": "u2-05",
+   "class": "UI",
+   "question": "What does the compare view do while a compare is still pending, and how does it refresh?",
+   "answer": "A pending compare is polled again every 1 s; the viewer also refreshes once 300 ms after a change. A frame in pending shows 'Waiting for the render...'.",
+   "source": "src/web/compare.tsx:90,105"
+  },
+  {
+   "id": "u2-06",
+   "class": "UI",
+   "question": "When the artifact fails validation, what does the viewer show, and how many findings?",
+   "answer": "Title 'This artifact is not valid' for a 422 (any other failure says 'Could not open the artifact'), with up to 8 findings shown as 'code file message'.",
+   "source": "src/web/App.tsx:95"
+  },
+  {
+   "id": "u2-07",
+   "class": "user tasks",
+   "question": "A user runs `studio serve ./docs` with no flags. Where does state go, and what exit code does a port of 70000 or a missing folder give?",
+   "answer": "Data goes to ~/.artifact-studio/<folder basename>-<first 8 hex of sha1 of the resolved path>. A missing folder, or a port that is not an integer from 0 to 65535, exits 2.",
+   "source": "src/cli/index.ts:85,90"
+  },
+  {
+   "id": "u2-08",
+   "class": "user tasks",
+   "question": "What exit codes does `studio render` give, and what does a folder with no artifact.json do?",
+   "answer": "Exit 1 if any frame failed or was stopped, or if no artifact.json was found (message 'no artifact.json found'). Per-frame lines go to stderr unless --json. The summary says '(unpinned)' when the engine id starts with local-.",
+   "source": "src/cli/index.ts:122-157 (message at 154)"
+  },
+  {
+   "id": "u2-09",
+   "class": "user tasks",
+   "question": "What exit codes does `studio validate` give?",
+   "answer": "2 for a missing folder or a thrown error; 1 if there is at least one error finding or no artifact was found at all; otherwise 0. Warnings alone do not fail it. --json prints {artifacts, errors, warnings, findings}.",
+   "source": "src/cli/index.ts:159-194 (message at 192)"
+  },
+  {
+   "id": "u2-10",
+   "class": "user tasks",
+   "question": "A user pastes a link /local/a/<artifact>/c/<sha> into the local viewer. What happens, and what does a malformed link give?",
+   "answer": "The server redirects to the viewer with compare=1 and that commit compared with nothing (every frame shows as added; the local viewer has no canvas at a commit). Accepted forms are c/<40 hex> and compare/<40 hex or none>...<40 hex>, with an optional /f/<frame>; anything else is 404 'No such link.'",
+   "source": "src/server/app.ts:425-433"
+  },
+  {
+   "id": "u2-11",
+   "class": "user tasks",
+   "question": "A user opens a folder that is not a git repository and asks for comparison, or asks an agent for a ref other than the working tree. What do they get?",
+   "answer": "A compare request answers 409 not_a_repository 'This folder is not inside a git repository, so there is nothing to compare.' The commits list returns {git:false, dirty:false, commits:[]}. MCP tools default to ref WORKTREE; another ref gives REF_NOT_FOUND with the hint 'Use ref WORKTREE, or commit the folder.'",
+   "source": "src/server/compare.ts:78; src/mcp/server.ts:108,132"
+  },
+  {
+   "id": "u2-12",
+   "class": "user tasks",
+   "question": "Someone compares commit A with the working tree, and someone else asks for the working tree as the older side. What happens to each, and to an unknown commit?",
+   "answer": "Working tree as the newer side (B) is allowed. As the older side it is 400 bad_ref 'Only the newer side can be the working tree.'; an unknown commit is 404 not_found 'No such commit: <ref>'.",
+   "source": "src/server/compare.ts:84,89"
+  },
+  {
+   "id": "u2-13",
+   "class": "server/API",
+   "question": "In what order is a frame classified in a compare, and which pairs get pixel statistics?",
+   "answer": "failed, added, removed, resized (w or h differ), pending (either side queued), modified (PNG hash differs, no tolerance), moved (x or y differ), source-only (render key or title/section/state/note differs), unchanged. Pixel stats only for pairs where both sides are ok, same size, both have a PNG, and the hashes differ.",
+   "source": "src/core/compare/compare.ts:48-60,63"
+  },
+  {
+   "id": "u2-14",
+   "class": "server/API",
+   "question": "How are changed pixels reported for a modified frame?",
+   "answer": "pixelmatch at threshold 0 with anti-aliased pixels counted; changed areas are merged on a grid of cells of about 16 frame pixels, at most 20 regions (the cell size doubles until 20 or fewer remain); different decoded sizes count the whole frame as changed. Pair stats are cached for 500 pairs, oldest dropped first.",
+   "source": "src/core/compare/compare.ts:62-63,76-100,121"
+  },
+  {
+   "id": "u2-15",
+   "class": "server/API",
+   "question": "What does GET commits accept and return?",
+   "answer": "limit is an integer 1-200 (default 50), ref defaults to HEAD, all (default false) lists beyond the first-parent line. Each commit has a kind (invalid, merge for more than one parent, first for no parent) and frame and changed counts from cached comparisons.",
+   "source": "src/server/compare.ts:226-240"
+  },
+  {
+   "id": "u2-16",
+   "class": "server/API",
+   "question": "When is a compare result cached, and how are the two sides' plans held in memory?",
+   "answer": "Written to the comparisons table (key repo, page, base tree, head tree, engine) only when neither side is the working tree and no frame is still queued; while any frame is queued the response is status pending with {done,total}. The working-tree plan is re-planned at most every 2 s; plans for commits stay in memory, at most 50 (oldest dropped); checkouts live in <data>/checkouts.",
+   "source": "src/server/compare.ts:95-108,301,315-320"
+  },
+  {
+   "id": "u2-17",
+   "class": "server/API",
+   "question": "How is search ranked, and what comes back?",
+   "answer": "Each word becomes a quoted prefix term in FTS5. Hits are ranked by field: title 0, id 1, section 2, text 3 (times 1e6, then the manifest index or text rank). q is 1-100 chars. Response {q,total,frames[{id,title,section,w,h,field,snippet}]} with a Server-Timing header; snippets come from snippet(frame_text, 2, ..., 12).",
+   "source": "src/server/app.ts:293-334 (310,327,331)"
+  },
+  {
+   "id": "u2-18",
+   "class": "server/API",
+   "question": "What keeps the local SSE stream alive, and what does a new client get on connect?",
+   "answer": "A ': keep-alive' comment every 25,000 ms; an initial progress event is sent on connect. Event names are progress, frame and compare.",
+   "source": "src/server/app.ts:438-454 (445)"
+  },
+  {
+   "id": "u2-19",
+   "class": "server/API",
+   "question": "A hosted webhook arrives. What is checked, in which order does it fail, and what does success return?",
+   "answer": "Valid X-Hub-Signature-256 (sha256= HMAC of the raw bytes) else 401 BAD_SIGNATURE; missing X-GitHub-Delivery is 400 NO_DELIVERY; an already-seen delivery id is 200 {duplicate:true}; invalid JSON is 400 BAD_JSON. Success is 202 and the delivery id is stored only after success so a failed delivery can be redelivered.",
+   "source": "src/server/github/app.ts:390-424"
+  },
+  {
+   "id": "u2-20",
+   "class": "server/API",
+   "question": "What do agent tokens look like, and what does POST /mcp do in server mode today?",
+   "answer": "Token is ast_ plus 32 random chars, shown once, only its hash stored, 90-day expiry, bound to 1-100 repo ids, and valid only for repos its creator can still read. POST /mcp is 401 without a valid token and 501 NOT_IMPLEMENTED 'Hosted MCP tools are not wired yet.' with one.",
+   "source": "src/server/github/app.ts:342,356-371"
+  },
+  {
+   "id": "u2-21",
+   "class": "server/API",
+   "question": "How long does a hosted session live, and how often is lastSeenAt written?",
+   "answer": "Idle limit 30 days, absolute limit 90 days (then the session is deleted); lastSeenAt is updated only when older than 3600 s. Cookie is __Host-studio, HttpOnly, SameSite=Lax, Secure.",
+   "source": "src/server/github/app.ts:18-23,115-119"
+  },
+  {
+   "id": "u2-22",
+   "class": "server/API",
+   "question": "How does hosted mode decide whether a user can still read a repo, and what happens on a GitHub rate limit?",
+   "answer": "Access results are cached 60 s per user and repo (a clock that moved backwards counts as expired). GitHub 404 means no access; a 403 means no access unless it is a rate limit (retry-after, x-ratelimit-remaining 0 or 'rate limit' text), which throws GithubUnavailable and gives 503 GITHUB_UNAVAILABLE.",
+   "source": "src/server/github/app.ts:159-171; src/server/github/client.ts:125-130"
+  },
+  {
+   "id": "u2-23",
+   "class": "background jobs",
+   "question": "A render job succeeds but the frame is stale again straight away. What does the worker do?",
+   "answer": "It queues one more render with the key suffixed ':again' at priority 3, once per chain (a key already ending in ':again' is not repeated, and only for working-tree jobs). Progress counts a job when it is ok or has used its attempts.",
+   "source": "src/server/app.ts:124-135"
+  },
+  {
+   "id": "u2-24",
+   "class": "background jobs",
+   "question": "What is the retry and backoff rule for jobs, and what happens to jobs that were running when the process stopped?",
+   "answer": "A failed run waits runAfter = now + (5 << attempts) seconds (10 s, then 20 s) and fails for good after 3 attempts; error text is cut to 2000 chars. On start, running rows return to queued; the cut-short run counts, and after 3 they fail with 'the process stopped during every attempt'.",
+   "source": "src/core/db/jobs.ts:77-85"
+  },
+  {
+   "id": "u2-25",
+   "class": "background jobs",
+   "question": "How does the hosted poller keep mirrors fresh, and when is a disconnected repo purged?",
+   "answer": "tick enqueues fetch jobs at priority 3 for ready repos with key poll:<id>:<floor(t/every)>, where every is 60 s, or 6 h when webhooks are enabled. Repos in state disconnected whose fetchedAt is older than 30 days are purged (files first, then the row); webhook_deliveries older than 7 days are deleted.",
+   "source": "src/server/github/app.ts:444-461"
+  },
+  {
+   "id": "u2-26",
+   "class": "background jobs",
+   "question": "What do push, installation and installation_repositories events each do?",
+   "answer": "push enqueues a fetch at priority 1 (key fetch:<repoId>:<delivery>). installation deleted or suspend marks it and disconnects its repos; unsuspend or created clears the flags and reconnects them (state ready plus a fetch). installation_repositories removal disconnects only the named repos.",
+   "source": "src/server/github/app.ts:402-421"
+  },
+  {
+   "id": "u2-27",
+   "class": "background jobs",
+   "question": "What does a render do on a timeout, a crash, and as routine hygiene?",
+   "answer": "Page settle limit 10 s (D013), hard kill 30 s; a settle timeout or process exit (D016) is retried once, then fails. The browser restarts every 200 frames; every 50th frame is rendered twice and a differing PNG adds D014.",
+   "source": "src/core/render/render.ts:25-30,221-226,440"
+  },
+  {
+   "id": "u2-28",
+   "class": "background jobs",
+   "question": "How does claim pick the next job, and how many renders can run at once?",
+   "answer": "Lowest priority number first, oldest first, in one BEGIN IMMEDIATE transaction; at most 2 render jobs running (MAX_RENDERS); a repo with a running job yields to another repo's ready job. The local worker has 2 slots, the default worker 4.",
+   "source": "src/core/db/jobs.ts:25,48-65,100; src/server/app.ts:146"
+  },
+  {
+   "id": "u2-29",
+   "class": "data/DB cost",
+   "question": "What do the FTS table and the foreign keys do when a render or a repo disappears?",
+   "answer": "frame_text is an FTS5 virtual table (renderKey UNINDEXED, title, text). snapshot_frames.renderKey is ON DELETE SET NULL; the per-repo tables (renders, snapshot_frames, snapshots, comments, reviews, jobs, comparisons) cascade on repoId.",
+   "source": "src/core/db/migrations/001_init.sql:77 and the repoId foreign keys"
+  },
+  {
+   "id": "u2-30",
+   "class": "data/DB cost",
+   "question": "What are the primary keys of snapshots, comparisons and snapshot_frames?",
+   "answer": "snapshots (repoId, root, treeSha); comparisons (repoId, pageId, baseTree, headTree, engine); snapshot_frames (repoId, treeSha, pageId, frameId).",
+   "source": "src/core/db/migrations/001_init.sql:87,99,158-"
+  },
+  {
+   "id": "u2-31",
+   "class": "data/DB cost",
+   "question": "What does a failed render leave in the database, and what does a cache hit require?",
+   "answer": "A snapshot_frames row with renderKey null and state failed. A hit needs the same engine, w, h, source blob, every local dependency with the same blob now, and state ok; a per-key in-process lock engine|WxH|srcBlob stops duplicate work.",
+   "source": "src/core/render/cache.ts:28-57,91-94"
+  },
+  {
+   "id": "u2-32",
+   "class": "data/DB cost",
+   "question": "What does gc delete, and what grace applies?",
+   "answer": "Unreferenced renders, orphan frame_text, comparisons without renders, webhook deliveries older than 7 days, store files not in the live set, and finished jobs older than 7 days; files younger than 1 hour (GRACE_MS) are kept. It returns {renders, files, bytes, jobs}.",
+   "source": "src/core/db/gc.ts:8,20-26,39,44"
+  },
+  {
+   "id": "u2-33",
+   "class": "data/DB cost",
+   "question": "What are the validator's size limits on a frame and its assets?",
+   "answer": "Frame source up to 2 MB (V017), manifest and page JSON up to 1 MB (V001), each asset up to 10 MB and at most 200 assets per frame (V017), data: URIs up to 32 kB (V013).",
+   "source": "src/core/format/validate.ts:16-17,214; src/core/format/scan.ts:8-10,152,174,183"
+  },
+  {
+   "id": "u2-34",
+   "class": "clients/installers",
+   "question": "What are the PlantUML pin, security profile and time limit?",
+   "answer": "Pinned jar 1.2026.10 checked against a SHA-256 (STUDIO_PLANTUML_JAR overrides); runs with -DPLANTUML_SECURITY_PROFILE=SANDBOX and --svg --pipe; 10 s timeout with SIGKILL; Java missing says 'install Java 17 or newer'; !include is V013, a syntax error is V021.",
+   "source": "src/core/render/plantuml.ts:10-11,42,56; src/core/format/scan.ts:133"
+  },
+  {
+   "id": "u2-35",
+   "class": "clients/installers",
+   "question": "What does the MCP server do when the folder holds several artifacts, or when asked for another project?",
+   "answer": "With two or more artifacts an `artifact` argument is required, else INVALID_ARGUMENT with path [artifact] and the artifact ids as the hint; any project other than \"local\" is PROJECT_NOT_FOUND. The default ref is WORKTREE.",
+   "source": "src/mcp/server.ts:118,126,132"
+  },
+  {
+   "id": "u2-36",
+   "class": "clients/installers",
+   "question": "If the port for `studio mcp` is busy, what happens, and where do logs go?",
+   "answer": "It falls back to port 0 for the links it hands out; it listens on 127.0.0.1; logs go to stderr because stdout is the MCP stdio transport; ending stdin stops it.",
+   "source": "src/cli/index.ts:81-120"
+  },
+  {
+   "id": "u2-37",
+   "class": "clients/installers",
+   "question": "What are the defaults of `studio server`?",
+   "answer": "Port 7420, host 127.0.0.1; data folder is --data, else STUDIO_DATA, else ~/.artifact-studio/server; a config error exits 2; SIGINT/SIGTERM close it.",
+   "source": "src/cli/index.ts:56-79 (line 69)"
+  },
+  {
+   "id": "u2-38",
+   "class": "deploy/hosting",
+   "question": "How does the server clone and refresh a mirror, and how is the token protected?",
+   "answer": "git clone --bare --filter=blob:none, then fetch --prune +refs/heads/*:refs/heads/*; the token goes in an http.extraheader Basic header; global and system git config are off and no terminal prompt; 600 s timeout; a failed clone removes the half clone and the token is replaced with *** in the error.",
+   "source": "src/core/git/mirror.ts:12-27"
+  },
+  {
+   "id": "u2-39",
+   "class": "deploy/hosting",
+   "question": "How does the GitHub App get registered, and what limits the registration code?",
+   "answer": "Each install makes its own App from the manifest (contents:read, metadata:read, push event, public false, hook inactive) through deploy/register-app.html; the code from /github-app-created works once and for one hour; secrets are stored in ~/.artifact-studio/secrets (umask 077).",
+   "source": "deploy/app-manifest.json; deploy/README.md"
+  },
+  {
+   "id": "u2-40",
+   "class": "deploy/hosting",
+   "question": "Which determinism and CI rules apply?",
+   "answer": "determinism.yml renders 12 frames 20 times on two runners and digests must match; it triggers on src/core/render/**, scripts/determinism.ts, the workflow file or package-lock.json, plus workflow_dispatch, 20 min timeout. ci.yml pins the Playwright v1.65.1-noble image by digest with STUDIO_ENGINE set to the same tag, 15 min timeout.",
+   "source": ".github/workflows/determinism.yml; .github/workflows/ci.yml"
+  },
+  {
+   "id": "u2-41",
+   "class": "deploy/hosting",
+   "question": "What does hosted mode serve today to a signed-in user who added a repo, and which issue tracks the gap?",
+   "answer": "Sign-in, project add/remove, tokens, webhooks and /healthz only. Every artifact route is 404 unless the owner is local and /api/local is local only, so the viewer says 'The studio server did not answer'. Tracked by open issue #29.",
+   "source": "src/server/app.ts:205-207,436; src/web/App.tsx:57; issue #29"
+  },
+  {
+   "id": "u2-42",
+   "class": "deploy/hosting",
+   "question": "Which CSP and Host rules protect hosted mode?",
+   "answer": "CSP default-src 'self', img-src 'self' blob:, style-src 'self', script-src 'self', object-src 'none', base-uri 'none', frame-ancestors 'none', plus nosniff and Referrer-Policy same-origin. A Host that is not the public host, 127.0.0.1 or localhost gets 421 BAD_HOST 'Unknown host.'",
+   "source": "src/server/github/app.ts:97-100"
+  }
+ ]
+}
