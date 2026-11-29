@@ -1,7 +1,7 @@
 // History (issue #4): the commit timeline of one artifact and the branch list, shared by the viewer panel and compare mode.
 import { useEffect, useState } from "react";
 import type { BranchesResponse, CommitsResponse } from "../server/types.ts";
-import type { api } from "./api.ts";
+import { json, type api } from "./api.ts";
 
 export type Client = ReturnType<typeof api>;
 type Row = CommitsResponse["commits"][number];
@@ -23,7 +23,11 @@ export function Timeline({ client, artifact, viewing, onCompare, onBranches }: {
   const [all, setAll] = useState(false);
   const [data, setData] = useState<CommitsResponse>();
   const [error, setError] = useState<string>();
-
+  // One request for the verdicts already given (nothing is rendered for it); a commit with no review shows no chip.
+  const [verdicts, setVerdicts] = useState(new Map<string, string>());
+  useEffect(() => {
+    json<{ reviews: { sha: string; verdict: string }[] }>(`${client.A(artifact)}/reviews.json`).then((r) => setVerdicts(new Map(r.reviews.map((x) => [x.sha, x.verdict]))), () => {});
+  }, [client, artifact]);
   useEffect(() => {
     client.branches(artifact).then((b) => {
       setBranches(b);
@@ -63,6 +67,7 @@ export function Timeline({ client, artifact, viewing, onCompare, onBranches }: {
             <span className="mono">{c.short}</span>
             <span className="trunc">{c.subject}</span>
             {c.sha === viewing && <span className="chip">viewing</span>}
+            {verdicts.has(c.sha) && <span className={`chip ${verdicts.get(c.sha) === "approved" ? "busy" : "err"}`}>{verdicts.get(c.sha) === "approved" ? "✓ Approved" : "Changes requested"}</span>}
           </div>
           <div className={`small ${c.kind === "invalid" ? "bad" : "muted"}`}>{line(c)}</div>
           {c.parents[0] ? <button className="lnk" onClick={() => onCompare(c.parents[0]!, c.sha)}>Compare with previous</button> : <span className="muted small">No previous commit</span>}

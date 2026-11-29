@@ -1,6 +1,6 @@
 // Reviews and comments (blueprint v2 Endpoints, ScreenComments, ScreenApprove): comments pinned to a frame of a commit, an approval or a change request for a commit, and the
 // stale rule: an approval stays current while every frame still has the image it had when approved, so a push that changes no pixel keeps it.
-import { aheadBehind, gitRoot, resolveCommit } from "../core/compare/git.ts";
+import { firstParentLine, gitRoot, resolveCommit } from "../core/compare/git.ts";
 import { now, tx } from "../core/db/db.ts";
 import { guard, stop } from "./compare.ts";
 import type { Ctx } from "./compare.ts";
@@ -48,14 +48,31 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
   const { app, db, A } = c;
   const posts: number[] = [];
 
-  // Local mode has no sign-in: every comment and review is by one local user, created on first use.
-  const me = (): number => {
-    const r = db.prepare("SELECT id FROM users WHERE githubId = 0").get() as { id: number } | undefined;
-    return r?.id ?? Number(db.prepare("INSERT INTO users (githubId, login, name, createdAt) VALUES (0, 'local', 'You', ?)").run(now()).lastInsertRowid);
+  // Local mode has no sign-in: every comment and review is by one local user, created on first use. A hosted repo's Studio is reached only through the hosted app, which
+  // sends the signed-in GitHub user in x-studio-user (it builds those headers itself, so a browser cannot set it); without it a hosted write is refused.
+  const me = (req: { headers: Record<string, string | string[] | undefined> }): number => {
+    let who = { githubId: 0, login: "local", name: "You" as string | null };
+    if (c.hosted) {
+      try {
+        const u = JSON.parse(String(req.headers["x-studio-user"])) as typeof who;
+        if (!Number.isInteger(u.githubId) || u.githubId <= 0 || typeof u.login !== "string") throw new Error("bad user");
+        who = { githubId: u.githubId, login: u.login, name: typeof u.name === "string" ? u.name : null };
+      } catch {
+        throw stop("UNAUTHENTICATED", "Sign in to comment or review.");
+      }
+    }
+    const r = db.prepare("SELECT id FROM users WHERE githubId = ?").get(who.githubId) as { id: number } | undefined;
+    return r?.id ?? Number(db.prepare("INSERT INTO users (githubId, login, name, createdAt) VALUES (?, ?, ?, ?)").run(who.githubId, who.login, who.name, now()).lastInsertRowid);
   };
 
-  /** `a` is `b` or one of its ancestors. */
-  const within = async (a: string, b: string, g: string) => a === b || (await aheadBehind(g, a, b)).aOnly === 0;
+  // A review or comment counts for a commit only when it was made on that commit's first-parent line, not on a branch merged into it.
+  const lines = new Map<string, Promise<Set<string>>>();
+  const within = async (a: string, b: string, g: string) => {
+    if (a === b) return true;
+    if (!lines.has(b)) lines.set(b, firstParentLine(g, b));
+    if (lines.size > 20) lines.delete(lines.keys().next().value!);
+    return (await lines.get(b)!).has(a);
+  };
 
   const reviewsOf = (artifact: string) =>
     db
@@ -84,7 +101,7 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
     );
     const now_ = await h.hashesAt(spec.info.sha, artifact);
     const changed: string[] = [];
-    for (const [k, v] of now_.hashes) if (!was.has(k) || (v !== null && was.get(k) !== v)) changed.push(k);
+    for (const [k, v] of now_.hashes) if (v !== null && (!was.has(k) || was.get(k) !== v)) changed.push(k); // null: still rendering, counted as pending
     for (const k of was.keys()) if (!now_.hashes.has(k)) changed.push(k);
     return { ...base, status: (changed.length ? "stale" : "approved") as ReviewStatus, review: last, ...(changed.length ? { changedFrames: changed } : {}), ...(now_.queued ? { pending: now_.queued } : {}), past: reviewsOf(artifact) };
   };
@@ -175,11 +192,11 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
         const at = await h.hashesAt(b.sha, r.params.artifact, b.page);
         if (!at.hashes.has(`${b.page}/${b.frame}`)) throw stop("FRAME_NOT_FOUND", "No such frame at that commit.");
         const hash = at.hashes.get(`${b.page}/${b.frame}`) ?? null;
-        if (hash === null && at.queued) throw stop("RENDER_PENDING", "The frame is still rendering.", { hint: "Try again in a moment." });
+        if (hash === null) throw stop("RENDER_PENDING", "The frame is still rendering.", { hint: "Try again in a moment." });
         const id = Number(
           db
             .prepare("INSERT INTO comments (repoId, artifactId, sha, pageId, frameId, frameHash, elementPath, x, y, authorId, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .run(c.repoId, r.params.artifact, b.sha, b.page, b.frame, hash ?? "failed", b.elementPath ?? null, b.elementPath ? null : (b.x ?? null), b.elementPath ? null : (b.y ?? null), me(), b.body).lastInsertRowid,
+            .run(c.repoId, r.params.artifact, b.sha, b.page, b.frame, hash, b.elementPath ?? null, b.elementPath ? null : (b.x ?? null), b.elementPath ? null : (b.y ?? null), me(r), b.body).lastInsertRowid,
         );
         posts.push(t);
         void announce(r.params.artifact, b.sha);
@@ -189,21 +206,23 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
     },
   );
 
-  app.patch<{ Params: { id: string }; Body: { state: "open" | "resolved"; expectedState?: "open" | "resolved"; sha?: string } }>(
-    "/api/comments/:id",
-    {
-      schema: {
-        params: { type: "object", properties: { id: { type: "string", pattern: "^\\d{1,9}$" } } },
-        body: { type: "object", required: ["state"], additionalProperties: false, properties: { state: { enum: ["open", "resolved"] }, expectedState: { enum: ["open", "resolved"] }, sha } },
-      },
-    },
-    guard(async (req: { params: { id: string }; body: { state: "open" | "resolved"; expectedState?: "open" | "resolved"; sha?: string } }) => {
+  type Patch = { params: { id: string }; body: { state: "open" | "resolved"; expectedState?: "open" | "resolved"; sha?: string }; headers: Record<string, string | string[] | undefined> };
+  const patchSchema = {
+    params: { type: "object", properties: { id: { type: "string", pattern: "^\\d{1,9}$" } } },
+    body: { type: "object", required: ["state"], additionalProperties: false, properties: { state: { enum: ["open", "resolved"] }, expectedState: { enum: ["open", "resolved"] }, sha } },
+  };
+  // Two paths, one handler: the spec's /api/comments/:id, and the repository's own (the one a hosted app can route to the right repository).
+  for (const url of ["/api/comments/:id", `${A.replace("/artifacts/:artifact", "")}/comments/:id`]) app.patch<{ Params: { id: string }; Body: Patch["body"] }>(
+    url,
+    { schema: { ...patchSchema, ...(url.includes(":owner") ? { params: c.params({ id: { type: "string", pattern: "^\\d{1,9}$" } }) } : {}) } },
+    guard(async (req: Patch) => {
       const row = db.prepare("SELECT id, artifactId, sha, resolvedAt FROM comments WHERE id = ? AND repoId = ?").get(Number(req.params.id), c.repoId) as { id: number; artifactId: string; sha: string; resolvedAt: number | null } | undefined;
       if (!row) throw stop("NOT_FOUND", "No such comment.");
       const was = row.resolvedAt === null ? "open" : "resolved";
       if (req.body.expectedState && req.body.expectedState !== was) throw stop("CONFLICT", `The comment is already ${was}.`, { hint: "Reload the comments and try again.", details: { state: was } });
-      const at = req.body.sha ?? row.sha;
-      if (req.body.state === "resolved") db.prepare("UPDATE comments SET resolvedAt = ?, resolvedBy = ?, resolvedSha = ? WHERE id = ?").run(now(), me(), at, row.id);
+      // The sha it was resolved at is where the work is now (HEAD, or the commit the page asked for), not the commit the comment was made on.
+      const at = req.body.sha ?? (req.body.state === "resolved" && !c.hosted ? (await h.refOf("HEAD", false)).info.sha : row.sha);
+      if (req.body.state === "resolved") db.prepare("UPDATE comments SET resolvedAt = ?, resolvedBy = ?, resolvedSha = ? WHERE id = ?").run(now(), me(req), at, row.id);
       else db.prepare("UPDATE comments SET resolvedAt = NULL, resolvedBy = NULL, resolvedSha = NULL WHERE id = ?").run(row.id);
       void announce(row.artifactId, at);
       return { id: row.id, state: req.body.state, ...(req.body.state === "resolved" ? { resolvedSha: at } : {}) };
@@ -229,14 +248,14 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
         body: { type: "object", required: ["sha", "verdict"], additionalProperties: false, properties: { sha, verdict: { enum: ["approved", "changes_requested"] }, note: { type: "string" } } },
       },
     },
-    guard(async (req: { params: { artifact: string }; body: { sha: string; verdict: "approved" | "changes_requested"; note?: string } }, reply) => {
+    guard(async (req: { params: { artifact: string }; body: { sha: string; verdict: "approved" | "changes_requested"; note?: string }; headers: Record<string, string | string[] | undefined> }, reply) => {
       const b = req.body;
       if ((b.note ?? "").length > BODY_MAX) throw stop("TOO_LARGE", `A note is at most ${BODY_MAX} characters.`);
       if (!c.artifactOf(req.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
       const at = await h.hashesAt(b.sha, req.params.artifact);
       if (at.queued) throw stop("RENDER_PENDING", `${at.queued} frame(s) are still rendering.`, { hint: "Try again when the commit has finished rendering.", details: { queued: at.queued } });
       const id = tx(db, () => {
-        const rid = Number(db.prepare("INSERT INTO reviews (repoId, artifactId, sha, verdict, authorId, body, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)").run(c.repoId, req.params.artifact, b.sha, b.verdict, me(), b.note ?? "", now()).lastInsertRowid);
+        const rid = Number(db.prepare("INSERT INTO reviews (repoId, artifactId, sha, verdict, authorId, body, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)").run(c.repoId, req.params.artifact, b.sha, b.verdict, me(req), b.note ?? "", now()).lastInsertRowid);
         const ins = db.prepare("INSERT INTO review_frames (reviewId, pageId, frameId, png) VALUES (?, ?, ?, ?)");
         for (const [k, png] of at.hashes) {
           const i = k.indexOf("/");

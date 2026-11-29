@@ -130,6 +130,22 @@ describe("comments", () => {
     expect((await send("POST", `${A}/comments`, body({ sha: "c5" }))).json().error.code).toBe("INVALID_ARGUMENT");
   });
 
+  it("resolving without a sha records the current HEAD, not the comment's own commit", async () => {
+    const r = await settled(`${A}/comments`, body({ body: "Resolve me at HEAD" }));
+    expect(r.statusCode, r.body).toBe(201);
+    const ok = await send("PATCH", `/api/comments/${r.json().id}`, { state: "resolved" });
+    expect(ok.statusCode, ok.body).toBe(200);
+    const l = (await send("GET", `${A}/comments?ref=${tags.c10}&state=resolved`)).json();
+    expect(l.comments.find((c: { id: number }) => c.id === r.json().id).resolvedSha).toBe(tags.c10);
+  }, 120_000);
+
+  it("a comment made on a merged-in branch commit does not follow the first-parent line (b1 is not shown at c10)", async () => {
+    const r = await settled(`${A}/comments`, body({ sha: tags.b1!, frame: "f8", body: "On the branch", elementPath: undefined, x: 5, y: 6 }));
+    expect(r.statusCode, r.body).toBe(201);
+    expect((await send("GET", `${A}/comments?ref=${tags.b1}&frame=f8`)).json().comments).toHaveLength(1);
+    expect((await send("GET", `${A}/comments?ref=${tags.c10}&frame=f8`)).json().comments).toHaveLength(0);
+  }, 120_000);
+
   it("limits posts to 30 a minute with Retry-After", async () => {
     let last;
     for (let i = 0; i < 31; i++) last = await send("POST", `${A}/comments`, body({ body: `n${i}` }));

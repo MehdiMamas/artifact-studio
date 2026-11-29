@@ -6,7 +6,7 @@ import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
 import { Timeline } from "./history.tsx";
-import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview } from "./reviews.tsx";
+import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview, type PinMark } from "./reviews.tsx";
 import { Boundary, ElementRows, Hl, KeyMap, Preview, SourceTab } from "./inspect.tsx";
 
 const COLLAPSE_ABOVE = 300;
@@ -53,6 +53,10 @@ export function App({ repo }: { repo?: Local }) {
   const client = useMemo(() => local && api(local), [local]);
   const [bump, setBump] = useState(0);
   const [dlg, setDlg] = useState(false);
+  // Review pins: the frame being pinned (a draft with no element open), the point just clicked, and the pins of the frame's comments.
+  const [pinning, setPinning] = useState<string | null>(null);
+  const [pinAt, setPinAt] = useState<{ frame: string; x: number; y: number } | null>(null);
+  const [pinMarks, setPinMarks] = useState<PinMark[]>([]);
   const rv = useReview(client, artifact, bump);
   const asked = useRef(new Set<string>());
   const timer = useRef(0);
@@ -247,7 +251,7 @@ export function App({ repo }: { repo?: Local }) {
         frame={sel}
         tab={tab}
         onTab={setTab}
-        reviews={rv.off ? undefined : { bump, onReview: () => setDlg(true) }}
+        reviews={rv.off ? undefined : { bump, onReview: () => setDlg(true), pin: pinAt?.frame === sel.id ? pinAt : null, onPinning: (on) => { setPinning(on ? sel.id : null); if (!on) setPinAt(null); }, onPins: setPinMarks }}
         node={fsnap?.id === sel.id && el !== null ? fsnap.s.nodes[el] : undefined}
         nodes={fsnap?.id === sel.id ? fsnap.s.nodes : []}
         srcAt={srcAt}
@@ -288,8 +292,8 @@ export function App({ repo }: { repo?: Local }) {
         <button className="btn p" disabled={!snap} onClick={() => { setSelected(null); setCmp(true); }}>Compare</button>
       </header>
 
-      {!rv.off && <StaleBanner r={rv.r} onCompare={() => { setSelected(null); setCmp(true); }} onReview={() => setDlg(true)} />}
-      {dlg && client && artifact && rv.r && <ApproveDialog client={client} artifact={artifact} r={rv.r} open={0} onClose={() => setDlg(false)} onDone={() => setBump((n) => n + 1)} />}
+      {!rv.off && <StaleBanner r={rv.r} onCompare={() => { enterCompare(rv.r!.review!.sha, rv.r!.sha); setSelected(null); setCmp(true); }} onReview={() => setDlg(true)} />}
+      {dlg && client && artifact && rv.r && <ApproveDialog client={client} artifact={artifact} r={rv.r} onClose={() => setDlg(false)} onDone={() => setBump((n) => n + 1)} />}
 
       {error && (
         <div className="msg" role="alert">
@@ -321,7 +325,7 @@ export function App({ repo }: { repo?: Local }) {
             />
           </Boundary>
           <Boundary className="cv">
-            <Canvas frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} marks={marks} keys={!mode && !help} />
+            <Canvas frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} marks={marks} keys={!mode && !help} pins={{ marks: pinMarks, pinning, at: pinAt, onPlace: (frame, x, y) => setPinAt({ frame, x, y }) }} />
           </Boundary>
           {section && (
             <div className="secbar" role="status">
@@ -466,7 +470,7 @@ interface PanelProps {
   frame: FrameRow;
   tab: Tab;
   onTab: (t: Tab) => void;
-  reviews?: { bump: number; onReview: () => void };
+  reviews?: { bump: number; onReview: () => void; pin: { x: number; y: number } | null; onPinning: (on: boolean) => void; onPins: (p: PinMark[]) => void };
   node?: Snapshot["nodes"][number];
   nodes: Snapshot["nodes"];
   srcAt: { file?: string; line?: number };
@@ -490,7 +494,7 @@ function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, o
       </div>
       {/* shortcut: History lists the page's commits, not only the ones that touched this frame; a per-frame filter needs the frame's files per commit. */}
       {tab === "History" && <div className="pb"><Timeline client={client} artifact={snap.artifact.id} viewing={snap.commit.sha} onCompare={onCompare} /></div>}
-      {tab === "Comments" && reviews && <CommentsTab client={client} artifact={snap.artifact.id} page={snap.page.id} frame={frame.id} elementPath={node?.path} bump={reviews.bump} onReview={reviews.onReview} />}
+      {tab === "Comments" && reviews && <CommentsTab client={client} artifact={snap.artifact.id} page={snap.page.id} frame={frame.id} elementPath={node?.path} bump={reviews.bump} onReview={reviews.onReview} pin={reviews.pin} onPinning={reviews.onPinning} onPins={reviews.onPins} />}
       {tab === "Source" && <SourceTab client={client} artifact={snap.artifact.id} page={snap.page.id} frame={frame.id} at={srcAt} onFile={(f) => onSource(f)} />}
       {tab === "Inspect" && (
         <div className="pb">

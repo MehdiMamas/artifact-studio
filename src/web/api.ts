@@ -11,7 +11,7 @@ export async function json<T>(url: string, init?: RequestInit): Promise<T> {
   // The server's error body is { error: { code, message, details?, requestId } }; the screens read message, code and findings from the error.
   if (!res.ok) {
     const e = (body as { error?: { code?: string; message?: string; details?: { findings?: unknown } } }).error;
-    throw Object.assign(new Error(e?.message ?? `${res.status}`), { status: res.status, body: { ...e, findings: e?.details?.findings } });
+    throw Object.assign(new Error(e?.message ?? `${res.status}`), { status: res.status, retryAfter: Number(res.headers.get("retry-after")) || undefined, body: { ...e, findings: e?.details?.findings } });
   }
   return body as T;
 }

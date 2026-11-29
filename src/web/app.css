@@ -42,6 +42,10 @@ select.pick { appearance: auto; }
 
 .cv { grid-row: 2; grid-column: 2; position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
 .cv.drag { cursor: grabbing; }
+.cv.pinning { cursor: crosshair; }
+.pin { position: absolute; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 10px/1 var(--font-mono); transform: translate(-50%, -50%) scale(calc(1 / var(--z))); pointer-events: none; }
+.pin.done { background: var(--muted); }
+.pin.new { outline: 2px solid var(--surface); }
 .cv canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
 .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .fr { position: absolute; background: var(--surface) center / 100% 100% no-repeat; border: calc(1px / var(--z)) solid var(--border); }
@@ -73,9 +77,11 @@ select.pick { appearance: auto; }
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .rail, .count, .top .pick.ref, .top .btn { display: none; }
-  .cv { grid-column: 1; }
+  .cv, .app .msg.stale { grid-column: 1; }
   .panel { grid-column: 1; grid-row: 2; align-self: end; width: auto; height: 46%; z-index: 2; border-left: 0; border-top: 1px solid var(--border); }
   .mini { display: none; }
+  /* The sheet covers the lower 46% of the canvas, so the zoom control sits above it. */
+  .app:has(.panel) .zoom { bottom: calc(46% + 16px); }
   .top { gap: 8px; padding: 0 12px; }
 }
 
@@ -244,7 +250,8 @@ mark { background: var(--accent-bg); color: var(--accent); border-radius: 2px; }
 .chip.rv { border: 0; cursor: pointer; background: var(--bg); color: var(--muted); }
 .chip.rv.busy { background: var(--accent-bg); color: var(--accent); }
 .chip.rv.err { background: var(--error-bg); color: var(--error); }
-.msg.stale { padding: 8px 16px; font-size: 13px; background: var(--error-bg); color: var(--error); }
+/* Floats over the canvas like .banner: in the same grid row as the canvas it sat underneath it, and its buttons could not be clicked. */
+.msg.stale { grid-column: 2; z-index: 3; align-self: start; margin: 12px; padding: 8px 12px; border-radius: 6px; font-size: 13px; background: var(--error-bg); color: var(--error); }
 .modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .4); display: flex; align-items: center; justify-content: center; }
 .modal .card { background: var(--surface); border-radius: 8px; padding: 16px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; }
 .modal h2 { margin: 0; font-size: 16px; }

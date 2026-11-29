@@ -84,6 +84,7 @@ const fwd = (p: string) => p.split(sep).join("/");
 const strip = (h: string | null | undefined) => h?.replace(/^sha256:/, "");
 const infoOf = (c: Commit): CommitInfo => ({ sha: c.sha, short: c.short, date: c.date, subject: c.subject });
 const WORK: CommitInfo = { sha: WORKTREE, short: WORKTREE, date: "", subject: "Working tree" };
+export const FAILED = "failed";
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 export function registerCompare(c: Ctx) {
@@ -234,7 +235,7 @@ export function registerCompare(c: Ctx) {
     return { mergeBase: { sha: mb, short: mb.slice(0, 7), ahead: bOnly, behind: aOnly }, ...parents };
   };
 
-  /** The png hash of every frame of the artifact at a full commit sha, as "page/frame" keys (null: the frame failed to render); frames still rendering are queued and counted. */
+  /** The png hash of every frame of the artifact at a full commit sha, as "page/frame" keys (FAILED: the frame failed to render; null: still rendering, queued and counted). */
   const hashesAt = async (sha: string, artifactId: string, onlyPage?: string): Promise<{ hashes: Map<string, string | null>; queued: number; pages: string[] }> => {
     const m = c.artifactOf(artifactId);
     if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
@@ -250,7 +251,7 @@ export function registerCompare(c: Ctx) {
     for (const p of onlyPage ? [onlyPage] : pages) {
       const r = frames(b, p);
       queued += r.queued;
-      for (const f of r.frames) hashes.set(`${p}/${f.id}`, f.status === "ok" ? (f.png ?? null) : null);
+      for (const f of r.frames) hashes.set(`${p}/${f.id}`, f.status === "ok" ? (f.png ?? null) : f.status === "failed" ? FAILED : null);
     }
     return { hashes, queued, pages };
   };

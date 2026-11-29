@@ -43,6 +43,8 @@ jobs:
         run: npm run e9
       - name: E10, hosted chooser in a browser
         run: npm run e10
+      - name: E11, reviews in a browser
+        run: npm run e11
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20

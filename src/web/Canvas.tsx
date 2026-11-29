@@ -23,6 +23,8 @@ interface Props {
   onVisible: (ids: string[]) => void;
   /** False while an overlay (Preview, a dialog) owns the keyboard. */
   keys?: boolean;
+  /** Review pins: markers for existing comments, and a click on the `pinning` frame places a new one (frame-relative point) instead of selecting. */
+  pins?: { marks: { id: number; frame: string; x: number; y: number; open: boolean }[]; pinning: string | null; at: { frame: string; x: number; y: number } | null; onPlace: (frame: string, x: number, y: number) => void };
 }
 
 const MAX_DOM = 160;
@@ -33,7 +35,7 @@ const SIZES = ["thumb", "1x", "2x"] as const;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const pct = (z: number) => `${z < 0.01 ? (z * 100).toFixed(1) : Math.round(z * 100)}%`;
 
-export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true }: Props) {
+export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true, pins }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const rects = useRef<HTMLCanvasElement>(null);
@@ -306,14 +308,14 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     const wx = (e.clientX - r.left - x) / z, wy = (e.clientY - r.top - y) / z;
     for (let i = frames.length - 1; i >= 0; i--) {
       const f = frames[i]!;
-      if (wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h) return onSelect(f.id);
+      if (wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h) return pins?.pinning === f.id ? pins.onPlace(f.id, Math.round(wx - f.x), Math.round(wy - f.y)) : onSelect(f.id);
     }
     onSelect(null);
   };
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
   return (
-    <div ref={box} className={`cv${drag ? " drag" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (gesture.current = null)}>
+    <div ref={box} className={`cv${drag ? " drag" : ""}${pins?.pinning ? " pinning" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (gesture.current = null)}>
       <canvas ref={rects} aria-hidden="true" />
       <div ref={layer} className="layer" data-testid="layer">
         {dom.map(({ i, tier }) => {
@@ -329,6 +331,10 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
               style={{ left: f.x, top: f.y, width: f.w, height: f.h, backgroundImage: url && `url(${url})` }}
             />
           );
+        })}
+        {[...(pins?.marks ?? []).map((m) => ({ ...m, key: m.id, at: false })), ...(pins?.at ? [{ id: 0, ...pins.at, open: true, key: "new", at: true }] : [])].map((m) => {
+          const f = frames[byId.get(m.frame) ?? -1];
+          return f && <i key={m.key} className={`pin${m.open ? "" : " done"}${m.at ? " new" : ""}`} data-testid="pin" style={{ left: f.x + m.x, top: f.y + m.y }}>{m.at ? "+" : m.id}</i>;
         })}
       </div>
       <div className="zoom" onPointerDown={stop} onPointerUp={stop}>
