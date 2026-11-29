@@ -8,6 +8,8 @@ export interface RenderInfo {
   snapshot?: string;
   /** Render key (source and dependency blobs); the comparison uses it to see a source-only change. */
   key?: string;
+  /** Why a frame failed when it is not the render's own diagnostics, e.g. "store_full". */
+  reason?: string;
 }
 
 export interface FrameRow {
@@ -119,7 +121,7 @@ export interface SourceDiffResponse {
 }
 
 export type ServerEvent =
-  | { type: "compare" }
+  | { type: "compare"; base?: string; head?: string; page?: string }
   /** Hosted: the repository moved to a new tree; fetch everything again. */
   | { type: "reload" }
   | { type: "progress"; done: number; total: number }

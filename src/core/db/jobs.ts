@@ -96,7 +96,7 @@ export type Handlers = Partial<Record<JobKind, (job: Job) => Promise<void>>>;
  * One worker loop: recovers and prunes at start, then runs jobs with up to `slots` at once (render jobs are capped by claim()).
  * Stop it with the returned function; it resolves once running jobs end.
  */
-export function startWorker(db: DatabaseSync, handlers: Handlers, opts: { slots?: number; idleMs?: number } = {}): { stop: () => Promise<void>; wake: () => void } {
+export function startWorker(db: DatabaseSync, handlers: Handlers, opts: { slots?: number; idleMs?: number; onJob?: (job: Job, ms: number, error?: string) => void } = {}): { stop: () => Promise<void>; wake: () => void } {
   const slots = opts.slots ?? 4;
   const idleMs = opts.idleMs ?? 500;
   recover(db);
@@ -109,12 +109,14 @@ export function startWorker(db: DatabaseSync, handlers: Handlers, opts: { slots?
   const run = async (job: Job) => {
     const h = handlers[job.kind];
     let error: string | undefined;
+    const t0 = performance.now();
     try {
       if (!h) throw new Error(`no handler for ${job.kind} jobs`);
       await h(job);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
+    opts.onJob?.(job, Math.round(performance.now() - t0), error);
     // Kept out of the handler's try: a database error here must not run the job again. The row stays running; recover() takes it at the next start.
     try {
       if (error === undefined) finish(db, job.id);

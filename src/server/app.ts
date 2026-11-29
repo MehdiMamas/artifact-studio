@@ -7,11 +7,16 @@ import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
+import { diskUsed } from "./disk.ts";
+import { handleError, newRequestId, sendError } from "./errors.ts";
+import { EventLog, toWire } from "./events.ts";
+import { logger, logRequests } from "./log.ts";
+import type { Sink } from "./log.ts";
 import { registerCompare } from "./compare.ts";
 import { openDb } from "../core/db/db.ts";
 import { enqueue, MAX_ATTEMPTS, startWorker } from "../core/db/jobs.ts";
 import type { Priority } from "../core/db/jobs.ts";
-import { renderCached } from "../core/render/cache.ts";
+import { placeFrame, renderCached } from "../core/render/cache.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { Plan } from "../core/render/jobs.ts";
 import { blobSha, depBlob, renderKey, Renderer } from "../core/render/render.ts";
@@ -30,6 +35,10 @@ export interface ServeOptions {
   renderer?: Renderer;
   /** Hosted mode: the repository this folder is the checkout of; local mode serves "local/<folder>" as repository 1. */
   repo?: { id: number; owner: string; name: string };
+  /** Fraction of the data disk in use; tests set it. */
+  disk?: () => number;
+  /** Where the request and job log lines go (one JSON line each); none by default, because the local MCP server speaks on stdout. */
+  log?: Sink;
 }
 
 export const REPO_ID = 1;
@@ -78,7 +87,14 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   db.prepare("INSERT INTO repos (id, owner, name, defaultBranch, private, state) VALUES (?, ?, ?, ?, 1, 'ready') ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, name = excluded.name").run(repoId, owner, repo, TREE);
   const renderer = opts.renderer ?? new Renderer();
   const events = new EventEmitter().setMaxListeners(0);
-  const emit = (e: ServerEvent) => events.emit("e", e);
+  const log = logger(opts.log);
+  const disk = opts.disk ?? (() => diskUsed(opts.data));
+  const evlog = new EventLog();
+  let failed = 0;
+  const emit = (e: ServerEvent) => {
+    events.emit("e", e);
+    evlog.add(toWire(e, TREE, failed));
+  };
 
   // shortcut: the folder is read at start and again on each "render all" request, so edits made while the server runs show after the next one or a restart; add a file watcher if that is too slow to notice.
   let plan: Plan = planRender(dir);
@@ -120,13 +136,22 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       render: async (job) => {
         const fj = byKey.get(job.key);
         let ok = false;
+        let bad = false;
         try {
           if (!fj) throw new Error("this frame is no longer in the folder");
+          // At 95% the disk is full for new work: the frame ends failed, and nothing is retried until space is freed.
+          if (disk() >= 0.95) {
+            placeFrame(db, { repoId, treeSha: treeOf.get(job.key) ?? TREE }, fj, srcBlobOf(fj), null, "failed");
+            emit(treeOf.has(job.key) ? { type: "compare", head: treeOf.get(job.key), page: fj.pageId } : { type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: { status: "failed", reason: "store_full" } });
+            ok = bad = true;
+            return;
+          }
           const res = await renderCached(db, cs, renderer, fj, { repoId, treeSha: treeOf.get(job.key) ?? TREE });
           // A tree's frame is not the working tree's frame: the viewer only needs to ask the comparison again.
-          if (treeOf.has(job.key)) emit({ type: "compare" });
+          if (treeOf.has(job.key)) emit({ type: "compare", head: treeOf.get(job.key), page: fj.pageId });
           else emit({ type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: info(res) });
           ok = true;
+          bad = res.status !== "ok";
           // A file it uses may have changed while it rendered; the key does not cover those, so look again. Once per chain, so a render that never compares fresh cannot loop.
           if (res.status === "ok" && !treeOf.has(job.key) && !job.key.endsWith(":again") && renderState(fj.pageId, [fj]).get(fj.frame.id)?.status === "queued") {
             const key = `${job.key}:again`;
@@ -140,16 +165,17 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
           // A frame is counted once it is finished: rendered, or failed on its last attempt (the queue retries it before that).
           if ((ok || job.attempts >= MAX_ATTEMPTS) && waiting.delete(job.key)) {
             done++;
+            if (bad || !ok) failed++;
             emit({ type: "progress", done, total });
             if (done >= total) {
-              done = total = 0;
+              done = total = failed = 0;
               emit({ type: "progress", done, total });
             }
           }
         }
       },
     },
-    { slots: 2 },
+    { slots: 2, onJob: (j, ms, error) => log({ level: error ? "warn" : "info", job: j.id, kind: j.kind, repoId: j.repoId, attempt: j.attempts, ms, ...(error ? { error: error.slice(0, 200) } : {}) }) },
   );
 
   /** What each frame of a page shows now: a render counts only while its source and every local file it used still have the blobs it was rendered from (the render cache's key). */
@@ -191,7 +217,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     return fresh;
   }
 
-  const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
+  const app = Fastify({ logger: false, bodyLimit: 1_000_000, genReqId: newRequestId });
+  logRequests(app, log);
+  app.setErrorHandler((e, _req, reply) => handleError(e, reply, log));
   const streams = new Set<() => void>();
   app.addHook("onClose", async () => {
     for (const end of [...streams]) end();
@@ -201,18 +229,17 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   });
   // A page on another site must not reach this server by pointing its own name at 127.0.0.1: only loopback names are served.
   app.addHook("onRequest", async (req, reply) => {
-    if (!new RegExp(`^${LOOPBACK}$`).test(req.headers.host ?? "")) return reply.code(403).send({ error: "forbidden", message: "Open this server at http://127.0.0.1." });
+    if (!new RegExp(`^${LOOPBACK}$`).test(req.headers.host ?? "")) return sendError(reply, "BAD_HOST", "Open this server at http://127.0.0.1.");
     // A page on another site can post here without reading the answer; a browser says where it came from.
-    if (req.method === "POST" && req.headers.origin !== undefined && !new RegExp(`^https?://${LOOPBACK}$`).test(req.headers.origin)) return reply.code(403).send({ error: "forbidden", message: "Requests from other sites are refused." });
+    if (req.method === "POST" && req.headers.origin !== undefined && !new RegExp(`^https?://${LOOPBACK}$`).test(req.headers.origin)) return sendError(reply, "FORBIDDEN", "Requests from other sites are refused.");
   });
   app.addHook("onSend", async (_req, reply) => {
     reply.header("X-Content-Type-Options", "nosniff");
   });
   app.addHook("preHandler", async (req, reply) => {
     const p = req.params as { owner?: string; repo?: string };
-    if (p.owner !== undefined && (p.owner !== owner || p.repo !== repo)) return reply.code(404).send(gone("No such repository."));
+    if (p.owner !== undefined && (p.owner !== owner || p.repo !== repo)) return sendError(reply, "PROJECT_NOT_FOUND", "No such repository.");
   });
-  const gone = (message: string) => ({ error: "not_found", message });
   const refOk = (ref?: string) => ref === undefined || ref === TREE;
   const artifactOf = (id: string) => plan.manifests.find((m) => m.art.id === id);
   const R = "/api/repos/:owner/:repo";
@@ -235,10 +262,10 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     { schema: { params: params({ artifact: str() }), querystring: query } },
     async (req, reply) => {
       const m = artifactOf(req.params.artifact);
-      if (!m || !refOk(req.query.ref)) return reply.code(404).send(gone("No such artifact or ref."));
-      if (!m.valid) return reply.code(422).send({ error: "invalid_artifact", message: "The manifest is invalid.", findings: plan.findings.filter((f) => f.severity === "error") });
+      if (!m || !refOk(req.query.ref)) return sendError(reply, !m ? "ARTIFACT_NOT_FOUND" : "REF_NOT_FOUND", "No such artifact or ref.");
+      if (!m.valid) return sendError(reply, "MANIFEST_INVALID", "The manifest is invalid.", { details: { findings: plan.findings.filter((f) => f.severity === "error") } });
       const page = m.pages.find((p) => p.id === (req.query.page ?? m.art.pages[0]));
-      if (!page) return reply.code(404).send(gone("No such page."));
+      if (!page) return sendError(reply, "PAGE_NOT_FOUND", "No such page.");
       const jobs = plan.jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
       const state = renderState(page.id, jobs);
       const stopped = new Set(plan.blocked.filter((b) => b.artifact === m.art.id && b.page === page.id).map((b) => b.frameId));
@@ -264,7 +291,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const m = artifactOf(req.params.artifact);
       const page = m?.pages.find((p) => p.id === (req.query.page ?? m.art.pages[0]));
       const f = page?.frames.find((x) => x.id === req.params.frameId);
-      if (!m || !page || !f || !refOk(req.query.ref)) return reply.code(404).send(gone("No such frame."));
+      if (!m || !page || !f || !refOk(req.query.ref)) return sendError(reply, "FRAME_NOT_FOUND", "No such frame.");
       const job = plan.jobs.find((j) => j.artifact === m.art.id && j.pageId === page.id && j.frame.id === f.id);
       const blocked = plan.blocked.find((b) => b.artifact === m.art.id && b.page === page.id && b.frameId === f.id);
       const render: RenderInfo = (job && renderState(page.id, [job]).get(f.id)) || { status: "failed" };
@@ -303,7 +330,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const t0 = performance.now();
       const m = artifactOf(req.params.artifact);
       const page = m?.pages.find((p) => p.id === (req.query.page ?? m.art.pages[0]));
-      if (!m || !page || !refOk(req.query.ref)) return reply.code(404).send(gone("No such artifact, page or ref."));
+      if (!m || !page || !refOk(req.query.ref)) return sendError(reply, "ARTIFACT_NOT_FOUND", "No such artifact, page or ref.");
       const words = req.query.q.toLowerCase().split(/\s+/).filter(Boolean);
       const text = new Map<string, string>();
       if (words.length) {
@@ -346,7 +373,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     async (req, reply) => {
       const { render } = frameOf(req.params.artifact, req.query, req.params.frameId);
       const h = render?.snapshot && `sha256:${render.snapshot}`;
-      if (!h || !cs.has(h)) return reply.code(404).send(gone("This frame is not rendered yet."));
+      if (!h || !cs.has(h)) return sendError(reply, "FRAME_NOT_FOUND", "This frame is not rendered yet.");
       return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("application/json").send(cs.get(h).pipe(createGunzip()));
     },
   );
@@ -359,7 +386,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     { schema: { params: params({ artifact: str(), frameId: str() }), querystring: { type: "object", properties: { ...query.properties, file: str(500) } } } },
     async (req, reply) => {
       const { m, page, job, render } = frameOf(req.params.artifact, req.query, req.params.frameId);
-      if (!m || !page || !job) return reply.code(404).send(gone("No such frame."));
+      if (!m || !page || !job) return sendError(reply, "FRAME_NOT_FOUND", "No such frame.");
       const main = `pages/${page.id}/${job.frame.src}`;
       const row = render?.key ? (db.prepare("SELECT deps FROM renders WHERE renderKey = ?").get(render.key) as { deps: string | null } | undefined) : undefined;
       const deps = row?.deps ? (JSON.parse(row.deps) as Dep[]).filter((d) => d.local && d.path !== main).map((d) => d.path) : [];
@@ -367,8 +394,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const file = req.query.file ?? main;
       // Only the frame file and the files its render read can be asked for; a path is never taken from the request as is.
       const abs = files.includes(file) ? resolve(m.root, ...file.split("/")) : undefined;
-      if (!abs || !existsSync(abs) || !realInside(m.root, abs)) return reply.code(404).send(gone("No such file for this frame."));
-      if (statSync(abs).size > MAX_SOURCE) return reply.code(413).send({ error: "too_large", message: "This file is over 2 MB and is not shown." });
+      if (!abs || !existsSync(abs) || !realInside(m.root, abs)) return sendError(reply, "FRAME_NOT_FOUND", "No such file for this frame.");
+      if (statSync(abs).size > MAX_SOURCE) return sendError(reply, "TOO_LARGE", "This file is over 2 MB and is not shown.");
       const buf = readFileSync(abs);
       const binary = BINARY.test(file) || buf.subarray(0, 8000).includes(0);
       return { path: file, blob: blobSha(buf), ref: TREE, binary, ...(binary ? {} : { text: buf.toString("utf8") }), files } satisfies SourceResponse;
@@ -386,7 +413,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     async (req, reply) => {
       const col = SIZES[req.query.size ?? "2x"];
       const row = db.prepare(`SELECT ${col} AS h FROM renders WHERE repoId = ? AND png = ? LIMIT 1`).get(Number(req.params.repoId), `sha256:${req.params.hash}`) as { h: string | null } | undefined;
-      if (!row?.h || !cs.has(row.h)) return reply.code(404).send(gone("This image is not rendered."));
+      if (!row?.h || !cs.has(row.h)) return sendError(reply, "FRAME_NOT_FOUND", "This image is not rendered.");
       return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(cs.get(row.h));
     },
   );
@@ -401,7 +428,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     },
     async (req, reply) => {
       const body = req.body ?? {};
-      if (!artifactOf(req.params.artifact)?.valid) return reply.code(404).send(gone("No such artifact."));
+      if (!artifactOf(req.params.artifact)?.valid) return sendError(reply, "ARTIFACT_NOT_FOUND", "No such artifact.");
       // Asking for everything is the moment to read the folder again.
       if (!body.frames) {
         plan = planRender(dir);
@@ -419,6 +446,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
             cached++; // rendered, or failed for this exact source: a failure repeats until the file changes
             continue;
           }
+          // At 90% the disk keeps room for what is on screen: background (priority 3) renders wait for space.
+          if (priority === 3 && disk() >= 0.9) continue;
           queued += enqueueJob(j, priority) ? 1 : 0;
         }
       }
@@ -432,7 +461,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   // shortcut: the local viewer has no canvas at a commit, so …/c/:sha opens that commit compared with nothing (every frame shown as added); point it at a real commit canvas once the viewer has one.
   app.get<{ Params: { artifact: string; "*": string }; Querystring: { page?: string } }>("/local/a/:artifact/*", async (req, reply) => {
     const m = /^(?:c\/([0-9a-f]{40})|compare\/([0-9a-f]{40}|none)\.\.\.([0-9a-f]{40}))(?:\/f\/([^/]{1,200}))?$/.exec(req.params["*"]);
-    if (!m) return reply.code(404).send(gone("No such link."));
+    if (!m) return sendError(reply, "NOT_FOUND", "No such link.");
     const [, sha, a, b, frame] = m;
     const q = new URLSearchParams({ ...(req.query.page ? { page: req.query.page } : {}), compare: "1", a: a ?? "none", b: (b ?? sha)!, ...(frame ? { frame } : {}) });
     return reply.redirect(`/?${q}`);
@@ -442,18 +471,10 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   app.get("/api/local", async () => ({ owner, repo, repoId }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {
-    reply.hijack();
-    const res = reply.raw;
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" });
-    const send = (e: ServerEvent) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
-    send({ type: "progress", done, total });
-    events.on("e", send);
-    const beat = setInterval(() => res.write(": keep-alive\n\n"), 25_000);
+    const stop = evlog.attach(reply, req.headers["last-event-id"] as string | undefined, toWire({ type: "progress", done, total }, TREE, failed));
     const end = () => {
-      clearInterval(beat);
-      events.off("e", send);
+      stop();
       streams.delete(end);
-      res.end();
     };
     streams.add(end);
     req.raw.on("close", end);

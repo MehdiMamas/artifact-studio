@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join, posix, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { compare } from "../core/compare/compare.ts";
 import type { SideFrame } from "../core/compare/compare.ts";
 import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, gitRoot, mergeBase, onBranch, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
@@ -14,6 +14,8 @@ import type { Plan } from "../core/render/jobs.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { FrameJob } from "../core/render/render.ts";
 import type { ContentStore } from "../core/store/store.ts";
+import { sendError } from "./errors.ts";
+import type { ErrorCode, ErrorExtra } from "./errors.ts";
 import type { BranchesResponse, CommitInfo, CommitsResponse, CompareFrame, CompareResponse, RenderInfo, SourceDiffResponse } from "./types.ts";
 
 export interface Ctx {
@@ -39,15 +41,17 @@ export interface Ctx {
 }
 
 class Stop extends Error {
-  code: number;
-  body: object;
-  constructor(code: number, body: object) {
+  code: ErrorCode;
+  msg: string;
+  extra: ErrorExtra;
+  constructor(code: ErrorCode, msg: string, extra: ErrorExtra) {
     super("stop");
     this.code = code;
-    this.body = body;
+    this.msg = msg;
+    this.extra = extra;
   }
 }
-const stop = (code: number, error: string, message: string, more: object = {}) => new Stop(code, { error, message, ...more });
+const stop = (code: ErrorCode, message: string, extra: ErrorExtra = {}) => new Stop(code, message, extra);
 
 interface Spec {
   info: CommitInfo;
@@ -61,7 +65,6 @@ interface Built {
   m?: Plan["manifests"][number];
   invalid?: Finding[];
 }
-type Reply = { code: (n: number) => { send: (b: object) => unknown } };
 
 const fwd = (p: string) => p.split(sep).join("/");
 const strip = (h: string | null | undefined) => h?.replace(/^sha256:/, "");
@@ -76,20 +79,20 @@ export function registerCompare(c: Ctx) {
   // shortcut: checkouts are kept for the life of the data folder (a tree is a few files; delete <data>/checkouts to reclaim space) and the last 50 plans stay in memory; sweep checkouts with gc when it matters.
   let work: { at: number; plan: Plan } | undefined;
   const root = async (): Promise<string> => {
-    if (c.hosted) throw stop(409, "not_a_repository", "History and compare are not available for projects opened from GitHub yet.");
+    if (c.hosted) throw stop("REF_NOT_FOUND", "History and compare are not available for projects opened from GitHub yet.");
     top ??= await gitRoot(c.dir);
-    if (!top) throw stop(409, "not_a_repository", "This folder is not inside a git repository, so there is nothing to compare.");
+    if (!top) throw stop("REF_NOT_FOUND", "This folder is not inside a git repository, so there is nothing to compare.");
     return top;
   };
 
   const refOf = async (ref: string, allowWork: boolean): Promise<Spec> => {
     if (ref === WORKTREE) {
-      if (!allowWork) throw stop(400, "bad_ref", "Only the newer side can be the working tree.");
+      if (!allowWork) throw stop("INVALID_ARGUMENT", "Only the newer side can be the working tree.");
       return { info: WORK };
     }
     const g = await root();
     const commit = await resolveCommit(g, ref);
-    if (!commit) throw stop(404, "not_found", `No such commit: ${ref}`);
+    if (!commit) throw stop("REF_NOT_FOUND", `No such commit: ${ref}`);
     return { info: { ...infoOf(commit), ...((await onBranch(g, commit.sha)) ? {} : { orphan: true }) }, commit };
   };
 
@@ -189,15 +192,15 @@ export function registerCompare(c: Ctx) {
   /** Everything both routes need: the two sides and the page they are compared on. */
   async function open(q: { base: string; head: string; page?: string }, artifactId: string) {
     const m = c.artifactOf(artifactId);
-    if (!m) throw stop(404, "not_found", "No such artifact.");
+    if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
     const rel = fwd(relative(await root(), m.root));
     const head = await refOf(q.head, true);
     const base = q.base === "none" ? undefined : await refOf(q.base, false);
     const [bb, hb] = await Promise.all([base ? build(base, artifactId, rel) : undefined, build(head, artifactId, rel)]);
-    if (bb?.invalid) throw stop(422, "invalid_artifact", `The manifest is invalid at ${base!.info.short}.`, { side: "base", findings: bb.invalid });
-    if (hb?.invalid) throw stop(422, "invalid_artifact", `The manifest is invalid at ${head.info.short}.`, { side: "head", findings: hb.invalid });
+    if (bb?.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${base!.info.short}.`, { details: { side: "base", findings: bb.invalid } });
+    if (hb?.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${head.info.short}.`, { details: { side: "head", findings: hb.invalid } });
     const pageId = q.page ?? hb?.m?.art.pages[0] ?? bb?.m?.art.pages[0];
-    if (!pageId) throw stop(404, "not_found", "No such page.");
+    if (!pageId) throw stop("PAGE_NOT_FOUND", "No such page.");
     return { rel, base, head, bb, hb, pageId };
   }
 
@@ -216,11 +219,11 @@ export function registerCompare(c: Ctx) {
 
   const guard =
     <T>(fn: (req: T) => Promise<unknown>) =>
-    async (req: T, reply: Reply) => {
+    async (req: T, reply: FastifyReply) => {
       try {
         return await fn(req);
       } catch (e) {
-        if (e instanceof Stop) return reply.code(e.code).send(e.body);
+        if (e instanceof Stop) return sendError(reply, e.code, e.msg, e.extra);
         throw e;
       }
     };
@@ -236,7 +239,7 @@ export function registerCompare(c: Ctx) {
     },
     guard(async (req) => {
       const m = c.artifactOf(req.params.artifact);
-      if (!m) throw stop(404, "not_found", "No such artifact.");
+      if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
       const g = c.hosted ? undefined : await gitRoot(c.dir);
       if (!g) return { git: false, dirty: false, commits: [] } satisfies CommitsResponse;
       const rel = fwd(relative(g, m.root));
@@ -273,7 +276,7 @@ export function registerCompare(c: Ctx) {
     { schema: { params: c.params({ artifact: c.str() }) } },
     guard(async (req) => {
       const m = c.artifactOf(req.params.artifact);
-      if (!m) throw stop(404, "not_found", "No such artifact.");
+      if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
       const g = await root();
       const rel = fwd(relative(g, m.root));
       const { current, list } = await branches(g);
@@ -299,7 +302,7 @@ export function registerCompare(c: Ctx) {
       const engine = await c.engine();
       const a = frames(bb, pageId);
       const b = frames(hb, pageId);
-      if (a.missing && b.missing) throw stop(404, "not_found", "No such page.");
+      if (a.missing && b.missing) throw stop("PAGE_NOT_FOUND", "No such page.");
       const pageTitle = (hb?.m ?? bb?.m)?.pages.find((p) => p.id === pageId)?.title ?? pageId;
       const cacheable = !!bb && !!hb && bb.tree !== WORKTREE && hb.tree !== WORKTREE;
       const hit = cacheable
@@ -333,7 +336,7 @@ export function registerCompare(c: Ctx) {
       const find = (b: Built | undefined) => b?.m?.pages.find((p) => p.id === pageId)?.frames.find((f) => f.id === req.query.frame);
       const [fa, fb] = [find(bb), find(hb)];
       const one = fb ?? fa;
-      if (!one) throw stop(404, "not_found", "No such frame.");
+      if (!one) throw stop("FRAME_NOT_FOUND", "No such frame.");
       const keyOf = (b: Built | undefined, f: typeof fa) => {
         if (!b || !f) return undefined;
         if (b.tree === WORKTREE) return c.worktree(pageId, b.plan.jobs.filter((j) => j.pageId === pageId && j.frame.id === f.id)).get(f.id)?.key;

@@ -25,6 +25,7 @@ const codes: Record<string, string> = { codeA: "tokA", codeB: "tokB" };
 const repo = { id: 100, full_name: "alice/art", name: "art", owner: { login: "alice" }, private: true, default_branch: "main" };
 const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800, repoReply: null as (() => Response) | null, repoId: 100, bSees: false };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+const logLines: string[] = [];
 const fakeFetch: typeof fetch = async (input, init) => {
   const u = new URL(String(input));
   if (gh.down) return json({}, 502);
@@ -68,7 +69,7 @@ beforeAll(async () => {
     appId: "123", clientId: "Iv1.test", clientSecret: "cs", webhookSecret: hook.secret, privateKey, tokenKey: Buffer.alloc(32, 7),
     publicUrl: "https://studio.test", apiBase: "https://api.test", webBase: "https://gh.test", gitBase: slash(join(tmp, "remote")), webhooks: true,
   };
-  srv = await buildServerApp({ data: join(tmp, "data"), cfg, fetch: fakeFetch, background: true });
+  srv = await buildServerApp({ data: join(tmp, "data"), cfg, fetch: fakeFetch, background: true, log: (l) => logLines.push(l) });
 });
 afterAll(async () => {
   await srv.close();
@@ -143,7 +144,42 @@ describe("sign-in", () => {
     expect(() => open(cfg.tokenKey, blob)).toThrow();
   });
   it("needs the CSRF header on writes", async () => {
-    expect((await send("POST", "/api/repos", { cookie: A.cookie, body: { fullNames: [] } })).statusCode).toBe(403);
+    const r = await send("POST", "/api/repos", { cookie: A.cookie, body: { fullNames: [] } });
+    expect([r.statusCode, r.json<{ error: { code: string; requestId: string } }>().error.code]).toEqual([403, "BAD_CSRF"]);
+  });
+});
+
+describe("operations (#13)", () => {
+  it("answers /healthz with the queue and the engine version", async () => {
+    const r = await send("GET", "/healthz");
+    expect(r.json()).toEqual({ ok: true, queue: { queued: expect.any(Number), running: expect.any(Number) }, engine: expect.any(String) });
+  });
+
+  it("answers 429 RATE_LIMITED with Retry-After after the session's requests per minute", async () => {
+    const s = await buildServerApp({ data: join(tmp, "data-rl"), cfg, fetch: fakeFetch, rateLimit: 2 });
+    try {
+      const get = () => s.app.inject({ method: "GET", url: "/api/me", headers: H });
+      await get();
+      await get();
+      const r = await get();
+      expect([r.statusCode, r.json<{ error: { code: string } }>().error.code]).toEqual([429, "RATE_LIMITED"]);
+      expect(Number(r.headers["retry-after"])).toBeGreaterThan(0);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("warns and collects garbage at once when the disk is 80% full, and otherwise weekly", async () => {
+    const lines: string[] = [];
+    const s = await buildServerApp({ data: join(tmp, "data-disk"), cfg, fetch: fakeFetch, disk: () => 0.85, log: (l) => lines.push(l) });
+    try {
+      s.tick();
+      expect(lines.join("\n")).toContain("disk is over 80% full");
+      expect(lines.join("\n")).toContain('"gc":"disk"');
+      expect(existsSync(join(tmp, "data-disk", "gc.stamp"))).toBe(true);
+    } finally {
+      await s.close();
+    }
   });
 });
 
@@ -163,7 +199,7 @@ describe("two accounts (Security frame)", () => {
     const hash = "a".repeat(64);
     for (const url of ["/api/repos/alice/art", "/api/repos/alice/art/events", `/img/100/${hash}`, "/api/repos/nobody/nothing", `/img/999/${hash}`]) {
       const r = await send("GET", url, { cookie: B.cookie });
-      expect([url, r.statusCode, r.json<{ code: string }>().code]).toEqual([url, 404, "PROJECT_NOT_FOUND"]);
+      expect([url, r.statusCode, r.json<{ error: { code: string } }>().error.code]).toEqual([url, 404, "PROJECT_NOT_FOUND"]);
     }
     expect((await send("GET", "/api/repos", { cookie: B.cookie })).json()).toEqual({ repos: [] });
     expect((await send("GET", "/api/repos", { cookie: A.cookie })).json<{ repos: unknown[] }>().repos).toHaveLength(1);
@@ -182,7 +218,7 @@ describe("two accounts (Security frame)", () => {
     vi.setSystemTime(Date.now() + 61_000);
     gh.down = true;
     const down = await send("GET", "/api/repos/alice/art", { cookie: A.cookie });
-    expect([down.statusCode, down.json<{ code: string }>().code]).toEqual([503, "GITHUB_UNAVAILABLE"]);
+    expect([down.statusCode, down.json<{ error: { code: string } }>().error.code]).toEqual([503, "GITHUB_UNAVAILABLE"]);
   });
 
   it("refreshes an expiring user token and ends the session when GitHub refuses the refresh", async () => {
@@ -211,11 +247,11 @@ describe("hosted viewer (#29)", () => {
   });
   it("answers the history tab's branches call with the hosted-mode not_a_repository message (the tab shows it in an alert)", async () => {
     const r = await send("GET", `${R}/shop-blueprint/branches`, { cookie: A.cookie });
-    expect([r.statusCode, r.body]).toEqual([409, expect.stringContaining("not available for projects opened from GitHub")]);
+    expect([r.statusCode, r.json<{ error: { code: string; message: string } }>().error]).toEqual([404, expect.objectContaining({ code: "REF_NOT_FOUND", message: expect.stringContaining("not available for projects opened from GitHub") })]);
   });
   it("answers B and a signed-out request like a repo that does not exist", async () => {
     const r = await send("GET", R, { cookie: B.cookie });
-    expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([404, "PROJECT_NOT_FOUND"]);
+    expect([r.statusCode, r.json<{ error: { code: string } }>().error.code]).toEqual([404, "PROJECT_NOT_FOUND"]);
     expect((await send("GET", `${R}/shop-blueprint/snapshot`, { cookie: B.cookie })).statusCode).toBe(404);
     expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: B.cookie, csrf: B.csrf, body: {} })).statusCode).toBe(404);
     expect((await send("GET", R)).statusCode).toBe(401);
@@ -263,7 +299,7 @@ describe("hosted viewer review fixes (PR #31)", () => {
     try {
       for (const url of [R, `${R}/shop-blueprint/snapshot`]) {
         const r = await send("GET", url, { cookie: A.cookie });
-        expect([url, r.statusCode, r.json<{ code: string }>().code]).toEqual([url, 409, "NOT_READY"]);
+        expect([url, r.statusCode, r.json<{ error: { code: string } }>().error.code]).toEqual([url, 409, "REPO_SYNCING"]);
       }
     } finally {
       srv.db.prepare("UPDATE repos SET state = 'ready' WHERE id = 100").run();
@@ -295,14 +331,14 @@ describe("hosted viewer review fixes (PR #31)", () => {
     try {
       const r = await send("GET", R, { cookie: A.cookie });
       expect(r.statusCode).toBe(500);
-      expect(r.json<{ code?: string; error?: string }>().error).toBe("INTERNAL");
-      const logged = log.mock.calls.flat().join("\n");
+      expect(r.json<{ error: { code: string; requestId: string } }>().error.code).toBe("INTERNAL");
+      const logged = logLines.join("\n");
       for (const text of [r.body, logged]) {
         expect(text).not.toContain("Basic ");
         expect(text).not.toContain(Buffer.from("x-access-token:inst-token").toString("base64"));
         expect(text).not.toContain("extraheader=Authorization");
       }
-      expect(logged).toContain("studio:"); // it was logged, redacted
+      expect(logged).toContain(r.json<{ error: { requestId: string } }>().error.requestId); // logged with the id the body carries, redacted
     } finally {
       log.mockRestore();
       rmSync(attrs);
@@ -319,7 +355,7 @@ describe("hosted viewer review fixes (PR #31)", () => {
     void (async () => {
       for (let x = await reader.read(); !x.done; x = await reader.read()) text += new TextDecoder().decode(x.value);
     })().catch(() => undefined);
-    await until(() => text.includes(": ok"));
+    await until(() => text.includes("event: repo.sync"));
     await send("GET", R, { cookie: A.cookie });
     await pushCommit("sse-1.txt");
     await until(() => text.includes("event: reload"));
@@ -349,11 +385,11 @@ describe("review fixes (M5)", () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/repos/alice/art/events`, { headers: { cookie: A.cookie } });
     const reader = res.body!.getReader();
     const got = feed(reader);
-    await until(() => got.text.includes(": ok"));
+    await until(() => got.text.includes("event: repo.sync"));
     jump(2);
     expect((await send("GET", "/api/repos/alice/art", { cookie: B.cookie })).statusCode).toBe(404); // B's failed check
     await quiet();
-    expect(got).toEqual({ text: ": ok\n\n", closed: false }); // A's stream is untouched
+    expect(got.closed).toBe(false); // A stream is untouched
     gh.readers.delete("tokA");
     jump(2);
     expect((await send("GET", "/api/repos/alice/art", { cookie: A.cookie })).statusCode).toBe(404);
@@ -390,7 +426,7 @@ describe("review fixes (M5)", () => {
     jump(60);
     gh.readers.add("tokB"); // B can read it, but did not add it
     const r = await send("DELETE", "/api/repos/100", { cookie: B.cookie, csrf: B.csrf });
-    expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([403, "FORBIDDEN"]);
+    expect([r.statusCode, r.json<{ error: { code: string } }>().error.code]).toEqual([403, "FORBIDDEN"]);
     expect(srv.db.prepare("SELECT COUNT(*) AS n FROM repos WHERE id = 100").get()).toEqual({ n: 1 });
   });
 
@@ -398,7 +434,7 @@ describe("review fixes (M5)", () => {
     jump(90);
     gh.repoReply = () => json({}, 401);
     const r = await send("GET", "/api/repos/alice/art", { cookie: A.cookie });
-    expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([401, "UNAUTHENTICATED"]);
+    expect([r.statusCode, r.json<{ error: { code: string } }>().error.code]).toEqual([401, "UNAUTHENTICATED"]);
     expect((await send("GET", "/api/me", { cookie: A.cookie })).statusCode).toBe(401);
     gh.repoReply = null;
     A = await signIn("codeA");
@@ -493,7 +529,7 @@ describe("uninstall test", () => {
     expect((await post("installation", { action: "deleted", installation: { id: 7 } }, "u-1")).statusCode).toBe(202);
     expect(srv.db.prepare("SELECT state FROM repos WHERE id = 100").get()).toEqual({ state: "disconnected" });
     const r = await send("GET", "/api/repos/alice/art", { cookie: A.cookie });
-    expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([404, "PROJECT_NOT_FOUND"]);
+    expect([r.statusCode, r.json<{ error: { code: string } }>().error.code]).toEqual([404, "INSTALLATION_GONE"]);
     expect(existsSync(mirror)).toBe(true);
 
     expect((await post("installation", { action: "created", installation: { id: 7 } }, "u-2")).statusCode).toBe(202);

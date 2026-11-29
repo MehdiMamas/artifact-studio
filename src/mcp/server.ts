@@ -445,10 +445,10 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const [base, head] = await Promise.all([resolveRef(a.base), resolveRef(a.head)]);
       const until = Date.now() + ms;
       for (;;) {
-        const r = await call<CompareResponse & { error?: string; message?: string; findings?: unknown }>("GET", `${api(id)}/compare`, { base: base.sha!, head: head.sha ?? WORKTREE, ...(a.page ? { page: a.page } : {}) });
-        if (r.code === 422) throw new ToolError("MANIFEST_INVALID", r.body.message ?? "The manifest is invalid.", "validate_artifact lists every finding.", { findings: r.body.findings });
-        if (r.code === 404) throw new ToolError(a.page ? "PAGE_NOT_FOUND" : "ARTIFACT_NOT_FOUND", r.body.message ?? "Not found.");
-        if (r.code !== 200) throw new ToolError("REF_NOT_FOUND", r.body.message ?? "The refs cannot be compared.");
+        const r = await call<CompareResponse & { error?: { message?: string; details?: { findings?: unknown } } }>("GET", `${api(id)}/compare`, { base: base.sha!, head: head.sha ?? WORKTREE, ...(a.page ? { page: a.page } : {}) });
+        if (r.code === 422) throw new ToolError("MANIFEST_INVALID", r.body.error?.message ?? "The manifest is invalid.", "validate_artifact lists every finding.", { findings: r.body.error?.details?.findings });
+        if (r.code === 404) throw new ToolError(a.page ? "PAGE_NOT_FOUND" : "ARTIFACT_NOT_FOUND", r.body.error?.message ?? "Not found.");
+        if (r.code !== 200) throw new ToolError("REF_NOT_FOUND", r.body.error?.message ?? "The refs cannot be compared.");
         if (r.body.status === "complete" || Date.now() > until) return { id, base, head, r: r.body };
         await sleep(300);
       }

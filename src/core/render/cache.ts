@@ -56,7 +56,7 @@ function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob: string
   return undefined;
 }
 
-function placeFrame(db: DatabaseSync, at: Where, job: FrameJob, srcBlob: string, key: string | null, state: string) {
+export function placeFrame(db: DatabaseSync, at: Where, job: FrameJob, srcBlob: string, key: string | null, state: string) {
   const f = job.frame;
   db.prepare(
     `INSERT INTO snapshot_frames (repoId, treeSha, pageId, frameId, renderKey, src, srcBlob, x, y, w, h, title, section, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

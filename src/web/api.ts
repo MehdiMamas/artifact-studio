@@ -8,7 +8,11 @@ export const setCsrf = (t: string) => (csrf = t);
 export async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init?.method && init.method !== "GET" && csrf ? { ...init, headers: { ...init.headers, "x-studio-csrf": csrf } } : init);
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error((body as { message?: string }).message ?? `${res.status}`), { status: res.status, body });
+  // The server's error body is { error: { code, message, details?, requestId } }; the screens read message, code and findings from the error.
+  if (!res.ok) {
+    const e = (body as { error?: { code?: string; message?: string; details?: { findings?: unknown } } }).error;
+    throw Object.assign(new Error(e?.message ?? `${res.status}`), { status: res.status, body: { ...e, findings: e?.details?.findings } });
+  }
   return body as T;
 }
 
@@ -40,7 +44,15 @@ export const api = (l: Local) => {
     source: (a: string, page: string, id: string, file?: string) => json<SourceResponse>(`${A(a)}/frames/${encodeURIComponent(id)}/source?${new URLSearchParams({ page, ...(file ? { file } : {}) })}`),
     events: (on: (e: ServerEvent) => void) => {
       const es = new EventSource(`${R}/events`);
-      for (const t of ["progress", "frame", "compare", "reload"]) es.addEventListener(t, (m) => on(JSON.parse((m as MessageEvent<string>).data) as ServerEvent));
+      // The wire names are the server's (render.progress, render.frame, compare.ready); the screens keep their own event shapes.
+      const data = (m: Event) => JSON.parse((m as MessageEvent<string>).data);
+      es.addEventListener("render.progress", (m) => on({ type: "progress", done: data(m).done, total: data(m).total }));
+      es.addEventListener("render.frame", (m) => {
+        const d = data(m);
+        on({ type: "frame", artifact: d.artifact, page: d.page, frameId: d.frame, render: { status: d.status, png: d.png } });
+      });
+      es.addEventListener("compare.ready", () => on({ type: "compare" }));
+      es.addEventListener("reload", () => on({ type: "reload" }));
       return () => es.close();
     },
   };

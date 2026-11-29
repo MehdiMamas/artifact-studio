@@ -55,7 +55,7 @@ describe("local server", () => {
 
   it("refuses a request whose Host is not loopback", async () => {
     const res = await srv.app.inject({ method: "GET", url: `${R}/artifacts`, headers: { host: "evil.example" } });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(421);
   });
 
   it("renders the frames asked for, then serves their images immutably at three sizes", async () => {
@@ -123,7 +123,7 @@ describe("local server", () => {
     expect(res.headers.get("content-type")).toBe("text/event-stream");
     const reader = res.body!.getReader();
     const { value } = await reader.read();
-    expect(new TextDecoder().decode(value)).toContain("event: progress");
+    expect(new TextDecoder().decode(value)).toContain("event: render.progress");
     await reader.cancel();
   });
 });
@@ -150,11 +150,11 @@ describe("render progress events", () => {
         const { value, done } = await reader.read();
         if (done) break;
         text += new TextDecoder().decode(value);
-        seen.splice(0, seen.length, ...[...text.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((e) => e.type === "progress"));
+        seen.splice(0, seen.length, ...[...text.matchAll(/^event: render\.progress\ndata: (.*)$/gm)].map((m) => JSON.parse(m[1]!)));
       }
       await reader.cancel();
       expect(seen.some((e) => e.total > 0)).toBe(true);
-      expect(seen.at(-1)).toEqual({ type: "progress", done: 0, total: 0 });
+      expect(seen.at(-1)).toMatchObject({ done: 0, total: 0, failed: 0 });
     } finally {
       clearInterval(skip);
       side.close();
