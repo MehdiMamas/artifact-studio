@@ -1,0 +1,287 @@
+{
+  "set": 8,
+  "sha": "8f3cd45",
+  "written": "2026-11-29",
+  "questions": [
+    {
+      "id": "u8-01",
+      "class": "UI",
+      "question": "A page has 400 frames. What does the frame rail look like when it opens, and how many rows does it actually draw?",
+      "answer": "Above 300 frames (COLLAPSE_ABOVE) every section starts collapsed, except that a section holding the selected frame is shown open. The rail is virtualised: each row is 32 px high and only the rows in the scrolled window plus 8 extra rows above and below are drawn.",
+      "source": "src/web/App.tsx:11-14,357-360,374-375"
+    },
+    {
+      "id": "u8-02",
+      "class": "UI",
+      "question": "In the search box, which keys move through results and open them?",
+      "answer": "ArrowDown and ArrowUp move the active hit and wrap around at both ends. Enter selects the active hit; with Ctrl, Cmd or Shift held it also opens the preview. Esc clears the query and blurs the box.",
+      "source": "src/web/App.tsx:381-404"
+    },
+    {
+      "id": "u8-03",
+      "class": "UI",
+      "question": "What does one search hit show, what does an empty result say, and what does the footer line read?",
+      "answer": "A hit shows the title, then '· <section title or Other> · <w>x<h>'; a snippet line appears only when the match field is the rendered text. With no hits it says: No frame matches “<query>”. The footer reads '<n> of <total> frames · Enter opens · Esc closes'.",
+      "source": "src/web/App.tsx:408-416"
+    },
+    {
+      "id": "u8-04",
+      "class": "UI",
+      "question": "With a frame selected and no element picked, which rows does the Inspect tab show, and which controls are disabled?",
+      "answer": "Rows: Title, Id, Size ('w × h'), Source (a button with pages/<page>/<src>), Section, Last changed (first 10 characters of the date, or '…' while loading) and Diagnostics. 'Open preview' works; 'Copy permanent link' is disabled (title 'Permanent links need GitHub mode'). The Comments tab is also disabled (title 'Comments need GitHub mode'). The hint 'Select an element in the preview to inspect it' is shown.",
+      "source": "src/web/App.tsx:454-500"
+    },
+    {
+      "id": "u8-05",
+      "class": "UI",
+      "question": "What does the Diagnostics row of the Inspect tab say for a failed frame, a queued frame, a rendered frame with no findings, and a rendered frame with diagnostics?",
+      "answer": "Failed: 'Render failed'. Queued: 'Not rendered yet'. Rendered with none: 'None'. Rendered with diagnostics: their messages. Validator findings for the frame, if any, follow as '<code> <message>'.",
+      "source": "src/web/App.tsx:454-500"
+    },
+    {
+      "id": "u8-06",
+      "class": "user tasks",
+      "question": "How do I compare the checked-out branch with another branch in the History tab, and when is the compare button unavailable?",
+      "answer": "Open the Branches panel, optionally type in the filter, then pick a branch row. Each row shows 'no artifact', 'checked out', or '<n> ahead, <m> behind <base>'. The compare button appears only when the picked branch differs from the base (the current branch, else the first), and is disabled while the picked branch has no artifact. It compares the base sha with the picked sha. Empty filter result: 'No branch matches.'",
+      "source": "src/web/history.tsx:76-102"
+    },
+    {
+      "id": "u8-07",
+      "class": "user tasks",
+      "question": "How do I see commits merged in from side branches, and how are they told apart in the timeline?",
+      "answer": "Tick 'All commits (not only the first-parent line)'. Side commits then get the 'off' style; the commit being viewed gets a 'viewing' chip. By default only the first-parent line is listed. Each row has 'Compare with previous' (first parent to this sha), or 'No previous commit' for a root commit.",
+      "source": "src/web/history.tsx:38-75"
+    },
+    {
+      "id": "u8-08",
+      "class": "user tasks",
+      "question": "How do I make a throwaway folder of 500 frames to try the viewer, and what happens if the folder is not empty?",
+      "answer": "Run studio fixture --frames 500 [folder]; without a folder it writes fixture-500. If the folder exists and holds anything it prints 'studio: <folder> is not empty; give an empty or new folder.' and exits 2; a bad count also exits 2 with the usage text. Success prints 'wrote 500 frame(s) to <folder>' and exits 0.",
+      "source": "src/cli/index.ts:17,fixture block"
+    },
+    {
+      "id": "u8-09",
+      "class": "user tasks",
+      "question": "How do I free disk space taken by old renders, and what does the command need and print?",
+      "answer": "Run studio gc [--data <dir>] [--json]. The folder must contain studio.db, else it prints 'studio: no <dir>/studio.db; give the data folder with --data.' and exits 2. It prints 'removed X render(s), Y store file(s) (Z MB), N finished job(s)'. It drops renders no snapshot uses, with their search text and comparisons, store files nothing points at that are over an hour old, and finished jobs over 7 days old.",
+      "source": "src/cli/index.ts:39-50; src/core/db/gc.ts"
+    },
+    {
+      "id": "u8-10",
+      "class": "user tasks",
+      "question": "How do I find out whether I renamed a frame instead of deleting one and adding another when I validate?",
+      "answer": "Run studio validate with --base <git-rev>. A frame whose source is the same blob as one removed since the base gets warning V018 (a rename). Without --base the check is not made.",
+      "source": "src/core/format/validate.ts (V018); src/cli/index.ts:17"
+    },
+    {
+      "id": "u8-11",
+      "class": "server/API",
+      "question": "In local mode, what does a frame detail carry beyond the frame row, and what is 'lastChanged'?",
+      "answer": "The render with its diagnostics, the frame's findings (from blocked plans), and lastChanged: the modification time of the frame's source file in the working tree, or an empty string if the file is gone.",
+      "source": "src/server/app.ts:254-283"
+    },
+    {
+      "id": "u8-12",
+      "class": "server/API",
+      "question": "In local mode, how does the frame source endpoint decide which files it may serve, when it calls a file binary, and when it refuses?",
+      "answer": "Only the frame's own source file or a dependency recorded for its render may be asked for. A file is binary if its name matches the binary extension list or it has a NUL byte in its first 8000 bytes; binary files come back without text. Over 2 MB it answers 413 too_large 'This file is over 2 MB and is not shown.'. The reply is {path, blob, ref, binary, text?, files}.",
+      "source": "src/server/app.ts:348-370"
+    },
+    {
+      "id": "u8-13",
+      "class": "server/API",
+      "question": "What does POST render answer in local mode, and what do 'queued' and 'cached' count?",
+      "answer": "202 with {queued, cached}. The body takes a page, up to 10,000 frame ids, and a priority 'viewport' or 'all'. Explicit frames or 'viewport' give jobs priority 0, otherwise 3. 'cached' counts frames already rendered, 'queued' the rest that were enqueued; a done job with the same key is deleted first so it can run again.",
+      "source": "src/server/app.ts:388-423,179"
+    },
+    {
+      "id": "u8-14",
+      "class": "server/API",
+      "question": "How do the local and hosted /img routes differ in what they accept, and what do they send back?",
+      "answer": "Both take /img/:repoId/:hash with a 64-hex hash; the local route accepts a repoId of 1 to 9 digits, the hosted route up to 12. size is thumb, 1x or 2x (default 2x). An unrendered image is 404 'This image is not rendered.'. Success carries an immutable long cache header because the hash names the content.",
+      "source": "src/server/app.ts:372-386; src/server/github/app.ts (img route)"
+    },
+    {
+      "id": "u8-15",
+      "class": "server/API",
+      "question": "In server mode, what does POST /api/repos do with a list of names, including names the user may not use?",
+      "answer": "Body fullNames is 1 to 50 names of at most 200 chars. Names not reachable through the user's App installations are silently skipped. Each allowed repo is upserted with state 'cloning' (a disconnected one restarts) and a clone job at priority 1 is enqueued. Reply is 201 with the repos. GitHub down is 503 GITHUB_UNAVAILABLE 'GitHub is not answering; try again in a minute.'; a revoked sign-in is 401.",
+      "source": "src/server/github/app.ts (POST /api/repos)"
+    },
+    {
+      "id": "u8-16",
+      "class": "background jobs",
+      "question": "In what order does the worker claim jobs, and how are render jobs and busy repositories handled?",
+      "answer": "One transaction takes the queued job whose runAfter has passed, ordering repos with no running job before repos that already have one, then priority (0 first), then oldest. At most 2 render jobs run at once (MAX_RENDERS). The claim sets state running and adds 1 to attempts.",
+      "source": "src/core/db/jobs.ts:155-175"
+    },
+    {
+      "id": "u8-17",
+      "class": "background jobs",
+      "question": "A job's handler throws. When is it run again and when does it end failed?",
+      "answer": "While attempts < 3 it goes back to queued with runAfter = now + (5 << attempts): 10 s after the first failure, 20 s after the second. The third failed run ends it failed. The error text is cut to 2000 characters.",
+      "source": "src/core/db/jobs.ts:176-186"
+    },
+    {
+      "id": "u8-18",
+      "class": "background jobs",
+      "question": "The process is killed while jobs are running. What happens to those rows at the next start?",
+      "answer": "recover() runs when the worker starts: rows left running go back to queued if attempts < 3, otherwise they end failed with 'the process stopped during every attempt'. The cut-short run counts as an attempt, so a job that kills the process cannot loop forever. The worker also prunes done and failed rows older than 7 days at start.",
+      "source": "src/core/db/jobs.ts:188-208"
+    },
+    {
+      "id": "u8-19",
+      "class": "background jobs",
+      "question": "What does the server-mode background tick do every minute, and how does it change with webhooks?",
+      "answer": "Every 60 s it enqueues a fetch job keyed poll:<id>:<floor(now/every)> at priority 3 for each ready non-local repo, where every is 60 s without webhooks and 6 hours when STUDIO_WEBHOOKS=1, so a job is queued at most once per window. It also purges repos disconnected over 30 days (mirror files first) and webhook delivery rows over 7 days old.",
+      "source": "src/server/github/app.ts (tick)"
+    },
+    {
+      "id": "u8-20",
+      "class": "background jobs",
+      "question": "Walk through how POST /webhooks/github treats a delivery.",
+      "answer": "1) Signature checked over the raw bytes; mismatch is 401 BAD_SIGNATURE. 2) No delivery id is 400 NO_DELIVERY. 3) An id already stored is 200 {duplicate:true}. 4) A non-JSON body is 400 BAD_JSON. 5) push enqueues fetch:<repoId>:<delivery> at priority 1; installation deleted or suspend disconnects its repos; unsuspend or created reconnects; installation_repositories removals disconnect those repos. 6) Only then is the delivery id stored, so a failed delivery can be redelivered. 7) Reply 202.",
+      "source": "src/server/github/app.ts (webhooks/github)"
+    },
+    {
+      "id": "u8-21",
+      "class": "data/DB cost",
+      "question": "Which files does one finished render leave in the content store?",
+      "answer": "Three PNGs and a snapshot: the 2x PNG, a 1x PNG, a 256 px wide thumbnail, and the element snapshot gzipped at level 9. Their hashes are columns of the renders row, whose key is the render key.",
+      "source": "src/core/render/render.ts (store); src/core/db/migrations/001_init.sql"
+    },
+    {
+      "id": "u8-22",
+      "class": "data/DB cost",
+      "question": "Why does gc delete from frame_text with its own statement instead of relying on a foreign key?",
+      "answer": "frame_text is an FTS5 virtual table (renderKey UNINDEXED, title, text) and cannot have a foreign key, so gc deletes rows whose renderKey is no longer in renders.",
+      "source": "src/core/db/gc.ts:81; src/core/db/migrations/001_init.sql"
+    },
+    {
+      "id": "u8-23",
+      "class": "data/DB cost",
+      "question": "What is the key of a stored comparison and when does gc drop one?",
+      "answer": "The primary key is (repoId, pageId, baseTree, headTree, engine), so a new render engine id computes it again. gc deletes a comparison when either its base tree or head tree has no snapshot_frames row with a non-null renderKey.",
+      "source": "src/core/db/migrations/001_init.sql; src/core/db/gc.ts:82-84"
+    },
+    {
+      "id": "u8-24",
+      "class": "data/DB cost",
+      "question": "How is an agent token stored and how long does it live?",
+      "answer": "The token is 'ast_' plus 32 random bytes; only its SHA-256 hash is stored (tokenHash UNIQUE) and the plain token is shown once in the 201 reply. It expires after 90 days. name is 1-80 chars and repoIds 1-100 integer ids the user can read. Revoking sets revokedAt and answers 204; an unknown id is 404 TOKEN_NOT_FOUND 'No such token.'",
+      "source": "src/server/github/app.ts (api/tokens); src/core/db/migrations/001_init.sql"
+    },
+    {
+      "id": "u8-25",
+      "class": "data/DB cost",
+      "question": "How does a local search query become an FTS5 query, and how are results ranked?",
+      "answer": "The query is 1-100 chars. Words become quoted prefix terms. Matches rank by field: title, then id, then section, then text. Text hits carry a snippet. The reply has a Server-Timing header.",
+      "source": "src/server/app.ts:293-334"
+    },
+    {
+      "id": "u8-26",
+      "class": "clients/installers",
+      "question": "Where does 'studio serve' or 'studio mcp' keep its data, and why?",
+      "answer": "In ~/.artifact-studio/<folder name>-<first 8 hex of the SHA-1 of the folder path>, so two folders with the same name do not share data.",
+      "source": "src/cli/index.ts (serve/mcp)"
+    },
+    {
+      "id": "u8-27",
+      "class": "clients/installers",
+      "question": "What does 'studio mcp' do about the port, logging and shutdown?",
+      "answer": "It starts the same local app as serve so links can be given out. If the port is busy it retries on port 0 (any free port). Logs go to stderr so stdout stays the MCP channel. It stops when stdin ends.",
+      "source": "src/cli/index.ts (mcp)"
+    },
+    {
+      "id": "u8-28",
+      "class": "clients/installers",
+      "question": "How does the MCP get_frame_screenshot tool size its answer?",
+      "answer": "It renders first if needed and waits up to 30 s. crop is [x, y, w, h]; maxSide is 256-4096 (default 1568); scale is 1, 2 or 3 (default 2). Renders exist at 1x and 2x only, so scale 3 answers with the 2x image and scaleApplied says so. At most 2 images go in one answer.",
+      "source": "src/mcp/server.ts (get_frame_screenshot)"
+    },
+    {
+      "id": "u8-29",
+      "class": "clients/installers",
+      "question": "What does the MCP get_link tool return, and when does it refuse?",
+      "answer": "A URL <origin>/local/a/<artifact>/c/<sha>, or .../compare/<base>...<sha> when compareBase is given, plus /f/<frame> and ?page=&comment= if given. It refuses with NOT_COMMITTED ('The working tree has no permanent link.', hint 'Commit, then ask for the commit's link.') for WORKTREE as the ref or compareBase, and with INVALID_ARGUMENT ('A comment link needs its frame.') for a comment without a frame.",
+      "source": "src/mcp/server.ts (get_link)"
+    },
+    {
+      "id": "u8-30",
+      "class": "clients/installers",
+      "question": "How does an MCP client see a tool error, and what do list_review_comments and list_commits return locally?",
+      "answer": "A failure is a result with isError true holding {code, message, hint?, details?}; codes include INVALID_ARGUMENT, PROJECT_NOT_FOUND, REF_NOT_FOUND, ARTIFACT_NOT_FOUND, PAGE_NOT_FOUND, FRAME_NOT_FOUND, MANIFEST_INVALID, RENDER_FAILED, RENDER_PENDING, TOO_LARGE, NOT_COMMITTED, INTERNAL. Locally list_review_comments answers an empty list with the note 'Reviews live on the server; the local studio has none.'. list_commits takes limit 1-100 (default 20) and an optional 'before'. An answer over 1 MB is TOO_LARGE with a hint to ask for less.",
+      "source": "src/mcp/server.ts"
+    },
+    {
+      "id": "u8-31",
+      "class": "deploy/hosting",
+      "question": "After GitHub shows the manifest confirmation page, how long is the code in the redirect good for, and what is done with it?",
+      "answer": "The code in /github-app-created?code=XXXX (a 404 page on purpose) works once and for one hour. It is posted to https://api.github.com/app-manifests/XXXX/conversions; the returned private key, client secret and webhook secret are written as files under ~/.artifact-studio/secrets with umask 077, plus a generated token key.",
+      "source": "deploy/README.md"
+    },
+    {
+      "id": "u8-32",
+      "class": "deploy/hosting",
+      "question": "How are the server's secrets given to it, and what makes startup fail?",
+      "answer": "Each secret is read from its variable or from the file named by <NAME>_FILE; the private key from GITHUB_APP_PRIVATE_KEY_FILE or GITHUB_APP_PRIVATE_KEY. Missing ones throw '<NAME> is not set (see deploy/README.md)'. STUDIO_TOKEN_KEY must decode to 32 bytes or it throws 'STUDIO_TOKEN_KEY must be 32 bytes (64 hex characters)'. STUDIO_PUBLIC_URL defaults to http://127.0.0.1:7420 and webhooks are on only when STUDIO_WEBHOOKS is exactly 1.",
+      "source": "src/server/github/config.ts"
+    },
+    {
+      "id": "u8-33",
+      "class": "deploy/hosting",
+      "question": "Which headers and host rules does the server-mode app apply to every request, and how is the sign-in cookie set?",
+      "answer": "Every response gets a Content-Security-Policy (default-src 'self'; img-src 'self' blob:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'), nosniff and Referrer-Policy same-origin. Host must be the public one, 127.0.0.1 or localhost, else 421 BAD_HOST 'Unknown host.'. The cookie is __Host-studio; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age 90 days.",
+      "source": "src/server/github/app.ts (onRequest, cookie)"
+    },
+    {
+      "id": "u8-34",
+      "class": "deploy/hosting",
+      "question": "What does the CI workflow run, in which environment, and what does it cache?",
+      "answer": "On push to main and pull requests, one ubuntu job (15 min timeout) inside the pinned Playwright v1.65.1 noble container with STUDIO_ENGINE set to its id. It installs a headless JRE for PlantUML, restores a cache keyed plantuml-1.2026.10, then runs npm ci, typecheck, test, build, and the e3, e4 and e8 scripts.",
+      "source": ".github/workflows/ci.yml"
+    },
+    {
+      "id": "u8-35",
+      "class": "deploy/hosting",
+      "question": "How does the Determinism workflow decide that renders are the same on two machines?",
+      "answer": "Two jobs (a and b) in the same pinned image each run scripts/determinism.ts with 20 repeats: it renders the 12 fixture frames 20 times each and prints one hash line per frame, exiting 1 if any frame gave two hashes or the count is not 12. Each job outputs a sha256 digest; the compare job fails unless the digests are non-empty and equal. It runs on dispatch and on changes under src/core/render, the script, the workflow or package-lock.json.",
+      "source": ".github/workflows/determinism.yml; scripts/determinism.ts"
+    },
+    {
+      "id": "u8-36",
+      "class": "rules and limits",
+      "question": "Which thresholds do diagnostics D010, D011, D012 and D015 apply, and are they heuristic?",
+      "answer": "All four are heuristic. D010: a link or button under 24x24 px, only in frames 480 px wide or less. D011: block siblings whose left or top edges are 1 to 3 px apart. D012: the PNG is one solid colour. D015: more than 5,000 elements; the snapshot keeps the first 5,000.",
+      "source": "src/core/render/diagnose.ts"
+    },
+    {
+      "id": "u8-37",
+      "class": "rules and limits",
+      "question": "How long does a server-mode sign-in last?",
+      "answer": "The cookie has Max-Age 90 days. A session ends when idle for over 30 days or older than 90 days, and is then deleted. lastSeenAt is refreshed only when over an hour old. The per-repo access check against GitHub is cached for 60 s.",
+      "source": "src/server/github/app.ts:18-22,115-120"
+    },
+    {
+      "id": "u8-38",
+      "class": "edge cases",
+      "question": "In local mode, what happens to a POST from another website, and to a request whose Host is not loopback?",
+      "answer": "A Host that is not loopback gets 403 forbidden 'Open this server at http://127.0.0.1.'. A POST with an Origin that is not loopback gets 403 'Requests from other sites are refused.'.",
+      "source": "src/server/app.ts"
+    },
+    {
+      "id": "u8-39",
+      "class": "edge cases",
+      "question": "In local mode, how does a manifest-level error differ from an error on a single frame?",
+      "answer": "A manifest-level error makes the artifact invalid: the snapshot answers 422 invalid_artifact 'The manifest is invalid.' with the error findings. An error on one frame blocks only that frame: it is listed as failed with its findings and the others still render.",
+      "source": "src/server/app.ts:233-279; src/core/render/jobs.ts:30-65"
+    },
+    {
+      "id": "u8-40",
+      "class": "edge cases",
+      "question": "When does the header chip 'Rendering N of M frames' appear and disappear?",
+      "answer": "It shows while total > 0. The server counts a frame done when its render is ok or its job used all 3 attempts; when done reaches total both counters reset to 0 and a progress event is sent, so the chip disappears.",
+      "source": "src/web/App.tsx:264; src/server/app.ts:135-140"
+    }
+  ]
+}
