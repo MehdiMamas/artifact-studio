@@ -224,3 +224,18 @@ mark { background: var(--accent-bg); color: var(--accent); border-radius: 2px; }
 .scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(0 0 0 / .4); }
 .dlg { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 20px; border-radius: 8px; background: var(--surface); box-shadow: 0 8px 32px rgb(0 0 0 / .25); }
 .dlg h2 { margin: 0 0 12px; font: 600 16px/24px var(--font-display); }
+
+/* Hosted mode: sign-in and repository chooser */
+.home { max-width: 560px; margin: 0 auto; padding: 24px 16px; height: 100%; overflow: auto; box-sizing: border-box; }
+.home h1 { margin: 0 0 12px; font: 600 22px/28px var(--font-display); }
+.home h2 { margin: 24px 0 8px; font: 600 16px/24px var(--font-display); }
+.home .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.home .row h1 { flex: 1 1 auto; margin: 0; }
+.home .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); }
+.home .list li { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); }
+.home .list li:first-child { border-top: 0; }
+.home .list li > :first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.home .btn, .home button { display: inline-block; min-height: 40px; padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); color: var(--ink); font: inherit; text-decoration: none; cursor: pointer; box-sizing: border-box; }
+.home .btn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.home .err { color: var(--error); }
+.home .muted { color: var(--muted); }

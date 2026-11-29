@@ -8,11 +8,13 @@ import { openDb, now } from "../../core/db/db.ts";
 import { enqueue, startWorker } from "../../core/db/jobs.ts";
 import type { Job } from "../../core/db/jobs.ts";
 import { ContentStore } from "../../core/store/store.ts";
-import { removeMirror, sync } from "../../core/git/mirror.ts";
+import { redact, removeMirror, sync } from "../../core/git/mirror.ts";
 import { AuthorisationGone, GithubClient, GithubUnavailable } from "./client.ts";
 import type { Fetch } from "./client.ts";
 import type { GithubConfig } from "./config.ts";
 import { csrfOf, open, random, same, seal, sha256 } from "./tokens.ts";
+import { viewers } from "./viewer.ts";
+import type { Studio } from "../app.ts";
 import { verifySignature } from "./webhook.ts";
 
 export const COOKIE = "__Host-studio";
@@ -27,6 +29,8 @@ export interface ServerOptions {
   cfg: GithubConfig;
   fetch?: Fetch;
   webDir?: string;
+  /** Close a viewer nobody has used for this long (ms; default 10 minutes). */
+  idleMs?: number;
   /** Start the job worker and the poll timer (tests drive both by hand). */
   background?: boolean;
   /** Release version: when it changes, the database is copied to studio.db.pre-v<version> before migrations. */
@@ -93,6 +97,13 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     } catch {
       done(Object.assign(new Error("Invalid JSON"), { statusCode: 400 }), undefined);
     }
+  });
+
+  // A failure never shows its message: a git error can carry the command line, and nobody should read the server's internals.
+  app.setErrorHandler((e: Error & { statusCode?: number }, _req, reply) => {
+    if (e.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ error: "BAD_REQUEST", code: "BAD_REQUEST", message: e.message });
+    console.error(`studio: ${redact(e.message)}`);
+    return err(reply, 500, "INTERNAL", "Something went wrong on the server.");
   });
 
   app.addHook("onRequest", async (req, reply) => {
@@ -229,7 +240,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   app.get("/api/me", async (req, reply) => {
     const s = needSession(req, reply);
     if (!s) return reply;
-    return { login: s.user.login, name: s.user.name, avatarInitials: initials(s.user), csrf: csrfOf(cfg.tokenKey, s.idHash) };
+    return { login: s.user.login, name: s.user.name, avatarInitials: initials(s.user), csrf: csrfOf(cfg.tokenKey, s.idHash), installUrl: cfg.appSlug ? `${cfg.webBase}/apps/${cfg.appSlug}/installations/new` : `${cfg.webBase}/settings/installations` };
   });
 
   // ---- repositories ---------------------------------------------------------------------------------------------------------------
@@ -298,25 +309,45 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       if (r.addedBy !== s.user.id) return err(reply, 403, "FORBIDDEN", "Only the person who added this project can remove it.");
       db.prepare("DELETE FROM repos WHERE id = ?").run(r.id);
       removeMirror(mirrorDir(r.id));
-      return reply.code(204).send();
+      return view.drop(r.id).then(() => reply.code(204).send());
     }),
   );
+  // The viewer routes (artifacts, snapshots, renders, compare) are the local-mode ones: after the access check the request goes to the repo's own Studio.
+  const view = viewers({ data: opts.data, mirror: mirrorDir, idleMs: opts.idleMs });
+  const tokenOf = (r: RepoRow) => () => (r.installationId === null ? Promise.reject(new Error("repository has no installation")) : gh.installationToken(r.installationId));
+  /** Runs fn with the repo's viewer; undefined when the repo is not ready or has no tree on its default branch yet. */
+  const viewerOf = <T>(r: RepoRow, fn: (studio: Studio) => Promise<T>) => (r.state === "ready" && r.installationId !== null ? view.use(r, tokenOf(r), fn) : Promise.resolve(undefined));
+  const forward = (req: Req, reply: FastifyReply) =>
+    withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo), async (_s, r) => {
+      const hasBody = req.method === "POST" && req.body !== undefined;
+      const res = await viewerOf(r, (studio) => studio.app.inject({ method: req.method as "GET" | "POST", url: req.url, headers: { host: "127.0.0.1", ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(req.body) : undefined }));
+      if (!res) return err(reply, 409, "NOT_READY", "This project is still being copied from GitHub.");
+      // The viewer's own cache-control (a year, immutable) belongs to snapshot URLs that are not content-addressed here: a new tree under the same URL must show.
+      for (const h of ["content-type", "server-timing"]) if (res.headers[h]) reply.header(h, res.headers[h] as string);
+      return reply.header("Cache-Control", "private, no-cache").code(res.statusCode).send(res.rawPayload);
+    });
+  for (const method of ["GET", "POST"] as const) for (const path of ["/api/repos/:owner/:repo/artifacts", "/api/repos/:owner/:repo/artifacts/*"]) app.route({ method, url: path, handler: forward });
   app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo/events", (req, reply) =>
-    withRepo(req, reply, () => byName(req.params.owner, req.params.repo), (s, r) => {
+    withRepo(req, reply, () => byName(req.params.owner, req.params.repo), async (s, r) => {
       reply.hijack();
       reply.raw.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
       reply.raw.write(": ok\n\n");
+      // Subscribed by repo, not by Studio: the stream keeps working across a swap and when the repo was still cloning at connect time.
+      const stop = view.subscribe(r.id, (e) => reply.raw.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`));
       const onRevoked = (id: number, userId?: number) => {
         if (id !== r.id || (userId !== undefined && userId !== s.user.id)) return; // a repo-wide revoke (uninstall) has no user id
         reply.raw.write(`event: access.revoked\ndata: ${JSON.stringify({ type: "access.revoked", repoId: id })}\n\n`);
         reply.raw.end();
       };
       bus.on("revoked", onRevoked);
-      req.raw.on("close", () => bus.off("revoked", onRevoked));
+      req.raw.on("close", () => (stop(), bus.off("revoked", onRevoked)));
     }),
   );
+  // A hash names its bytes, so the long cache header is safe here; no tree is looked at, only the repo's open viewer (and the shared store).
   app.get<{ Params: { repoId: string; hash: string } }>("/img/:repoId/:hash", { schema: { params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,12}$" }, hash: { type: "string", pattern: "^[0-9a-f]{64}$" } } } } }, (req, reply) =>
-    withRepo(req, reply, () => connected(Number(req.params.repoId)), (_s, r) => {
+    withRepo(req, reply, () => connected(Number(req.params.repoId)), async (_s, r) => {
+      const inner = await viewerOf(r, (studio) => studio.app.inject({ method: "GET", url: req.url, headers: { host: "127.0.0.1" } })).catch(() => undefined); // the viewer's own renders live in its store
+      if (inner?.statusCode === 200) return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(inner.rawPayload);
       const row = db.prepare("SELECT png FROM renders WHERE repoId = ? AND png = ?").get(r.id, `sha256:${req.params.hash}`) as { png: string } | undefined;
       if (!row || !cs.has(row.png)) return notFound(reply);
       return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(cs.get(row.png));
@@ -378,6 +409,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     for (const { id } of rows) {
       db.prepare("UPDATE repos SET state = 'disconnected', fetchedAt = ? WHERE id = ?").run(now(), id);
       bus.emit("revoked", id);
+      void view.drop(id).catch((e: Error) => console.error(`studio: could not drop viewer ${id}: ${redact(e.message)}`));
     }
     cache.clear();
   };
@@ -440,6 +472,8 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     }
     db.prepare("UPDATE repos SET state = 'ready', fetchedAt = ? WHERE id = ? AND state != 'disconnected'").run(now(), r.id);
     bus.emit("fetched", r.id);
+    const row = db.prepare("SELECT * FROM repos WHERE id = ?").get(r.id) as unknown as RepoRow;
+    await view.changed(row, tokenOf(row)).catch((e: Error) => console.error(`studio: viewer refresh failed: ${redact(e.message)}`)); // an open viewer follows the branch at once; the others look at their next request
   };
   const worker = opts.background ? startWorker(db, { clone: syncRepo, fetch: syncRepo }) : undefined;
 
@@ -454,6 +488,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     }
     for (const { id } of db.prepare("SELECT id FROM repos WHERE state = 'disconnected' AND fetchedAt < ?").all(t - KEEP_DISCONNECTED_S) as { id: number }[]) {
       try {
+        void view.drop(id).catch((e: Error) => console.error(`studio: could not drop viewer ${id}: ${redact(e.message)}`));
         removeMirror(mirrorDir(id)); // first the files, so a failure (a fetch still running) leaves the row and the next tick tries again
         db.prepare("DELETE FROM repos WHERE id = ?").run(id);
       } catch (e) {
@@ -469,7 +504,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   if (opts.webDir) {
     const { default: fastifyStatic } = await import("@fastify/static");
     await app.register(fastifyStatic, { root: opts.webDir, wildcard: false });
-    app.setNotFoundHandler((req, reply) => (req.method === "GET" && !req.url.startsWith("/api/") ? reply.sendFile("index.html") : err(reply, 404, "NOT_FOUND", "Not found.")));
+    app.setNotFoundHandler((req, reply) => ((req.method === "GET" || req.method === "HEAD") && !req.url.startsWith("/api/") ? reply.sendFile("index.html") : err(reply, 404, "NOT_FOUND", "Not found.")));
   }
   await app.ready();
   return {
@@ -482,6 +517,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       clearInterval(timer);
       await worker?.stop();
       await app.close();
+      await view.close();
       db.close();
     },
   };

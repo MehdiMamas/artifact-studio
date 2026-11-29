@@ -1,7 +1,7 @@
 // Issue #8 "done when": two-account test, bad-signature test, uninstall test. GitHub is a fake fetch; the App key is generated here; the "remote" is a local bare repo.
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -59,6 +59,7 @@ beforeAll(async () => {
   mkdirSync(work);
   git(work, "init", "-b", "main");
   writeFileSync(join(work, "a.txt"), "one");
+  cpSync("test/fixtures/valid", work, { recursive: true }); // an artifact for the hosted viewer
   git(work, "add", ".");
   git(work, "commit", "-m", "one");
   origin = slash(join(tmp, "remote/alice/art.git"));
@@ -198,6 +199,134 @@ describe("two accounts (Security frame)", () => {
   });
 });
 
+describe("hosted viewer (#29)", () => {
+  const R = "/api/repos/alice/art/artifacts";
+  it("serves the artifact list and snapshot from the clone to a user who can read the repo", async () => {
+    const list = await send("GET", R, { cookie: A.cookie });
+    expect(list.statusCode).toBe(200);
+    expect(list.json<{ artifacts: { id: string; frameCount: number; valid: boolean }[] }>().artifacts[0]).toMatchObject({ id: "shop-blueprint", frameCount: 6, valid: true });
+    const snap = await send("GET", `${R}/shop-blueprint/snapshot`, { cookie: A.cookie });
+    expect(snap.statusCode).toBe(200);
+    expect(snap.json<{ repo: { id: number } }>().repo.id).toBe(100);
+  });
+  it("answers the history tab's branches call with the hosted-mode not_a_repository message (the tab shows it in an alert)", async () => {
+    const r = await send("GET", `${R}/shop-blueprint/branches`, { cookie: A.cookie });
+    expect([r.statusCode, r.body]).toEqual([409, expect.stringContaining("not available for projects opened from GitHub")]);
+  });
+  it("answers B and a signed-out request like a repo that does not exist", async () => {
+    const r = await send("GET", R, { cookie: B.cookie });
+    expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([404, "PROJECT_NOT_FOUND"]);
+    expect((await send("GET", `${R}/shop-blueprint/snapshot`, { cookie: B.cookie })).statusCode).toBe(404);
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: B.cookie, csrf: B.csrf, body: {} })).statusCode).toBe(404);
+    expect((await send("GET", R)).statusCode).toBe(401);
+  });
+});
+
+describe("hosted viewer review fixes (PR #31)", () => {
+  const R = "/api/repos/alice/art/artifacts";
+  const work = () => join(tmp, "work");
+  const mirrorDir = () => join(tmp, "data/repos/100.git");
+  /** Pushes a commit to the remote and waits until the mirror has it. */
+  const pushCommit = async (name: string) => {
+    writeFileSync(join(work(), name), name);
+    git(work(), "add", ".");
+    git(work(), "commit", "-m", name);
+    git(work(), "push", "--quiet", origin, "main");
+    const head = git(work(), "rev-parse", "HEAD");
+    expect((await post("push", { repository: { full_name: "alice/art" }, installation: { id: 7 } }, `rf-${name}`)).statusCode).toBe(202);
+    await until(() => git(mirrorDir(), "rev-parse", "main") === head);
+    await until(() => (srv.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state IN ('queued', 'running')").get() as { n: number }).n === 0);
+    srv.db.prepare("DELETE FROM webhook_deliveries WHERE id LIKE 'rf-%'").run(); // the webhook tests below count deliveries
+  };
+  const trees = () => (existsSync(join(tmp, "data/view/100/tree")) ? readdirSync(join(tmp, "data/view/100/tree")) : []);
+
+  it("forwards a no-cache header on viewer answers (snapshot URLs are not content-addressed)", async () => {
+    const r = await send("GET", R, { cookie: A.cookie });
+    expect([r.statusCode, r.headers["cache-control"]]).toEqual([200, "private, no-cache"]);
+    const snap = await send("GET", `${R}/shop-blueprint/snapshot`, { cookie: A.cookie });
+    expect(snap.headers["cache-control"]).toBe("private, no-cache");
+  });
+
+  it("accepts POST /render from an authorised user with the CSRF header and refuses it without", async () => {
+    const ok = await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
+    expect(ok.statusCode).toBeLessThan(300);
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, body: { frames: [] } })).statusCode).toBe(403);
+  });
+
+  it("answers an image request by repo and hash without opening a tree (404 for an unknown hash)", async () => {
+    const r = await send("GET", `/img/100/${"b".repeat(64)}`, { cookie: A.cookie });
+    expect([r.statusCode, r.headers["cache-control"] ?? ""]).toEqual([404, expect.not.stringContaining("immutable")]);
+  });
+
+  it("answers 409 NOT_READY while the repo is still being copied", async () => {
+    srv.db.prepare("UPDATE repos SET state = 'cloning' WHERE id = 100").run();
+    try {
+      for (const url of [R, `${R}/shop-blueprint/snapshot`]) {
+        const r = await send("GET", url, { cookie: A.cookie });
+        expect([url, r.statusCode, r.json<{ code: string }>().code]).toEqual([url, 409, "NOT_READY"]);
+      }
+    } finally {
+      srv.db.prepare("UPDATE repos SET state = 'ready' WHERE id = 100").run();
+    }
+  });
+
+  it("follows a push: parallel requests build one new tree and the old folder is removed", async () => {
+    await send("GET", R, { cookie: A.cookie });
+    const before = trees();
+    expect(before).toHaveLength(1);
+    await pushCommit("swap-1.txt");
+    const rs = await Promise.all(Array.from({ length: 5 }, () => send("GET", R, { cookie: A.cookie })));
+    expect(rs.map((r) => r.statusCode)).toEqual([200, 200, 200, 200, 200]);
+    const after = trees();
+    expect(after).toHaveLength(1);
+    expect(after[0]).not.toBe(before[0]);
+  });
+
+  it("never puts the installation token in a 500 body or the log when the export fails", async () => {
+    await send("GET", R, { cookie: A.cookie });
+    await pushCommit("leak-1.txt");
+    // A smudge filter that must succeed and never does: the export (git read-tree / checkout-index, run with the token) fails with the command line in its message.
+    const attrs = join(mirrorDir(), "info/attributes");
+    mkdirSync(join(mirrorDir(), "info"), { recursive: true });
+    writeFileSync(attrs, "* filter=boom\n");
+    git(mirrorDir(), "config", "filter.boom.smudge", "false");
+    git(mirrorDir(), "config", "filter.boom.required", "true");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const r = await send("GET", R, { cookie: A.cookie });
+      expect(r.statusCode).toBe(500);
+      expect(r.json<{ code?: string; error?: string }>().error).toBe("INTERNAL");
+      const logged = log.mock.calls.flat().join("\n");
+      for (const text of [r.body, logged]) {
+        expect(text).not.toContain("Basic ");
+        expect(text).not.toContain(Buffer.from("x-access-token:inst-token").toString("base64"));
+        expect(text).not.toContain("extraheader=Authorization");
+      }
+      expect(logged).toContain("studio:"); // it was logged, redacted
+    } finally {
+      log.mockRestore();
+      rmSync(attrs);
+    }
+    expect((await send("GET", R, { cookie: A.cookie })).statusCode).toBe(200); // and it recovers
+  });
+
+  it("streams the viewer's events across a swap and sends reload to a watcher", async () => {
+    if (!srv.app.server.listening) await srv.app.listen({ port: 0, host: "127.0.0.1" });
+    const port = (srv.app.server.address() as { port: number }).port;
+    const res = await fetch(`http://127.0.0.1:${port}/api/repos/alice/art/events`, { headers: { cookie: A.cookie } });
+    const reader = res.body!.getReader();
+    let text = "";
+    void (async () => {
+      for (let x = await reader.read(); !x.done; x = await reader.read()) text += new TextDecoder().decode(x.value);
+    })().catch(() => undefined);
+    await until(() => text.includes(": ok"));
+    await send("GET", R, { cookie: A.cookie });
+    await pushCommit("sse-1.txt");
+    await until(() => text.includes("event: reload"));
+    await reader.cancel();
+  });
+});
+
 describe("review fixes (M5)", () => {
   /** Jump the clock far ahead so no cached access answer from an earlier test is still fresh. */
   const jump = (minutes: number) => {
@@ -215,7 +344,7 @@ describe("review fixes (M5)", () => {
   const quiet = () => new Promise((ok) => setTimeout(ok, 300));
 
   it("closes an event stream only for the user whose access failed", async () => {
-    await srv.app.listen({ port: 0, host: "127.0.0.1" });
+    if (!srv.app.server.listening) await srv.app.listen({ port: 0, host: "127.0.0.1" });
     const port = (srv.app.server.address() as { port: number }).port;
     const res = await fetch(`http://127.0.0.1:${port}/api/repos/alice/art/events`, { headers: { cookie: A.cookie } });
     const reader = res.body!.getReader();

@@ -9,4 +9,4 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { AuthGate } from "./auth.tsx";
 
-createRoot(document.getElementById("root")!).render(<AuthGate><App /></AuthGate>);
+createRoot(document.getElementById("root")!).render(<AuthGate>{(repo) => <App repo={repo} />}</AuthGate>);

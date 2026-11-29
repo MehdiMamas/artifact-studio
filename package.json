@@ -22,6 +22,8 @@
     "e3": "node scripts/e3.ts",
     "e4": "node scripts/e4.ts",
     "e8": "node scripts/e8.ts",
+    "e9": "node scripts/e9.ts",
+    "e10": "node scripts/e10.ts",
     "screens": "node scripts/screens.ts"
   },
   "devDependencies": {

@@ -21,6 +21,8 @@ export interface Ctx {
   db: DatabaseSync;
   cs: ContentStore;
   repoId: number;
+  /** Hosted viewer: the folder is an export of one tree with no .git, so history and compare are not offered (and no parent repository is ever searched). */
+  hosted?: boolean;
   /** Folder served. */
   dir: string;
   /** Where trees are exported to. */
@@ -74,6 +76,7 @@ export function registerCompare(c: Ctx) {
   // shortcut: checkouts are kept for the life of the data folder (a tree is a few files; delete <data>/checkouts to reclaim space) and the last 50 plans stay in memory; sweep checkouts with gc when it matters.
   let work: { at: number; plan: Plan } | undefined;
   const root = async (): Promise<string> => {
+    if (c.hosted) throw stop(409, "not_a_repository", "History and compare are not available for projects opened from GitHub yet.");
     top ??= await gitRoot(c.dir);
     if (!top) throw stop(409, "not_a_repository", "This folder is not inside a git repository, so there is nothing to compare.");
     return top;
@@ -234,7 +237,7 @@ export function registerCompare(c: Ctx) {
     guard(async (req) => {
       const m = c.artifactOf(req.params.artifact);
       if (!m) throw stop(404, "not_found", "No such artifact.");
-      const g = await gitRoot(c.dir);
+      const g = c.hosted ? undefined : await gitRoot(c.dir);
       if (!g) return { git: false, dirty: false, commits: [] } satisfies CommitsResponse;
       const rel = fwd(relative(g, m.root));
       const { limit = 50, ref: at = "HEAD", all = false } = req.query;

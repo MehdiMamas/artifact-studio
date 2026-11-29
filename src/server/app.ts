@@ -28,6 +28,8 @@ export interface ServeOptions {
   /** Web app build; without it only the API answers. */
   webDir?: string;
   renderer?: Renderer;
+  /** Hosted mode: the repository this folder is the checkout of; local mode serves "local/<folder>" as repository 1. */
+  repo?: { id: number; owner: string; name: string };
 }
 
 export const REPO_ID = 1;
@@ -62,14 +64,18 @@ export interface Studio {
   plan: () => Plan;
   /** Reads the folder again. */
   replan: () => Plan;
+  /** Listens to the render events from now on; returns the way to stop. */
+  subscribe: (fn: (e: ServerEvent) => void) => () => void;
 }
 
 export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const dir = resolve(opts.dir);
-  const repo = basename(dir);
+  const repo = opts.repo?.name ?? basename(dir);
+  const owner = opts.repo?.owner ?? "local";
+  const repoId = opts.repo?.id ?? REPO_ID;
   const db = openDb(join(opts.data, "studio.db"));
   const cs = new ContentStore(join(opts.data, "store"));
-  db.prepare("INSERT OR IGNORE INTO repos (id, owner, name, defaultBranch, private, state) VALUES (?, 'local', ?, ?, 1, 'ready')").run(REPO_ID, repo, TREE);
+  db.prepare("INSERT INTO repos (id, owner, name, defaultBranch, private, state) VALUES (?, ?, ?, ?, 1, 'ready') ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, name = excluded.name").run(repoId, owner, repo, TREE);
   const renderer = opts.renderer ?? new Renderer();
   const events = new EventEmitter().setMaxListeners(0);
   const emit = (e: ServerEvent) => events.emit("e", e);
@@ -116,7 +122,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         let ok = false;
         try {
           if (!fj) throw new Error("this frame is no longer in the folder");
-          const res = await renderCached(db, cs, renderer, fj, { repoId: REPO_ID, treeSha: treeOf.get(job.key) ?? TREE });
+          const res = await renderCached(db, cs, renderer, fj, { repoId, treeSha: treeOf.get(job.key) ?? TREE });
           // A tree's frame is not the working tree's frame: the viewer only needs to ask the comparison again.
           if (treeOf.has(job.key)) emit({ type: "compare" });
           else emit({ type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: info(res) });
@@ -128,7 +134,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
             db.prepare("DELETE FROM jobs WHERE key = ? AND state = 'done'").run(key);
             waiting.add(key);
             total++;
-            enqueue(db, { kind: "render", key, repoId: REPO_ID, priority: 3 });
+            enqueue(db, { kind: "render", key, repoId, priority: 3 });
           }
         } finally {
           // A frame is counted once it is finished: rendered, or failed on its last attempt (the queue retries it before that).
@@ -153,7 +159,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         `SELECT s.frameId, s.srcBlob, s.state, s.renderKey, r.engine, r.deps, r.png, r.snapshot, r.state AS rstate FROM snapshot_frames s LEFT JOIN renders r ON r.renderKey = s.renderKey
          WHERE s.repoId = ? AND s.treeSha = ? AND s.pageId = ?`,
       )
-      .all(REPO_ID, TREE, pageId) as unknown as Row[];
+      .all(repoId, TREE, pageId) as unknown as Row[];
     const rowOf = new Map(rows.map((r) => [r.frameId, r]));
     const out = new Map<string, RenderInfo>();
     for (const j of jobs) {
@@ -180,7 +186,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       waiting.add(key);
       total++;
     }
-    enqueue(db, { kind: "render", key, repoId: REPO_ID, priority });
+    enqueue(db, { kind: "render", key, repoId, priority });
     worker.wake();
     return fresh;
   }
@@ -204,7 +210,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   });
   app.addHook("preHandler", async (req, reply) => {
     const p = req.params as { owner?: string; repo?: string };
-    if (p.owner !== undefined && (p.owner !== "local" || p.repo !== repo)) return reply.code(404).send(gone("No such repository."));
+    if (p.owner !== undefined && (p.owner !== owner || p.repo !== repo)) return reply.code(404).send(gone("No such repository."));
   });
   const gone = (message: string) => ({ error: "not_found", message });
   const refOk = (ref?: string) => ref === undefined || ref === TREE;
@@ -241,9 +247,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         render: stopped.has(f.id) ? { status: "failed" } : (state.get(f.id) ?? { status: "queued" }),
       }));
       return {
-        repo: { id: REPO_ID, fullName: `local/${repo}` },
+        repo: { id: repoId, fullName: `${owner}/${repo}` },
         artifact: { id: m.art.id, root: basename(m.root), title: m.art.title, pages: m.art.pages },
-        commit: { sha: TREE, short: TREE, date: new Date().toISOString(), message: "Working tree" },
+        commit: { sha: TREE, short: TREE, date: new Date().toISOString(), message: opts.repo ? "Default branch" : "Working tree" },
         page: { id: page.id, title: page.title, sections: page.sections ?? [] },
         frames,
         findings: [],
@@ -264,7 +270,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const render: RenderInfo = (job && renderState(page.id, [job]).get(f.id)) || { status: "failed" };
       let diagnostics: FrameDetail["render"]["diagnostics"] = [];
       if (render.png) {
-        const row = db.prepare("SELECT diagnostics FROM renders WHERE repoId = ? AND png = ?").get(REPO_ID, `sha256:${render.png}`) as { diagnostics: string } | undefined;
+        const row = db.prepare("SELECT diagnostics FROM renders WHERE repoId = ? AND png = ?").get(repoId, `sha256:${render.png}`) as { diagnostics: string } | undefined;
         diagnostics = row ? JSON.parse(row.diagnostics) : [];
       }
       let lastChanged = "";
@@ -310,7 +316,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
               `SELECT s.frameId AS id, snippet(frame_text, 2, '', '', '…', 12) AS snip FROM frame_text CROSS JOIN snapshot_frames s INDEXED BY snapshot_frames_renderKey ON s.renderKey = frame_text.renderKey
                WHERE frame_text MATCH ? AND s.repoId = ? AND s.treeSha = ? AND s.pageId = ? ORDER BY rank`,
             )
-            .all(fts, REPO_ID, TREE, page.id) as { id: string; snip: string }[];
+            .all(fts, repoId, TREE, page.id) as { id: string; snip: string }[];
           for (const r of rows) if (!text.has(r.id)) text.set(r.id, r.snip);
         } catch {
           /* a query of punctuation only has no terms: no text matches */
@@ -433,7 +439,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   });
 
   // The viewer does not know the folder name it was served from.
-  app.get("/api/local", async () => ({ owner: "local", repo, repoId: REPO_ID }));
+  app.get("/api/local", async () => ({ owner, repo, repoId }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {
     reply.hijack();
@@ -454,7 +460,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   });
 
   registerCompare({
-    app, db, cs, repoId: REPO_ID, dir, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
+    app, db, cs, repoId, dir, hosted: !!opts.repo, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
     replan: () => (plan = planRender(dir)),
     engine: () => renderer.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),
@@ -463,5 +469,5 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
 
   if (opts.webDir && existsSync(opts.webDir)) await app.register(fastifyStatic, { root: resolve(opts.webDir), wildcard: false });
 
-  return { app, close: () => app.close(), db, cs, plan: () => plan, replan: () => (plan = planRender(dir)) };
+  return { app, close: () => app.close(), db, cs, plan: () => plan, replan: () => (plan = planRender(dir)), subscribe: (fn) => (events.on("e", fn), () => events.off("e", fn)) };
 }
