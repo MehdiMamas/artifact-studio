@@ -4,7 +4,7 @@ import { childEnv } from "../child-env.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
-import { realInside, realRoots, scanFrame } from "./scan.ts";
+import { realInside, realMemo, realRoots, scanFrame, statOf } from "./scan.ts";
 import type { Artifact, Finding, Frame, Page, Severity } from "./types.ts";
 
 const SCHEMA_DIR = resolve(import.meta.dirname, "../../../schema");
@@ -44,8 +44,21 @@ export interface Options {
 
 export function validate(rootDir: string, opts: Options = {}): { findings: Finding[]; artifacts: number } {
   if (opts.base?.startsWith("-")) throw new Error(`--base "${opts.base}" must be a git revision, not an option.`);
+  try {
+    return run(rootDir, opts);
+  } finally {
+    // Kept only for the length of one run, also when it throws: the same checks guard paths in the long-running server.
+    realRoots.clear();
+    realMemo.map = undefined;
+    realMemo.stats = undefined;
+  }
+}
+
+function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: number } {
   const top = resolve(rootDir);
   realRoots.clear();
+  realMemo.map = new Map();
+  realMemo.stats = new Map();
   const findings: Finding[] = [];
   const rel = (abs: string) => posix(relative(top, abs));
   const add = (
@@ -204,7 +217,8 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
         add("V014", "error", pageFile, `Frame "${f.id}" src "${f.src}" resolves outside the artifact root; keep it inside.`, ctx);
         continue;
       }
-      if (!existsSync(file) || !statSync(file).isFile()) {
+      const st = statOf(file);
+      if (!st?.isFile()) {
         add("V007", "error", pageFile, `Frame "${f.id}" src "${f.src}" does not exist; add the file or fix src.`, ctx);
         continue;
       }
@@ -212,7 +226,7 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
         add("V014", "error", pageFile, `Frame "${f.id}" src "${f.src}" resolves outside the artifact root through a link; keep it inside.`, ctx);
         continue;
       }
-      if (statSync(file).size > SOURCE_MAX) {
+      if (st.size > SOURCE_MAX) {
         err("V017", `Frame source is over 2 MB; split it or shrink it.`);
         continue;
       }

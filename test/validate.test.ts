@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { realInside, realMemo, realRoots } from "../src/core/format/scan.ts";
 import { validate } from "../src/core/format/validate.ts";
 
 const VALID = resolve(import.meta.dirname, "fixtures/valid");
@@ -266,6 +267,34 @@ describe("hardening", () => {
     const s = sample();
     s.addFrame("frames/a.md", md);
     expect(codes(s)).toEqual(code ? [code] : []);
+  });
+
+  it("a src under a file (ENOTDIR) is a missing file, not a crash", () => {
+    const s = sample();
+    s.addFrame("frames/a.html", html("<p>a</p>"));
+    s.edit((p) => p.frames.push({ id: "under", title: "U", src: "frames/a.html/x.html", x: 0, y: 1600, w: 400, h: 300 }));
+    let res!: ReturnType<typeof validate>;
+    expect(() => (res = validate(s.art))).not.toThrow();
+    expect(res.findings.map((f) => f.code)).toContain("V007");
+  });
+
+  it("a run that throws leaves no cached path answers behind", () => {
+    const s = sample();
+    expect(() => validate(join(s.tmp, "does-not-exist"))).toThrow();
+    expect(realMemo.map).toBeUndefined();
+    expect(realMemo.stats).toBeUndefined();
+    expect(realRoots.size).toBe(0);
+    // a link swapped after an earlier answer gives a fresh answer
+    const out = join(s.tmp, "outside");
+    mkdirSync(out);
+    const inner = join(s.art, "pages/v1/inner");
+    mkdirSync(inner);
+    const link = join(s.art, "pages/v1/swap");
+    symlinkSync(inner, link, "junction");
+    expect(realInside(s.art, link)).toBe(true);
+    rmSync(link, { recursive: true });
+    symlinkSync(out, link, "junction");
+    expect(realInside(s.art, link)).toBe(false);
   });
 
   it("a directory link out of the root gives V014 and leaks nothing", () => {
