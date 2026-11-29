@@ -1,0 +1,341 @@
+{
+ "set": 1,
+ "sha": "0abf5d1",
+ "canvas": "422a9d6",
+ "results": [
+  {
+   "id": "Q01",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Decisions / Performance (canvas DOM bound)",
+   "missing": "Answer states ~300 real elements; code caps real DOM frames at 160 and only frames >=120 px wide; max zoom 8 not tied to it. Constants exist only in AppendixData, unreconciled with the 300 on Decisions.",
+   "correct_fact": "MAX_DOM=160, MIN_DOM_PX=120, MAX_ZOOM=8, rest drawn as rectangles on one 2D canvas (src/web/Canvas.tsx:28-30). 300 is only the E4 test ceiling (scripts/e4.ts:96)."
+  },
+  {
+   "id": "Q02",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "UiComponents keyboard map (mark planned vs built)",
+   "missing": "Answer lists a planned key map (Space-drag, 1/0/2, arrows, Tab, [ ], C, M) as fact. Built canvas keys are f, Esc, + / =, -, Ctrl/Cmd+wheel; canvas has no as-built key frame.",
+   "correct_fact": "f fits; Esc deselects; + or = zoom in x1.25; - zoom out /1.25; Ctrl/Cmd+wheel zoom (src/web/Canvas.tsx:244-252)."
+  },
+  {
+   "id": "Q03",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "ScreenSearch / UiComponents",
+   "missing": "Missing ArrowUp/ArrowDown cycling the active hit (wrap) and non-matching frames dimmed. 150 ms, 100 results, / and Ctrl+K correct.",
+   "correct_fact": "src/web/App.tsx:188-199, ~395 (ArrowDown/Up cycle, Enter opens).",
+   "taker_miss": true
+  },
+  {
+   "id": "Q04",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "UiComponents keyboard map",
+   "missing": "Answer adds 'M' key: no such key; built keys are I, S, H only. Esc order and '?' shortcuts dialog not given.",
+   "correct_fact": "src/web/App.tsx:178-205."
+  },
+  {
+   "id": "Q05",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Diffing / ScreenSlider",
+   "missing": "Missed Zoom tabs Fit/100%/200%, URL param `at` keeping divider position, parent picker for merge commits. Slider role and keys correct.",
+   "correct_fact": "src/web/compare.tsx:57 (at), 194 (parent picker), 302 (Fit/100%/200%), 372-374 (keys).",
+   "taker_miss": true
+  },
+  {
+   "id": "Q06",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "Diffing / ScreenCompare message table",
+   "missing": "Exact strings missing for the unchanged-pixels, not-rendered and removed/moved cases.",
+   "correct_fact": "src/web/compare.tsx:261-265."
+  },
+  {
+   "id": "Q07",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Appendix (CLI exit codes table)",
+   "missing": "Exit codes given only as '0 or 1'. Missing: 0 when no errors (warnings pass); 1 on any error or no artifact.json found; 2 for missing directory / thrown error.",
+   "correct_fact": "src/cli/index.ts:182-194."
+  },
+  {
+   "id": "Q08",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Appendix (CLI exit codes table)",
+   "missing": "Fail conditions missing: exit 1 if any frame failed or none found; 2 missing dir; default out dir.",
+   "correct_fact": "src/cli/index.ts:118-156."
+  },
+  {
+   "id": "Q09",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Appendix (CLI)",
+   "missing": "Missing guard: refuses a non-empty output folder with exit 2; default folder name.",
+   "correct_fact": "src/cli/index.ts:20-36."
+  },
+  {
+   "id": "Q10",
+   "grade": "full",
+   "ref_ok": true,
+   "note": "Taker resolved the .studio/ contradiction correctly."
+  },
+  {
+   "id": "Q11",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "ScreenSettingsAccess / Endpoints / Security",
+   "missing": "Missing request limits (name 1-80, repoIds 1-100), 201 {id, token}, DELETE 204, 404 TOKEN_NOT_FOUND. UI flow, ast_ prefix, 90 days, Bearer correct.",
+   "correct_fact": "src/server/github/app.ts:331-352.",
+   "taker_miss": true
+  },
+  {
+   "id": "Q12",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q13",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q14",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "Endpoints render row (as built)",
+   "missing": "Canvas row is wrong vs code: lists `ref` in body and `jobId` in response; invalid artifact is 404 not 422. Taker said not in canvas though the row exists, and gave 422.",
+   "correct_fact": "Body {page?, frames?, priority? 'viewport'|'all'}; 202 {queued, cached}; priority 0 if frames given or viewport else 3; 404 unknown/invalid artifact (src/server/app.ts:388-421).",
+   "taker_miss": true
+  },
+  {
+   "id": "Q15",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "Endpoints /img row",
+   "missing": "Missed size=thumb|1x|2x (2x default) because canvas lists size=snapshot on /img, which does not exist.",
+   "correct_fact": "SIZES = thumb|1x|2x (src/server/app.ts:35); snapshot has its own route."
+  },
+  {
+   "id": "Q16",
+   "grade": "full",
+   "ref_ok": true,
+   "note": "Codes and statuses match; triggers abbreviated."
+  },
+  {
+   "id": "Q17",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Security (as-built headers)",
+   "missing": "As-built headers answered not in canvas. Missing nosniff, Referrer-Policy same-origin, trustProxy false, body limit.",
+   "correct_fact": "src/server/github/app.ts:86,97-99."
+  },
+  {
+   "id": "Q18",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q19",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q20",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q21",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q22",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "AppendixData constants",
+   "missing": "Missing worker slots 4 and idle poll 500 ms. MAX_RENDERS 2 correct.",
+   "correct_fact": "src/core/db/jobs.ts."
+  },
+  {
+   "id": "Q23",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Deploy / Performance (freshness)",
+   "missing": "Missing: tick every 60 s enqueues poll jobs at priority 3; push webhook enqueues priority 1 fetch; tick purges disconnected repos and old deliveries.",
+   "correct_fact": "src/server/github/app.ts:388-424,444-465."
+  },
+  {
+   "id": "Q24",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Deploy / RenderSpec (gc)",
+   "missing": "Missing frame_text, comparisons with unrendered side, webhook deliveries; exit 2 when no studio.db. Planned 90-day rule is not built.",
+   "correct_fact": "src/core/db/gc.ts:17-39; src/cli/index.ts:39-45."
+  },
+  {
+   "id": "Q25",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "ErSchema / AppendixData",
+   "missing": "Missing synchronous NORMAL, busy timeout, WAL switch retry, migrations in BEGIN IMMEDIATE.",
+   "correct_fact": "src/core/db/db.ts:10-46."
+  },
+  {
+   "id": "Q26",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q27",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "RenderSpec store layout",
+   "missing": "Canvas shows store paths with .png/.json.gz extensions; real store files have no extension.",
+   "correct_fact": "src/core/store/store.ts path()."
+  },
+  {
+   "id": "Q28",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q29",
+   "grade": "full",
+   "ref_ok": true,
+   "note": "Key says cascade 'in every table'; frame_text (FTS5) has no FK and is cleaned by gc (gc.ts:21), minor key imprecision."
+  },
+  {
+   "id": "Q30",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Security",
+   "missing": "Missing sealed layout iv 12 + tag 16 + ciphertext and lastSeenAt refresh rule.",
+   "correct_fact": "src/server/github/tokens.ts; github/app.ts:111-119."
+  },
+  {
+   "id": "Q31",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q32",
+   "grade": "full",
+   "ref_ok": true,
+   "note": ""
+  },
+  {
+   "id": "Q33",
+   "grade": "full",
+   "ref_ok": true,
+   "note": "Strict schemas not mentioned, minor."
+  },
+  {
+   "id": "Q34",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Deploy / Appendix",
+   "missing": "Bad option values (port not integer 0..65535, config failure) exit 2.",
+   "correct_fact": "src/cli/index.ts:58-74,85-87."
+  },
+  {
+   "id": "Q35",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "RenderSpec / Security",
+   "missing": "Missing jar cache dir (XDG_CACHE_HOME or ~/.cache), STUDIO_PLANTUML_JAR not hash-checked, Java 17+ headless. D016 retry detail not verified.",
+   "correct_fact": "src/core/render/plantuml.ts."
+  },
+  {
+   "id": "Q36",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Deploy / Security",
+   "missing": "Missing redirect /github-app-created, webhook /webhooks/github, one-time code valid 1 hour.",
+   "correct_fact": "deploy/app-manifest.json; deploy/README.md.",
+   "taker_miss": true
+  },
+  {
+   "id": "Q37",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "AppendixData / Deploy",
+   "missing": "Missing STUDIO_PUBLIC_URL default and secret files location under umask 077; variable list correct.",
+   "correct_fact": "src/server/github/config.ts; deploy/README.md."
+  },
+  {
+   "id": "Q38",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "Deploy / Security",
+   "missing": "Missing: losing STUDIO_TOKEN_KEY signs everyone out; cookie works over http only on localhost; webhooks need public https.",
+   "correct_fact": "deploy/README.md."
+  },
+  {
+   "id": "Q39",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "RenderSpec / Deploy (CI)",
+   "missing": "Missing --ipc=host, default-jre-headless, cached PlantUML jar; Node 24 is on canvas (taker miss).",
+   "correct_fact": "ci.yml:9-31.",
+   "taker_miss": true
+  },
+  {
+   "id": "Q40",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "Poc",
+   "missing": "E4 distinct-image-URLs >=50 rule missing; E3 states 16 ms but code counts frames over 17.5 ms.",
+   "correct_fact": "scripts/e4.ts:96-98; scripts/e3.ts:86."
+  }
+ ],
+ "totals": {
+  "full": 14,
+  "partial": 24,
+  "miss": 2,
+  "excluded": 0,
+  "canvas_errors": 5,
+  "decision_gaps": 18,
+  "trivia": 3,
+  "taker_miss_count": 6
+ }
+}

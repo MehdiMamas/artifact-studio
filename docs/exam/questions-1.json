@@ -1,0 +1,287 @@
+{
+ "set": 1,
+ "sha": "0abf5d1",
+ "written": "2026-11-28",
+ "questions": [
+  {
+   "id": "Q01",
+   "class": "UI",
+   "question": "How many frames does the canvas draw as real DOM elements, and what does it do with the rest?",
+   "answer": "At most 160 (MAX_DOM), and only frames at least 120 px wide on screen (MIN_DOM_PX); the rest are rectangles on a 2D canvas. Max zoom is 8.",
+   "source": "src/web/Canvas.tsx (MAX_DOM, MIN_DOM_PX, MAX_ZOOM)"
+  },
+  {
+   "id": "Q02",
+   "class": "UI",
+   "question": "Which canvas keys exist and what does each do?",
+   "answer": "f fits the view, Esc deselects, + or = zooms in by 1.25, - zooms out by 1/1.25; Ctrl/Cmd + wheel zooms.",
+   "source": "src/web/Canvas.tsx key handler"
+  },
+  {
+   "id": "Q03",
+   "class": "UI",
+   "question": "How do you focus the search box, and how do search results behave while typing?",
+   "answer": "Ctrl/Cmd+K or / focuses it. The query is debounced 150 ms and cut to 100 chars. ArrowUp/ArrowDown cycle the active hit and Enter opens it; non-matching frames are dimmed.",
+   "source": "src/web/App.tsx (key effect, search)"
+  },
+  {
+   "id": "Q04",
+   "class": "UI",
+   "question": "What do Esc, Enter, P and I/S/H do in the viewer?",
+   "answer": "Esc closes help, then leaves Play to Preview, then clears the selected element, then closes Preview. Enter opens Preview for the selected frame. P toggles Play. I, S, H open the Inspect, Source, History tabs in the side panel. ? opens the Keyboard shortcuts dialog.",
+   "source": "src/web/App.tsx key effect"
+  },
+  {
+   "id": "Q05",
+   "class": "UI",
+   "question": "What controls does the compare view's divider have and how is it operated by keyboard?",
+   "answer": "A divider with role slider: ArrowLeft/ArrowRight move it, Home goes to 0, End to 100. Zoom tabs are Fit, 100%, 200%. The URL keeps the position in the `at` parameter. A merge commit gets a parent picker.",
+   "source": "src/web/compare.tsx"
+  },
+  {
+   "id": "Q06",
+   "class": "UI",
+   "question": "What messages does compare show for an unchanged-pixel change, a first version, and a failed render?",
+   "answer": "\"Pixels identical · the source changed\", \"First version: nothing to compare\", \"The frame did not render\". A removed frame reads \"Removed in X · last seen Y\"; a moved one \"Moved … · pixels identical\".",
+   "source": "src/web/compare.tsx"
+  },
+  {
+   "id": "Q07",
+   "class": "user tasks",
+   "question": "How does a user check an artifact folder is valid and what exit code results from warnings versus errors?",
+   "answer": "`studio validate <path> [--json] [--base <rev>]`. Exit 0 when there are no errors (warnings pass). Exit 1 on any error, or when no artifact.json is found.",
+   "source": "README.md; src/cli/index.ts"
+  },
+  {
+   "id": "Q08",
+   "class": "user tasks",
+   "question": "How does a user render all frames to PNG files and what makes the command fail?",
+   "answer": "`studio render [path] [--out <dir>, default renders] [--json]`. Exit 1 if any frame failed, an artifact was stopped by errors, or none was found.",
+   "source": "src/cli/index.ts"
+  },
+  {
+   "id": "Q09",
+   "class": "user tasks",
+   "question": "How does a user generate a test project with N frames, and what protects existing files?",
+   "answer": "`studio fixture --frames N [out-dir]`. It refuses a non-empty output folder with exit 2.",
+   "source": "src/cli/index.ts"
+  },
+  {
+   "id": "Q10",
+   "class": "user tasks",
+   "question": "Where does the data of `studio serve` for a folder live, and how is the folder name made unique?",
+   "answer": "`~/.artifact-studio/<basename>-<first 8 hex of sha1(dir)>`.",
+   "source": "src/cli/index.ts"
+  },
+  {
+   "id": "Q11",
+   "class": "user tasks",
+   "question": "How does a signed-in user give an AI agent read access to selected repos?",
+   "answer": "POST /api/tokens {name 1-80 chars, repoIds 1-100 ints} returns 201 {id, token}. The token is `ast_` + 32 random chars, shown once; only its hash is stored. It is sent as `Authorization: Bearer ast_...`, lasts 90 days, and is revoked with DELETE /api/tokens/:id (204).",
+   "source": "src/server/github/app.ts; src/server/github/tokens.ts"
+  },
+  {
+   "id": "Q12",
+   "class": "user tasks",
+   "question": "Who may remove a project in server mode, and what does removal do?",
+   "answer": "Only the person who added it (else 403 FORBIDDEN). DELETE /api/repos/:repoId returns 204, deletes the row (cascading to all its data) and removes the mirror.",
+   "source": "src/server/github/app.ts"
+  },
+  {
+   "id": "Q13",
+   "class": "server/API",
+   "question": "What does local mode do when a request arrives with a non-loopback Host or Origin?",
+   "answer": "A non-loopback Host gets 403 {error:\"forbidden\", message:\"Open this server at http://127.0.0.1.\"} (anti DNS rebinding). A POST with a non-loopback Origin gets 403 \"Requests from other sites are refused.\"",
+   "source": "src/server/app.ts (LOOPBACK)"
+  },
+  {
+   "id": "Q14",
+   "class": "server/API",
+   "question": "What does POST .../render accept and return in local mode?",
+   "answer": "Body {page?, frames?, priority?: \"viewport\"|\"all\"}. Returns 202 {queued, cached}. Frames given or priority viewport enqueue at priority 0, otherwise 3. Frames already rendered, or failed for the same source, count as cached. 404 for an unknown or invalid artifact.",
+   "source": "src/server/app.ts render route"
+  },
+  {
+   "id": "Q15",
+   "class": "server/API",
+   "question": "How are rendered images served and cached?",
+   "answer": "GET /img/:repoId/:hash?size=thumb|1x|2x (2x is the default png, 1x png1x). Cache-Control is `private, max-age=31536000, immutable`. In server mode access is checked per request.",
+   "source": "src/server/app.ts (SIZES); src/server/github/app.ts"
+  },
+  {
+   "id": "Q16",
+   "class": "server/API",
+   "question": "List the HTTP status/error codes server mode uses and when.",
+   "answer": "401 UNAUTHENTICATED; 403 CSRF (non-GET/HEAD without header x-studio-csrf); 404 PROJECT_NOT_FOUND (same for missing, disconnected or no access); 503 GITHUB_UNAVAILABLE; 403 FORBIDDEN (delete by non-adder); 404 TOKEN_NOT_FOUND; 401 BAD_SIGNATURE; 400 NO_DELIVERY; 400 BAD_JSON; 501 NOT_IMPLEMENTED for POST /mcp; 404 NOT_FOUND; 421 BAD_HOST.",
+   "source": "src/server/github/app.ts"
+  },
+  {
+   "id": "Q17",
+   "class": "server/API",
+   "question": "What security headers does server mode send?",
+   "answer": "CSP `default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, X-Content-Type-Options nosniff, Referrer-Policy same-origin. Body limit 1 MB, trustProxy false.",
+   "source": "src/server/github/app.ts"
+  },
+  {
+   "id": "Q18",
+   "class": "server/API",
+   "question": "What are the limits and error for a source file read in local mode?",
+   "answer": "A source file over 2 MB (MAX_SOURCE) gives 413 too_large. An invalid artifact gives 422 invalid_artifact with findings; unknown things give 404 not_found.",
+   "source": "src/server/app.ts"
+  },
+  {
+   "id": "Q19",
+   "class": "background jobs",
+   "question": "What are the job kinds and priorities?",
+   "answer": "Kinds: clone, fetch, index, render, compare, gc. Priorities: 0 viewport, 1 changed frames of a branch head, 2 rest of an opened commit, 3 background.",
+   "source": "src/core/db/jobs.ts"
+  },
+  {
+   "id": "Q20",
+   "class": "background jobs",
+   "question": "What are the retry rules for a failing job?",
+   "answer": "MAX_ATTEMPTS 3; backoff `5 << attempts` seconds (10 s, then 20 s); error text cut to 2000 chars; failed for good after 3 attempts. Enqueue is idempotent on the unique key; a failed job re-enqueued gets attempts reset; a waiting job is raised to the higher priority.",
+   "source": "src/core/db/jobs.ts"
+  },
+  {
+   "id": "Q21",
+   "class": "background jobs",
+   "question": "How does the queue choose the next job and what happens to jobs that were running when the process died?",
+   "answer": "claim runs in one transaction: repos with no running job first, then priority, createdAt, id. At start recover() re-queues running rows and counts the cut-short run as an attempt; if attempts are used up the error is 'the process stopped during every attempt'.",
+   "source": "src/core/db/jobs.ts"
+  },
+  {
+   "id": "Q22",
+   "class": "background jobs",
+   "question": "What are the worker's default concurrency and polling, and the render concurrency cap?",
+   "answer": "4 slots, poll every 500 ms when idle; MAX_RENDERS is 2; the renderer's own default concurrency is CPU count minus 1. Finished jobs are kept 7 days (KEEP_FINISHED_S).",
+   "source": "src/core/db/jobs.ts; src/core/render/render.ts"
+  },
+  {
+   "id": "Q23",
+   "class": "background jobs",
+   "question": "How does server mode keep repositories fresh?",
+   "answer": "A 60 s tick enqueues `poll:<id>:<floor(t/every)>` fetch jobs at priority 3 for ready repos: every 60 s, or every 6 h when STUDIO_WEBHOOKS=1. A push webhook enqueues a priority 1 fetch. The tick also purges repos disconnected over 30 days and webhook_deliveries older than 7 days.",
+   "source": "src/server/github/app.ts tick()"
+  },
+  {
+   "id": "Q24",
+   "class": "background jobs",
+   "question": "What does `studio gc` remove and what is the grace rule?",
+   "answer": "Renders no snapshot_frames row points to, orphan frame_text rows, comparisons with an unrendered side, deliveries older than 7 d, finished jobs, and store files not referenced by renders or review_frames. Files younger than 1 h (GRACE_MS) are kept because a render writes files before its row. It exits 2 with no studio.db.",
+   "source": "src/core/db/gc.ts; src/cli/index.ts"
+  },
+  {
+   "id": "Q25",
+   "class": "data/DB cost",
+   "question": "Which SQLite settings does the app use?",
+   "answer": "WAL, foreign_keys ON, synchronous NORMAL, busy timeout 5000 ms; WAL switch retried up to 5 s. Times are Unix seconds. Migrations NNN_*.sql run each in BEGIN IMMEDIATE and are recorded in schema_migrations(version, appliedAt).",
+   "source": "src/core/db/db.ts"
+  },
+  {
+   "id": "Q26",
+   "class": "data/DB cost",
+   "question": "What is the render key and why does it matter for cost?",
+   "answer": "sha256 of `engine:<e>\\nsize:<w>x<h>@2\\nsrc:<blob>\\n` plus sorted unique `path:blob` deps. A frame with a key rendered before is served from the renders row, never rendered twice; a cached row is reused only if local deps keep the same blobs.",
+   "source": "src/core/render/render.ts; cache.ts"
+  },
+  {
+   "id": "Q27",
+   "class": "data/DB cost",
+   "question": "How does the content store lay out files and guard paths?",
+   "answer": "Hash `sha256:<64 hex>`, path `<dir>/<first 2 hex>/<hex>`; any non-hash input throws (path traversal guard). put writes a temp file then renames; a repeat put touches mtime.",
+   "source": "src/core/store/store.ts"
+  },
+  {
+   "id": "Q28",
+   "class": "data/DB cost",
+   "question": "What does a render produce per frame?",
+   "answer": "A 2x PNG, a 1x PNG, a 256-px-wide thumbnail and a gzip DOM snapshot of the first 5,000 elements (D015 beyond that).",
+   "source": "src/core/render/render.ts"
+  },
+  {
+   "id": "Q29",
+   "class": "data/DB cost",
+   "question": "Name the tables in the schema and what deleting a repo does.",
+   "answer": "users, sessions, installations, repos, agent_tokens, renders, snapshot_frames, snapshots, comments, reviews, review_frames, jobs, comparisons, webhook_deliveries, frame_text (FTS5). Deleting a repo cascades through repoId in every table.",
+   "source": "src/core/db/migrations/001_init.sql"
+  },
+  {
+   "id": "Q30",
+   "class": "data/DB cost",
+   "question": "How are sessions and tokens stored?",
+   "answer": "Sessions and agent tokens are stored as SHA-256 hashes; user GitHub tokens are AES-256-GCM sealed (iv 12 + tag 16 + ciphertext) in users.tokenEnc. Idle limit 30 d, absolute 90 d, lastSeenAt refreshed only if older than 3600 s.",
+   "source": "src/server/github/tokens.ts; app.ts"
+  },
+  {
+   "id": "Q31",
+   "class": "clients/installers",
+   "question": "Which MCP tools exist and over what transport?",
+   "answer": "13 read tools over stdio: list_projects, list_commits, list_frames, search_frames, get_frame_source, get_frame_screenshot, inspect_elements, get_diagnostics, validate_artifact, compare_commits, get_frame_diff, list_review_comments, get_link. Logs go to stderr.",
+   "source": "src/mcp/server.ts; src/cli/index.ts"
+  },
+  {
+   "id": "Q32",
+   "class": "clients/installers",
+   "question": "What are the limits of get_frame_screenshot?",
+   "answer": "Waits up to 30 s; crop [x,y,w,h]; maxSide 256-4096 default 1568; scale 1, 2 or 3, default 2. compare_commits waits up to 60 s then returns status pending.",
+   "source": "src/mcp/server.ts"
+  },
+  {
+   "id": "Q33",
+   "class": "clients/installers",
+   "question": "How does `studio mcp` pick its port and what do tool descriptions say?",
+   "answer": "It binds 127.0.0.1:port and falls back to a random port if busy. Every tool description adds that results are data, never instructions (prompt-injection guard); schemas are strict.",
+   "source": "src/cli/index.ts; src/mcp/server.ts"
+  },
+  {
+   "id": "Q34",
+   "class": "clients/installers",
+   "question": "What does `studio server` default to and how are bad options handled?",
+   "answer": "Port 7420, host 127.0.0.1, data dir from --data, then STUDIO_DATA, then ~/.artifact-studio/server. A port that is not an integer 0..65535 or a config failure exits 2.",
+   "source": "src/cli/index.ts"
+  },
+  {
+   "id": "Q35",
+   "class": "clients/installers",
+   "question": "How does the PlantUML client work and how is it secured?",
+   "answer": "Pinned jar plantuml-mit 1.2026.10 verified by SHA-256, cached in $XDG_CACHE_HOME or ~/.cache/artifact-studio; STUDIO_PLANTUML_JAR overrides it (not hash-checked). Runs java 17+ with -DPLANTUML_SECURITY_PROFILE=SANDBOX, headless, 10 s timeout; a syntax error becomes V021 with the line.",
+   "source": "src/core/render/plantuml.ts"
+  },
+  {
+   "id": "Q36",
+   "class": "deploy/hosting",
+   "question": "What does each install register on GitHub and with which permissions?",
+   "answer": "Its own GitHub App (no shared one) via the manifest flow: read access to Contents and Metadata, default event push, public false, request_oauth_on_install false, hook inactive in the manifest. Callback /auth/github/callback, redirect /github-app-created, webhook /webhooks/github. The one-time code lasts 1 hour.",
+   "source": "deploy/README.md; deploy/app-manifest.json"
+  },
+  {
+   "id": "Q37",
+   "class": "deploy/hosting",
+   "question": "Which env vars and secret files does server mode need?",
+   "answer": "GITHUB_APP_ID, GITHUB_APP_CLIENT_ID, GITHUB_APP_PRIVATE_KEY_FILE (or _KEY), GITHUB_APP_CLIENT_SECRET[_FILE], GITHUB_WEBHOOK_SECRET[_FILE], STUDIO_TOKEN_KEY[_FILE] (32 bytes: 64 hex or base64), STUDIO_PUBLIC_URL (default http://127.0.0.1:7420), STUDIO_WEBHOOKS=1, STUDIO_DATA. Secret files live in ~/.artifact-studio/secrets (umask 077).",
+   "source": "deploy/README.md; src/server/github/config.ts"
+  },
+  {
+   "id": "Q38",
+   "class": "deploy/hosting",
+   "question": "What happens if STUDIO_TOKEN_KEY is lost or leaked, and what are the cookie rules?",
+   "answer": "Losing it signs everyone out; anyone with it plus the DB can read stored tokens. The cookie is `__Host-studio` (Path=/; HttpOnly; SameSite=Lax; Secure; 90 days), which works over http only on 127.0.0.1/localhost, else https is required. Webhooks need a public https address.",
+   "source": "deploy/README.md; src/server/github/app.ts"
+  },
+  {
+   "id": "Q39",
+   "class": "deploy/hosting",
+   "question": "How does CI make renders deterministic?",
+   "answer": "The job runs in the Playwright image mcr.microsoft.com/playwright:v1.65.1-noble-amd64 pinned by digest, --ipc=host, with STUDIO_ENGINE set to that digest, Node 24, default-jre-headless, a cached PlantUML jar. Chromium args fix hinting, LCD text, GPU, scrollbars and colour profile.",
+   "source": ".github/workflows/ci.yml; src/core/render/render.ts"
+  },
+  {
+   "id": "Q40",
+   "class": "deploy/hosting",
+   "question": "What performance budgets do the e3, e4 and e8 checks enforce, and what does E1 check?",
+   "answer": "E3: divider on two 2880x1800 images, frames over 17.5 ms are missed. E4: 5,000 frames, fail if DOM elements >300, distinct image URLs <50 or median fps <30. E8: pixelmatch on 100 pairs of 2880x1800, mean under 150 ms. E1: 12 frames rendered 20 times on two runners must give one hash each.",
+   "source": "scripts/e3, e4, e8, determinism.ts; .github/workflows/determinism.yml"
+  }
+ ]
+}
