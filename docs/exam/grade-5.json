@@ -1,0 +1,246 @@
+{
+ "set": 5,
+ "sha": "4309840",
+ "canvas": "a1cf882",
+ "results": [
+  {
+   "id": "u5-01",
+   "grade": "full"
+  },
+  {
+   "id": "u5-02",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-CoverageBuilt (Keys as built)",
+   "note": "Enter does nothing while a button has focus or a mode is open, and single keys are ignored while help is open (App.tsx:188-206). Canvas lists the keys and the typing/modifier rule but not these guards."
+  },
+  {
+   "id": "u5-03",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-CoverageBuilt (Keys as built)",
+   "note": "I, S, H also open the side panel when it is collapsed and need a selected frame (App.tsx:203-206). Canvas says only 'Open the Inspect, Source or History tab'."
+  },
+  {
+   "id": "u5-04",
+   "grade": "full"
+  },
+  {
+   "id": "u5-05",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt (Keys as built)",
+   "note": "Esc clears the selection and the wheel factor (clamped to plus or minus 60) are on the canvas; the answer left both out."
+  },
+  {
+   "id": "u5-06",
+   "grade": "partial",
+   "kind": "canvas error",
+   "frame": "v2-Endpoints / v2-SeqGitHub",
+   "note": "Canvas says the callback does '302 to return, or /welcome on first sign-in' and that start takes a return path. Code: the callback ends with .redirect('/') (app.ts:214) and /auth/github/start takes no return parameter. The taker repeated the wrong fact. Fix both boards to say: redirect to /, no return parameter."
+  },
+  {
+   "id": "u5-07",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt (hosted app.ts row)",
+   "note": "Canvas has /?auth=denied for a bad callback and /?auth=unavailable for GitHub down. The answer mixed the API-side 401 into the callback case and omitted that other errors are rethrown as 500 (trivia)."
+  },
+  {
+   "id": "u5-08",
+   "grade": "full"
+  },
+  {
+   "id": "u5-09",
+   "grade": "full"
+  },
+  {
+   "id": "u5-10",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-Endpoints",
+   "note": "Revoke only sets revokedAt where id and userId match and revokedAt is null; the row stays and a second revoke is also 404 (app.ts:348-353). Canvas has the columns and the 404, not this rule."
+  },
+  {
+   "id": "u5-11",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt (hosted app.ts row)",
+   "note": "CSP (frame-ancestors none), nosniff and Referrer-Policy same-origin on every response are on the canvas next to BAD_HOST; the answer gave only 421."
+  },
+  {
+   "id": "u5-12",
+   "grade": "full"
+  },
+  {
+   "id": "u5-13",
+   "grade": "full"
+  },
+  {
+   "id": "u5-14",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-Endpoints",
+   "note": "Each repo on a token counts only while connected and readable by the creator; a token with no surviving repo is rejected; lastUsedAt is updated (app.ts:355-370). Canvas has the creator-can-read rule only."
+  },
+  {
+   "id": "u5-15",
+   "grade": "full"
+  },
+  {
+   "id": "u5-16",
+   "grade": "full"
+  },
+  {
+   "id": "u5-17",
+   "grade": "full"
+  },
+  {
+   "id": "u5-18",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-CoverageBuilt (jobs.ts row)",
+   "note": "Enqueue on a queued, running or done job keeps it (a waiting one takes the smaller priority number); failed resets attempts, runAfter, error, endedAt (jobs.ts:32-43). Canvas has the upsert and failed restart, not the per-state rules."
+  },
+  {
+   "id": "u5-19",
+   "grade": "full"
+  },
+  {
+   "id": "u5-20",
+   "grade": "full"
+  },
+  {
+   "id": "u5-21",
+   "grade": "full"
+  },
+  {
+   "id": "u5-22",
+   "grade": "full"
+  },
+  {
+   "id": "u5-23",
+   "grade": "full"
+  },
+  {
+   "id": "u5-24",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Endpoints / v2-CoverageBuilt",
+   "note": "installation_repositories removed disconnects only those repos, and unsuspend/created reconnects; both are on the canvas. The answer omitted the installation_repositories case."
+  },
+  {
+   "id": "u5-25",
+   "grade": "full"
+  },
+  {
+   "id": "u5-26",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-CoverageBuilt (store.ts row)",
+   "note": "A repeat put touches the file mtime so the gc grace keeps it; path() throws on a non-hash name (store.ts:11-37). Canvas has the layout and tmp-then-rename."
+  },
+  {
+   "id": "u5-27",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Appendix scripts / v2-CoverageBuilt",
+   "note": "The build step that copies the .sql files into dist/core/db/migrations (cpSync) is on the canvas; the answer left it out."
+  },
+  {
+   "id": "u5-28",
+   "grade": "full"
+  },
+  {
+   "id": "u5-29",
+   "grade": "full"
+  },
+  {
+   "id": "u5-30",
+   "grade": "full"
+  },
+  {
+   "id": "u5-31",
+   "grade": "full"
+  },
+  {
+   "id": "u5-32",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt (cli/index.ts row)",
+   "note": "Default port 7420 and exit code 2 on a bad directory or port are on the canvas; the answer left them out and said the reason was not there."
+  },
+  {
+   "id": "u5-33",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-CoverageBuilt (cli/index.ts row)",
+   "note": "Known limit: serve and mcp on the same folder are two writers on one database, so run one (index.ts:94-100). Canvas has stdio-only stdout and the 127.0.0.1 viewer."
+  },
+  {
+   "id": "u5-34",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt (cli/index.ts row)",
+   "note": "The success line 'removed N render(s), N store file(s) (X.X MB), N finished job(s)' and the default folder 'data' are in the canvas code excerpt; the answer gave only the error."
+  },
+  {
+   "id": "u5-35",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-CoverageBuilt (cli/index.ts row)",
+   "note": "SIGINT/SIGTERM close the app, worker and database and exit 0 (index.ts:58-82). Not on the canvas."
+  },
+  {
+   "id": "u5-36",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Deployment / v2-CoverageBuilt",
+   "note": "Name, public false, default_events push, request_oauth_on_install false, CHANGE-ME placeholder URLs and the webhook path are in the manifest excerpt on the canvas; the answer gave only part."
+  },
+  {
+   "id": "u5-37",
+   "grade": "full"
+  },
+  {
+   "id": "u5-38",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt / v2-Deployment (CI)",
+   "note": "Playwright image, Node 24, cache key plantuml-1.2026.10, the step order and the E3/E4/E8 names are on the canvas; the answer left out the cache key and what E3, E4, E8 test."
+  },
+  {
+   "id": "u5-39",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-CoverageBuilt (determinism.yml row)",
+   "note": "12 frames per runner and the compare job requiring both digests non-empty and equal (determinism.yml). Canvas has two runners, 20 renders and the trigger paths."
+  },
+  {
+   "id": "u5-40",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Appendix scripts",
+   "note": "The studio script is node src/cli/index.ts (TypeScript run directly by Node 24, no transpile step); that is on the canvas, the answer gave the scripts but not this."
+  }
+ ],
+ "totals": {
+  "questions": 40,
+  "full": 20,
+  "partial": 20,
+  "miss": 0,
+  "excludedBadReference": 0,
+  "canvasErrors": 1,
+  "decisionGaps": 0,
+  "trivia": 9,
+  "takerMisses": 10,
+  "takerMissRate": 0.25,
+  "pass": false
+ },
+ "staleKeys": [
+  {
+   "id": "u5-37",
+   "fix": "STUDIO_PUBLIC_URL is optional (config.ts:44 defaults to http://127.0.0.1:7420); key corrected and the answer graded full."
+  }
+ ]
+}
