@@ -1,0 +1,36 @@
+// Bare, blob-less mirrors of GitHub repositories. git runs with an argument list (never a shell); the token goes in an HTTP header, not in the URL.
+import { execFile } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
+/** GitHub names: letters, digits, dot, dash, underscore; never starts with a dash. */
+export const NAME = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}$/;
+
+const auth = (token: string) => ["-c", `http.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`];
+
+/** Clones the repository on first use, otherwise fetches every branch into it. */
+export async function sync(o: { gitBase: string; owner: string; name: string; dir: string; token: string }): Promise<void> {
+  if (!NAME.test(o.owner) || !NAME.test(o.name)) throw new Error("bad repository name");
+  const url = `${o.gitBase}/${o.owner}/${o.name}.git`;
+  if (existsSync(o.dir)) {
+    await run("git", [...auth(o.token), "-C", o.dir, "fetch", "--prune", "--quiet", url, "+refs/heads/*:refs/heads/*"], { env: ENV, timeout: 600_000 });
+    return;
+  }
+  mkdirSync(dirname(o.dir), { recursive: true });
+  try {
+    await run("git", [...auth(o.token), "clone", "--bare", "--filter=blob:none", "--quiet", url, o.dir], { env: ENV, timeout: 600_000 });
+  } catch (e) {
+    removeMirror(o.dir); // a half clone must not look like a mirror
+    throw new Error(`git clone failed: ${(e as Error).message.replaceAll(o.token, "***")}`);
+  }
+}
+
+/** Deletes a mirror. Git writes its pack files read-only, which Windows refuses to delete until they are made writable. */
+export function removeMirror(dir: string): void {
+  if (!existsSync(dir)) return;
+  for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) if (f.isFile()) chmodSync(join(f.parentPath, f.name), 0o666);
+  rmSync(dir, { recursive: true, force: true });
+}

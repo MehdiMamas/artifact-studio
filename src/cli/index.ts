@@ -14,7 +14,7 @@ import { ContentStore } from "../core/store/store.ts";
 import { buildApp } from "../server/app.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>]\n       studio mcp [path] [--port <N>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -51,6 +51,31 @@ if (cmd === "gc") {
     db.close();
   }
   process.exit(0);
+}
+
+if (cmd === "server") {
+  // Server mode: GitHub sign-in and many people's repositories. Settings come from the environment (see deploy/README.md); no secret is a flag.
+  const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, host: { type: "string" }, data: { type: "string" } } });
+  const port = Number(values.port ?? 7420);
+  const { loadConfig } = await import("../server/github/config.ts");
+  const { buildServerApp } = await import("../server/github/app.ts");
+  let cfg: ReturnType<typeof loadConfig>;
+  try {
+    cfg = loadConfig();
+  } catch (e) {
+    console.error(`studio: ${(e as Error).message}`);
+    process.exit(2);
+  }
+  const data = values.data ?? process.env.STUDIO_DATA ?? join(homedir(), ".artifact-studio", "server");
+  mkdirSync(data, { recursive: true });
+  const webDir = join(import.meta.dirname, "../../dist/web");
+  const { app, close } = await buildServerApp({ data, cfg, webDir: existsSync(webDir) ? webDir : undefined, background: true });
+  await app.listen({ host: values.host ?? "127.0.0.1", port });
+  console.log(`studio: server mode at ${cfg.publicUrl} (listening on ${values.host ?? "127.0.0.1"}:${port})`);
+  const stop = () => void close().then(() => process.exit(0));
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  await new Promise(() => {});
 }
 
 if (cmd === "serve" || cmd === "mcp") {
