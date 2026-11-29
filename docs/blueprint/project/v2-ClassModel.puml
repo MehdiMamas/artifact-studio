@@ -53,6 +53,8 @@ skinparam noteBackgroundColor #FFF4D6
 skinparam noteBorderColor #8A5A00
 skinparam noteFontColor #17181A
 hide circle
+skinparam nodesep 64
+skinparam ranksep 70
 class Project {
   owner, name: string
   defaultBranch: string
@@ -149,17 +151,17 @@ class "Review (Planned — not built)" as Review {
   frameHashes: map frameId → png hash
   author, createdAt
 }
-Project "1" -right-> "0..*" Artifact
-Artifact "1" -right-> "1..50" Page
-Page "1" -right-> "0..5000" Frame
-Frame "0..*" -right-> "0..1" Section
-Commit "1" -right-> "0..*" Snapshot
+Project "1" -right---> "0..*" Artifact
+Artifact "1" -right---> "1..50" Page
+Page "1" -right---> "0..5000" Frame
+Frame "0..*" -right---> "0..1" Section
+Commit "1" -right---> "0..*" Snapshot
 Snapshot "0..*" -up-> "1" Artifact
 Frame "1" -down-> "0..*" Render
-Render "1" -left-> "1 root" Element
-Render "1" -right-> "0..*" Diagnostic
+Render "1" -left---> "1" Element : root
+Render "1" -right---> "0..*" Diagnostic
 Comparison -up-> "2" Commit
-Comparison "1" -right-> "0..*" FrameChange
-FrameChange "1" -right-> "0..20" Region
+Comparison "1" -right---> "0..*" FrameChange
+FrameChange "1" -right---> "0..20" Region
 Comment "0..*" -up-> "1" Render
 @enduml
