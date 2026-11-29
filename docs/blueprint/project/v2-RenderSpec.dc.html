@@ -26,7 +26,7 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 .h{font:500 11px var(--font-mono);color:var(--warn)}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2656px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1400px;min-height:2656px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">F · Rendering and diagnostics · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Rendering pipeline, snapshot, diagnostics</h1>
 <p style="max-width:1080px">One function, <code>renderFrame(source, frame) → RenderResult</code>, is used by the CLI, the server and the MCP tools. "Source" is either a commit (files read from Git objects) or the working tree (files read from disk, for work not yet committed). Job states are on <a href="v2-StateRender.dc.html">Render job states</a>; the call order on <a href="v2-SeqRender.dc.html">Sequence: render</a>.</p>
