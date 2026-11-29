@@ -12,7 +12,9 @@ import { handleError, newRequestId, sendError } from "./errors.ts";
 import { EventLog, toWire } from "./events.ts";
 import { logger, logRequests } from "./log.ts";
 import type { Sink } from "./log.ts";
+import type { Ctx } from "./compare.ts";
 import { registerCompare } from "./compare.ts";
+import { registerReviews } from "./reviews.ts";
 import { now, openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
 import { enqueue, MAX_ATTEMPTS, startWorker } from "../core/db/jobs.ts";
@@ -240,9 +242,11 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   if (!opts.repo) logRequests(app, log);
   app.setErrorHandler((e, _req, reply) => handleError(e, reply, log));
   const streams = new Set<() => void>();
+  let stopReviews = () => {};
   app.addHook("onClose", async () => {
     for (const end of [...streams]) end();
     clearInterval(gcTimer);
+    stopReviews();
     await worker.stop();
     if (!opts.renderer) await renderer.close();
     db.close();
@@ -532,14 +536,15 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     req.raw.on("close", end);
   });
 
-  registerCompare({
+  const ctx: Ctx = {
     app, db, cs, repoId, dir, hosted: !!opts.repo, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
     replan: () => (plan = planRender(dir)),
     engine: () => renderer.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),
     diskFull: () => disk() >= 0.95,
     queue: (j, priority, tree) => enqueueJob(j, priority, tree),
-  });
+  };
+  stopReviews = registerReviews(ctx, registerCompare(ctx), emit);
 
   if (opts.webDir && existsSync(opts.webDir)) await app.register(fastifyStatic, { root: resolve(opts.webDir), wildcard: false });
 

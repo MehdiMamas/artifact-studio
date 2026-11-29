@@ -42,7 +42,7 @@ export interface Ctx {
   queue: (job: FrameJob, priority: Priority, tree: string) => void;
 }
 
-class Stop extends Error {
+export class Stop extends Error {
   code: ErrorCode;
   msg: string;
   extra: ErrorExtra;
@@ -53,7 +53,19 @@ class Stop extends Error {
     this.extra = extra;
   }
 }
-const stop = (code: ErrorCode, message: string, extra: ErrorExtra = {}) => new Stop(code, message, extra);
+export const stop = (code: ErrorCode, message: string, extra: ErrorExtra = {}) => new Stop(code, message, extra);
+
+/** Turns a Stop thrown inside a route into the shared error body. */
+export const guard =
+  <T>(fn: (req: T, reply: FastifyReply) => Promise<unknown>) =>
+  async (req: T, reply: FastifyReply) => {
+    try {
+      return await fn(req, reply);
+    } catch (e) {
+      if (e instanceof Stop) return sendError(reply, e.code, e.msg, e.extra);
+      throw e;
+    }
+  };
 
 interface Spec {
   info: CommitInfo;
@@ -222,16 +234,27 @@ export function registerCompare(c: Ctx) {
     return { mergeBase: { sha: mb, short: mb.slice(0, 7), ahead: bOnly, behind: aOnly }, ...parents };
   };
 
-  const guard =
-    <T>(fn: (req: T) => Promise<unknown>) =>
-    async (req: T, reply: FastifyReply) => {
-      try {
-        return await fn(req);
-      } catch (e) {
-        if (e instanceof Stop) return sendError(reply, e.code, e.msg, e.extra);
-        throw e;
-      }
-    };
+  /** The png hash of every frame of the artifact at a full commit sha, as "page/frame" keys (null: the frame failed to render); frames still rendering are queued and counted. */
+  const hashesAt = async (sha: string, artifactId: string, onlyPage?: string): Promise<{ hashes: Map<string, string | null>; queued: number; pages: string[] }> => {
+    const m = c.artifactOf(artifactId);
+    if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
+    const g = await root();
+    const spec = await refOf(sha, false);
+    const b = await build(spec, artifactId, fwd(relative(g, m.root)));
+    if (!b?.m) throw stop("ARTIFACT_NOT_FOUND", `The artifact does not exist at ${spec.info.short}.`);
+    if (b.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${spec.info.short}.`, { details: { sha: spec.info.sha, findings: b.invalid } });
+    const pages = b.m.pages.map((p) => p.id);
+    if (onlyPage && !pages.includes(onlyPage)) throw stop("PAGE_NOT_FOUND", "No such page.");
+    const hashes = new Map<string, string | null>();
+    let queued = 0;
+    for (const p of onlyPage ? [onlyPage] : pages) {
+      const r = frames(b, p);
+      queued += r.queued;
+      for (const f of r.frames) hashes.set(`${p}/${f.id}`, f.status === "ok" ? (f.png ?? null) : null);
+    }
+    return { hashes, queued, pages };
+  };
+
   const ref = { type: "string", pattern: REF.source, maxLength: 100 };
 
   app.get<{ Params: { artifact: string }; Querystring: { limit?: number; ref?: string; all?: boolean; page?: string } }>(
@@ -371,4 +394,5 @@ export function registerCompare(c: Ctx) {
       } satisfies SourceDiffResponse;
     }),
   );
+  return { hashesAt, refOf, root };
 }

@@ -1,0 +1,288 @@
+// Reviews and comments (blueprint v2 Endpoints, ScreenComments, ScreenApprove): comments pinned to a frame of a commit, an approval or a change request for a commit, and the
+// stale rule: an approval stays current while every frame still has the image it had when approved, so a push that changes no pixel keeps it.
+import { aheadBehind, gitRoot, resolveCommit } from "../core/compare/git.ts";
+import { now, tx } from "../core/db/db.ts";
+import { guard, stop } from "./compare.ts";
+import type { Ctx } from "./compare.ts";
+import { sendError } from "./errors.ts";
+import type { ReviewStatus, ServerEvent } from "./types.ts";
+
+type Hashes = (sha: string, artifactId: string, onlyPage?: string) => Promise<{ hashes: Map<string, string | null>; queued: number; pages: string[] }>;
+interface Helpers {
+  hashesAt: Hashes;
+  refOf: (ref: string, allowWork: boolean) => Promise<{ info: { sha: string; short: string } }>;
+  root: () => Promise<string>;
+}
+
+const SHA = /^[0-9a-f]{40}$/;
+const POSTS_PER_MIN = 30;
+const BODY_MAX = 4000;
+
+interface ReviewRow {
+  id: number;
+  sha: string;
+  verdict: "approved" | "changes_requested";
+  body: string;
+  createdAt: number;
+  login: string;
+  name: string | null;
+}
+interface CommentRow {
+  id: number;
+  sha: string;
+  pageId: string;
+  frameId: string;
+  frameHash: string;
+  elementPath: string | null;
+  x: number | null;
+  y: number | null;
+  body: string;
+  resolvedAt: number | null;
+  resolvedSha: string | null;
+  login: string;
+  name: string | null;
+}
+
+/** Returns a function that stops the commit.new poll. */
+export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => void): () => void {
+  const { app, db, A } = c;
+  const posts: number[] = [];
+
+  // Local mode has no sign-in: every comment and review is by one local user, created on first use.
+  const me = (): number => {
+    const r = db.prepare("SELECT id FROM users WHERE githubId = 0").get() as { id: number } | undefined;
+    return r?.id ?? Number(db.prepare("INSERT INTO users (githubId, login, name, createdAt) VALUES (0, 'local', 'You', ?)").run(now()).lastInsertRowid);
+  };
+
+  /** `a` is `b` or one of its ancestors. */
+  const within = async (a: string, b: string, g: string) => a === b || (await aheadBehind(g, a, b)).aOnly === 0;
+
+  const reviewsOf = (artifact: string) =>
+    db
+      .prepare(
+        `SELECT r.id, r.sha, r.verdict, r.body, r.createdAt, u.login, u.name FROM reviews r JOIN users u ON u.id = r.authorId
+         WHERE r.repoId = ? AND r.artifactId = ? ORDER BY r.id DESC`,
+      )
+      .all(c.repoId, artifact) as unknown as ReviewRow[];
+
+  /** The review state at `ref`: the newest review made at or before it; an approval is stale when frames now have other images. */
+  const statusAt = async (artifact: string, ref: string) => {
+    const spec = await h.refOf(ref, false);
+    const g = await h.root();
+    let last: ReviewRow | undefined;
+    for (const r of reviewsOf(artifact)) {
+      if (await within(r.sha, spec.info.sha, g)) {
+        last = r;
+        break;
+      }
+    }
+    const base = { sha: spec.info.sha, short: spec.info.short };
+    if (!last) return { ...base, status: "none" as ReviewStatus, past: reviewsOf(artifact) };
+    if (last.verdict === "changes_requested") return { ...base, status: "changes_requested" as ReviewStatus, review: last, past: reviewsOf(artifact) };
+    const was = new Map(
+      (db.prepare("SELECT pageId, frameId, png FROM review_frames WHERE reviewId = ?").all(last.id) as unknown as { pageId: string; frameId: string; png: string | null }[]).map((f) => [`${f.pageId}/${f.frameId}`, f.png]),
+    );
+    const now_ = await h.hashesAt(spec.info.sha, artifact);
+    const changed: string[] = [];
+    for (const [k, v] of now_.hashes) if (!was.has(k) || (v !== null && was.get(k) !== v)) changed.push(k);
+    for (const k of was.keys()) if (!now_.hashes.has(k)) changed.push(k);
+    return { ...base, status: (changed.length ? "stale" : "approved") as ReviewStatus, review: last, ...(changed.length ? { changedFrames: changed } : {}), ...(now_.queued ? { pending: now_.queued } : {}), past: reviewsOf(artifact) };
+  };
+
+  const who = (r: { login: string; name: string | null }) => ({ login: r.login, name: r.name ?? r.login });
+  const reviewOut = (r: ReviewRow) => ({ id: r.id, sha: r.sha, short: r.sha.slice(0, 7), verdict: r.verdict, note: r.body, createdAt: r.createdAt, author: who(r) });
+
+  /** Tells every open page that the review state moved. */
+  const announce = async (artifact: string, ref: string) => {
+    const s = await statusAt(artifact, ref).catch(() => undefined);
+    emit({ type: "review", artifact, sha: s?.sha ?? ref, status: s?.status ?? "none" });
+  };
+
+  const commentRows = (artifact: string) =>
+    db
+      .prepare(
+        `SELECT c.id, c.sha, c.pageId, c.frameId, c.frameHash, c.elementPath, c.x, c.y, c.body, c.resolvedAt, c.resolvedSha, u.login, u.name
+         FROM comments c JOIN users u ON u.id = c.authorId WHERE c.repoId = ? AND c.artifactId = ? AND c.parentId IS NULL ORDER BY c.id`,
+      )
+      .all(c.repoId, artifact) as unknown as CommentRow[];
+
+  const sha = { type: "string", pattern: "^[0-9a-f]{40}$" };
+  const q = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._/@^~-]{0,99}$", maxLength: 100 };
+
+  app.get<{ Params: { artifact: string }; Querystring: { ref?: string; frame?: string; page?: string; state?: "open" | "resolved" | "all" } }>(
+    `${A}/comments`,
+    { schema: { params: c.params({ artifact: c.str() }), querystring: { type: "object", properties: { ref: q, frame: c.str(), page: c.str(), state: { enum: ["open", "resolved", "all"] } } } } },
+    guard(async (req) => {
+      if (!c.artifactOf(req.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
+      const g = await h.root();
+      const at = (await h.refOf(req.query.ref ?? "HEAD", false)).info;
+      const { state = "all" } = req.query;
+      const rows = commentRows(req.params.artifact);
+      const seen = new Map<string, boolean>();
+      const visible = async (s: string) => seen.get(s) ?? (seen.set(s, await within(s, at.sha, g)), seen.get(s)!);
+      let now_: Awaited<ReturnType<Hashes>> | undefined;
+      const out = [];
+      for (const r of rows) {
+        if (!(await visible(r.sha))) continue;
+        if (req.query.frame && r.frameId !== req.query.frame) continue;
+        if (req.query.page && r.pageId !== req.query.page) continue;
+        out.push(r);
+      }
+      const open = out.filter((r) => r.resolvedAt === null).length;
+      const comments = [];
+      for (const r of out) {
+        if ((state === "open" && r.resolvedAt !== null) || (state === "resolved" && r.resolvedAt === null)) continue;
+        now_ ??= await h.hashesAt(at.sha, req.params.artifact).catch(() => undefined);
+        const cur = now_?.hashes.get(`${r.pageId}/${r.frameId}`);
+        comments.push({
+          id: r.id,
+          sha: r.sha,
+          short: r.sha.slice(0, 7),
+          page: r.pageId,
+          frame: r.frameId,
+          anchor: r.elementPath ? { elementPath: r.elementPath } : { x: r.x, y: r.y },
+          body: r.body,
+          author: who(r),
+          state: r.resolvedAt === null ? "open" : "resolved",
+          ...(r.resolvedSha ? { resolvedSha: r.resolvedSha } : {}),
+          /** null: the image at this ref is not known (still rendering or failed). */
+          frameChangedSince: cur === undefined || cur === null ? null : cur !== r.frameHash,
+        });
+      }
+      return { ref: at, open, resolved: out.length - open, comments };
+    }),
+  );
+
+  app.post<{ Params: { artifact: string }; Body: { sha: string; page: string; frame: string; body: string; elementPath?: string; x?: number; y?: number } }>(
+    `${A}/comments`,
+    {
+      schema: {
+        params: c.params({ artifact: c.str() }),
+        body: { type: "object", required: ["sha", "page", "frame", "body"], additionalProperties: false, properties: { sha, page: c.str(), frame: c.str(), body: { type: "string", minLength: 1 }, elementPath: c.str(500), x: { type: "number" }, y: { type: "number" } } },
+      },
+    },
+    async (req, reply) => {
+      const t = Date.now();
+      while (posts.length && posts[0]! < t - 60_000) posts.shift();
+      if (posts.length >= POSTS_PER_MIN) {
+        reply.header("Retry-After", Math.max(1, Math.ceil((posts[0]! + 60_000 - t) / 1000)));
+        return sendError(reply, "RATE_LIMITED", "Too many comments in a minute.", { hint: "Wait a moment and post again." });
+      }
+      return guard(async (r: typeof req) => {
+        const b = r.body;
+        if (b.body.length > BODY_MAX) throw stop("TOO_LARGE", `A comment is at most ${BODY_MAX} characters.`);
+        if (!c.artifactOf(r.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
+        const at = await h.hashesAt(b.sha, r.params.artifact, b.page);
+        if (!at.hashes.has(`${b.page}/${b.frame}`)) throw stop("FRAME_NOT_FOUND", "No such frame at that commit.");
+        const hash = at.hashes.get(`${b.page}/${b.frame}`) ?? null;
+        if (hash === null && at.queued) throw stop("RENDER_PENDING", "The frame is still rendering.", { hint: "Try again in a moment." });
+        const id = Number(
+          db
+            .prepare("INSERT INTO comments (repoId, artifactId, sha, pageId, frameId, frameHash, elementPath, x, y, authorId, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .run(c.repoId, r.params.artifact, b.sha, b.page, b.frame, hash ?? "failed", b.elementPath ?? null, b.elementPath ? null : (b.x ?? null), b.elementPath ? null : (b.y ?? null), me(), b.body).lastInsertRowid,
+        );
+        posts.push(t);
+        void announce(r.params.artifact, b.sha);
+        reply.code(201);
+        return { id, sha: b.sha, page: b.page, frame: b.frame, state: "open" };
+      })(req, reply);
+    },
+  );
+
+  app.patch<{ Params: { id: string }; Body: { state: "open" | "resolved"; expectedState?: "open" | "resolved"; sha?: string } }>(
+    "/api/comments/:id",
+    {
+      schema: {
+        params: { type: "object", properties: { id: { type: "string", pattern: "^\\d{1,9}$" } } },
+        body: { type: "object", required: ["state"], additionalProperties: false, properties: { state: { enum: ["open", "resolved"] }, expectedState: { enum: ["open", "resolved"] }, sha } },
+      },
+    },
+    guard(async (req: { params: { id: string }; body: { state: "open" | "resolved"; expectedState?: "open" | "resolved"; sha?: string } }) => {
+      const row = db.prepare("SELECT id, artifactId, sha, resolvedAt FROM comments WHERE id = ? AND repoId = ?").get(Number(req.params.id), c.repoId) as { id: number; artifactId: string; sha: string; resolvedAt: number | null } | undefined;
+      if (!row) throw stop("NOT_FOUND", "No such comment.");
+      const was = row.resolvedAt === null ? "open" : "resolved";
+      if (req.body.expectedState && req.body.expectedState !== was) throw stop("CONFLICT", `The comment is already ${was}.`, { hint: "Reload the comments and try again.", details: { state: was } });
+      const at = req.body.sha ?? row.sha;
+      if (req.body.state === "resolved") db.prepare("UPDATE comments SET resolvedAt = ?, resolvedBy = ?, resolvedSha = ? WHERE id = ?").run(now(), me(), at, row.id);
+      else db.prepare("UPDATE comments SET resolvedAt = NULL, resolvedBy = NULL, resolvedSha = NULL WHERE id = ?").run(row.id);
+      void announce(row.artifactId, at);
+      return { id: row.id, state: req.body.state, ...(req.body.state === "resolved" ? { resolvedSha: at } : {}) };
+    }),
+  );
+
+  app.get<{ Params: { artifact: string }; Querystring: { ref?: string } }>(
+    `${A}/reviews`,
+    { schema: { params: c.params({ artifact: c.str() }), querystring: { type: "object", properties: { ref: q } } } },
+    guard(async (req) => {
+      if (!c.artifactOf(req.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
+      const s = await statusAt(req.params.artifact, req.query.ref ?? "HEAD");
+      const { review, past, ...rest } = s as typeof s & { review?: ReviewRow };
+      return { ...rest, ...(review ? { review: reviewOut(review) } : {}), past: past.map(reviewOut) };
+    }),
+  );
+
+  app.post<{ Params: { artifact: string }; Body: { sha: string; verdict: "approved" | "changes_requested"; note?: string } }>(
+    `${A}/reviews`,
+    {
+      schema: {
+        params: c.params({ artifact: c.str() }),
+        body: { type: "object", required: ["sha", "verdict"], additionalProperties: false, properties: { sha, verdict: { enum: ["approved", "changes_requested"] }, note: { type: "string" } } },
+      },
+    },
+    guard(async (req: { params: { artifact: string }; body: { sha: string; verdict: "approved" | "changes_requested"; note?: string } }, reply) => {
+      const b = req.body;
+      if ((b.note ?? "").length > BODY_MAX) throw stop("TOO_LARGE", `A note is at most ${BODY_MAX} characters.`);
+      if (!c.artifactOf(req.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
+      const at = await h.hashesAt(b.sha, req.params.artifact);
+      if (at.queued) throw stop("RENDER_PENDING", `${at.queued} frame(s) are still rendering.`, { hint: "Try again when the commit has finished rendering.", details: { queued: at.queued } });
+      const id = tx(db, () => {
+        const rid = Number(db.prepare("INSERT INTO reviews (repoId, artifactId, sha, verdict, authorId, body, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)").run(c.repoId, req.params.artifact, b.sha, b.verdict, me(), b.note ?? "", now()).lastInsertRowid);
+        const ins = db.prepare("INSERT INTO review_frames (reviewId, pageId, frameId, png) VALUES (?, ?, ?, ?)");
+        for (const [k, png] of at.hashes) {
+          const i = k.indexOf("/");
+          ins.run(rid, k.slice(0, i), k.slice(i + 1), png);
+        }
+        return rid;
+      });
+      void announce(req.params.artifact, b.sha);
+      reply.code(201);
+      return { review: { id, sha: b.sha, verdict: b.verdict, note: b.note ?? "" }, frames: [...at.hashes].map(([k, png]) => ({ frame: k, png })) };
+    }),
+  );
+  app.get<{ Params: { artifact: string } }>(
+    `${A}/reviews.json`,
+    { schema: { params: c.params({ artifact: c.str() }) } },
+    guard(async (req) => {
+      if (!c.artifactOf(req.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
+      return {
+        artifact: req.params.artifact,
+        comments: commentRows(req.params.artifact).map((r) => ({ id: r.id, sha: r.sha, page: r.pageId, frame: r.frameId, anchor: r.elementPath ? { elementPath: r.elementPath } : { x: r.x, y: r.y }, body: r.body, author: who(r), state: r.resolvedAt === null ? "open" : "resolved", resolvedSha: r.resolvedSha })),
+        reviews: reviewsOf(req.params.artifact).map((r) => ({
+          ...reviewOut(r),
+          frames: (db.prepare("SELECT pageId, frameId, png FROM review_frames WHERE reviewId = ?").all(r.id) as unknown as { pageId: string; frameId: string; png: string | null }[]).map((f) => ({ page: f.pageId, frame: f.frameId, png: f.png })),
+        })),
+      };
+    }),
+  );
+
+  // commit.new: the folder's git HEAD moved (a commit, a pull, a checkout). The first look only records HEAD. Hosted mode has no git.
+  if (c.hosted) return () => {};
+  let head: string | undefined;
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const g = await gitRoot(c.dir);
+      const sha = g ? (await resolveCommit(g, "HEAD"))?.sha : undefined;
+      if (sha && head && sha !== head) emit({ type: "commit", sha });
+      if (sha) head = sha;
+    } catch {
+      /* git busy or the folder is mid-checkout: look again next time */
+    } finally {
+      busy = false;
+    }
+  }, 2000);
+  timer.unref();
+  return () => clearInterval(timer);
+}

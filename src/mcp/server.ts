@@ -19,11 +19,10 @@ import type { Renderer } from "../core/render/render.ts";
 import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import { buildApp } from "../server/app.ts";
 import type { Studio } from "../server/app.ts";
+import type { ErrorCode } from "../server/errors.ts";
 import type { CommitsResponse, CompareFrame, CompareResponse, SnapshotResponse, SourceDiffResponse } from "../server/types.ts";
 
-type Code =
-  | "INVALID_ARGUMENT" | "PROJECT_NOT_FOUND" | "REF_NOT_FOUND" | "ARTIFACT_NOT_FOUND" | "PAGE_NOT_FOUND" | "FRAME_NOT_FOUND" | "MANIFEST_INVALID"
-  | "RENDER_FAILED" | "RENDER_PENDING" | "TOO_LARGE" | "NOT_COMMITTED" | "INTERNAL";
+type Code = ErrorCode | "RENDER_FAILED" | "NOT_COMMITTED";
 
 class ToolError extends Error {
   code: Code;
@@ -97,7 +96,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
   const origin = opts.origin ?? (() => "http://127.0.0.1:7420");
   const plans = new Map<string, Plan>();
 
-  const call = async <T>(method: "GET" | "POST", url: string, query?: Record<string, string>, body?: object): Promise<{ code: number; body: T }> => {
+  const call = async <T>(method: "GET" | "POST" | "PATCH", url: string, query?: Record<string, string>, body?: object): Promise<{ code: number; body: T }> => {
     const r = await app.inject({ method, url, query, payload: body, headers: { host: "127.0.0.1" } });
     return { code: r.statusCode, body: r.json() as T };
   };
@@ -492,10 +491,17 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       };
     });
 
-    tool("list_review_comments", "Review comments on a frame or page.", { ...at, frame: frame.optional(), state: z.enum(["open", "resolved", "all"]).default("open") }, async (a) => {
+    tool("list_review_comments", "Review comments on a frame or page at a commit, with where each is pinned, whether the frame changed since it was written, and the artifact's review status (none, changes_requested, approved or stale).", { ...at, frame: frame.optional(), state: z.enum(["open", "resolved", "all"]).default("open") }, async (a) => {
       const s = await side(a);
       if (a.frame) frameOf(s, a.frame);
-      return { data: { sha: s.sha, comments: [], note: "Reviews live on the server; the local studio has none." } };
+      const id = s.m!.art.id;
+      const ref = s.sha && s.sha !== WORKTREE ? s.sha : "HEAD";
+      const [c, rv] = await Promise.all([
+        call<{ error?: { code: ErrorCode; message: string; hint?: string }; ref: { sha: string }; comments: unknown[]; open: number; resolved: number }>("GET", `${api(id)}/comments`, { ref, state: a.state, ...(a.frame ? { frame: a.frame } : {}), ...(a.page ? { page: a.page } : {}) }),
+        call<{ error?: { code: ErrorCode; message: string; hint?: string }; status: string; changedFrames?: string[] }>("GET", `${api(id)}/reviews`, { ref }),
+      ]);
+      for (const r of [c, rv]) if (r.code !== 200) throw new ToolError(r.body.error?.code ?? "INTERNAL", r.body.error?.message ?? "The review service failed.", r.body.error?.hint);
+      return { data: { sha: c.body.ref.sha, review: { status: rv.body.status, ...(rv.body.changedFrames ? { changedFrames: rv.body.changedFrames } : {}) }, open: c.body.open, resolved: c.body.resolved, comments: c.body.comments } };
     });
 
     tool("get_link", "A permanent link to a canvas, frame, comparison or comment, to give a person. WORKTREE has none: commit first.", { ...at, frame: frame.optional(), compareBase: z.string().regex(REF).optional(), comment: z.string().max(100).optional() }, async (a) => {
