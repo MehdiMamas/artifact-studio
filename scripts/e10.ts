@@ -121,7 +121,7 @@ try {
     p.on("load", () => loads++);
     await p.goto(`${hosted.base}/p/alice/art`);
     await p.waitForFunction(() => performance.getEntriesByType("navigation").length > 0);
-    for (const end = Date.now() + 15_000; loads < 2 && Date.now() < end; ) await p.waitForTimeout(100);
+    for (const end = Date.now() + 15_000; (loads < 2 || streams < 2) && Date.now() < end; ) await p.waitForTimeout(100);
     must(loads >= 2 && streams >= 2, `a reload event reloads the page (${loads} loads, ${streams} event streams)`);
     await ctx.close();
   }
