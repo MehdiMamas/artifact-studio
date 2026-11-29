@@ -74,22 +74,36 @@ describe("event stream", () => {
 
   it("numbers events, sends a hello without id, and replays only what Last-Event-ID missed", () => {
     const log = new EventLog();
+    const e = log.epoch;
     for (const n of [1, 2, 3]) log.add({ name: "render.progress", data: { n } });
     const fresh = fake();
     log.attach(fresh.reply, undefined, { name: "repo.sync", data: { state: "ready" } })();
     expect(fresh.out.join("")).toBe('event: repo.sync\ndata: {"state":"ready"}\n\n');
     const back = fake();
-    log.attach(back.reply, "1")();
-    expect(back.out.join("")).toBe('id: 2\nevent: render.progress\ndata: {"n":2}\n\nid: 3\nevent: render.progress\ndata: {"n":3}\n\n');
+    log.attach(back.reply, `${e}:1`)();
+    expect(back.out.join("")).toBe(`id: ${e}:2\nevent: render.progress\ndata: {"n":2}\n\nid: ${e}:3\nevent: render.progress\ndata: {"n":3}\n\n`);
   });
 
-  it("keeps the last 500 events", () => {
+  it("keeps the last 500 events and sends reset to an id the buffer no longer holds (overflow)", () => {
     const log = new EventLog();
     for (let n = 1; n <= 600; n++) log.add({ name: "x", data: { n } });
     const r = fake();
-    log.attach(r.reply, "1")();
+    log.attach(r.reply, `${log.epoch}:100`)();
     expect(r.out).toHaveLength(500);
-    expect(r.out[0]).toContain("id: 101\n");
+    expect(r.out[0]).toContain(`id: ${log.epoch}:101\n`);
+    const stale = fake();
+    log.attach(stale.reply, `${log.epoch}:99`)();
+    expect(stale.out.join("")).toBe("event: reset\ndata: {}\n\n");
+  });
+
+  it("sends reset to an id from another server run (stale epoch) and to one from the future", () => {
+    const log = new EventLog();
+    log.add({ name: "x", data: {} });
+    for (const id of ["deadbeef:1", `${log.epoch}:9`]) {
+      const r = fake();
+      log.attach(r.reply, id, { name: "repo.sync", data: {} })();
+      expect(r.out.join("")).toBe("event: reset\ndata: {}\n\nevent: repo.sync\ndata: {}\n\n");
+    }
   });
 });
 

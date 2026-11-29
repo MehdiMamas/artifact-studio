@@ -49,10 +49,18 @@ export const api = (l: Local) => {
       es.addEventListener("render.progress", (m) => on({ type: "progress", done: data(m).done, total: data(m).total }));
       es.addEventListener("render.frame", (m) => {
         const d = data(m);
-        on({ type: "frame", artifact: d.artifact, page: d.page, frameId: d.frame, render: { status: d.status, png: d.png } });
+        on({ type: "frame", artifact: d.artifact, page: d.page, frameId: d.frame, render: { status: d.status, png: d.png, reason: d.reason } });
       });
       es.addEventListener("compare.ready", () => on({ type: "compare" }));
       es.addEventListener("reload", () => on({ type: "reload" }));
+      // The server lost track of what this tab missed, or the connection dropped and came back: the screens fetch the snapshot again.
+      es.addEventListener("reset", () => on({ type: "reset" }));
+      let dropped = false;
+      es.onerror = () => (dropped = true);
+      es.onopen = () => {
+        if (dropped) on({ type: "reset" });
+        dropped = false;
+      };
       return () => es.close();
     },
   };

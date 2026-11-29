@@ -83,7 +83,7 @@ function parseFrame(file: string): Map<string, Want> {
 }
 
 describe("schema equals the ER frame", () => {
-  for (const v of ["v1", "v2"]) {
+  for (const v of ["v2"]) {
     it(`matches docs/blueprint/project/${v}-ErSchema.dc.html`, () => {
       const want = parseFrame(resolve(import.meta.dirname, `../docs/blueprint/project/${v}-ErSchema.dc.html`));
       const db = fresh();
@@ -130,7 +130,7 @@ describe("schema equals the ER frame", () => {
     const file = join(tmp(), "studio.db");
     openDb(file).close();
     const db = openDb(file);
-    expect(db.prepare("SELECT version FROM schema_migrations").all()).toEqual([{ version: 1 }]);
+    expect(db.prepare("SELECT version FROM schema_migrations").all()).toEqual([{ version: 1 }, { version: 2 }]);
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.close();

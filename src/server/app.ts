@@ -1,29 +1,30 @@
 // Local-mode HTTP server: one Fastify app for the JSON API, images, render events and the built viewer.
 // Local mode has no sign-in: owner is "local", the repository is the folder name, the only ref is WORKTREE.
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
-import { diskUsed } from "./disk.ts";
+import { diskState, diskUsed } from "./disk.ts";
 import { handleError, newRequestId, sendError } from "./errors.ts";
 import { EventLog, toWire } from "./events.ts";
 import { logger, logRequests } from "./log.ts";
 import type { Sink } from "./log.ts";
 import { registerCompare } from "./compare.ts";
-import { openDb } from "../core/db/db.ts";
+import { now, openDb } from "../core/db/db.ts";
+import { gc } from "../core/db/gc.ts";
 import { enqueue, MAX_ATTEMPTS, startWorker } from "../core/db/jobs.ts";
 import type { Priority } from "../core/db/jobs.ts";
 import { placeFrame, renderCached } from "../core/render/cache.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha, depBlob, renderKey, Renderer } from "../core/render/render.ts";
+import { blobSha, depBlob, ENGINE_VERSION, renderKey, Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { realInside } from "../core/format/scan.ts";
-import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, SearchHit, SearchResponse, ServerEvent, SnapshotResponse, SourceResponse } from "./types.ts";
+import type { ArtifactRow, FrameDetail, Health, FrameRow, RenderInfo, SearchHit, SearchResponse, ServerEvent, SnapshotResponse, SourceResponse } from "./types.ts";
 
 export interface ServeOptions {
   /** Folder that holds the artifact(s). */
@@ -101,6 +102,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   // shortcut: byKey, treeOf and the compare checkouts and plans are never trimmed (an entry is a job or a few files); restart the server or delete <data>/checkouts to reclaim them, and add an LRU when one session renders thousands of commits.
   const byKey = new Map<string, FrameJob>();
   const waiting = new Set<string>();
+  // Background frames left out at 90% disk ("artifact/page/frame"); they show why, and the next render request takes them again.
+  const skipped = new Set<string>();
+  const skipKey = (j: FrameJob) => `${j.artifact}/${j.pageId}/${j.frame.id}`;
   let done = 0;
   let total = 0;
 
@@ -139,9 +143,16 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         let bad = false;
         try {
           if (!fj) throw new Error("this frame is no longer in the folder");
-          // At 95% the disk is full for new work: the frame ends failed, and nothing is retried until space is freed.
+          // At 95% the disk is full for new work: the frame ends as store_full (a failure that is not about its source), and the next render request for it tries again once there is space.
           if (disk() >= 0.95) {
-            placeFrame(db, { repoId, treeSha: treeOf.get(job.key) ?? TREE }, fj, srcBlobOf(fj), null, "failed");
+            const at = { repoId, treeSha: treeOf.get(job.key) ?? TREE };
+            const before = db.prepare("SELECT state FROM snapshot_frames WHERE repoId = ? AND treeSha = ? AND pageId = ? AND frameId = ?").get(at.repoId, at.treeSha, fj.pageId, fj.frame.id) as { state: string } | undefined;
+            placeFrame(db, at, fj, srcBlobOf(fj), null, "store_full");
+            // A comparison asks again when told; telling it again for a frame that was already store_full would loop while the disk stays full.
+            if (treeOf.has(job.key) && before?.state === "store_full") {
+              ok = bad = true;
+              return;
+            }
             emit(treeOf.has(job.key) ? { type: "compare", head: treeOf.get(job.key), page: fj.pageId } : { type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: { status: "failed", reason: "store_full" } });
             ok = bad = true;
             return;
@@ -153,7 +164,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
           ok = true;
           bad = res.status !== "ok";
           // A file it uses may have changed while it rendered; the key does not cover those, so look again. Once per chain, so a render that never compares fresh cannot loop.
-          if (res.status === "ok" && !treeOf.has(job.key) && !job.key.endsWith(":again") && renderState(fj.pageId, [fj]).get(fj.frame.id)?.status === "queued") {
+          if (res.status === "ok" && !treeOf.has(job.key) && !job.key.endsWith(":again") && disk() < 0.9 && renderState(fj.pageId, [fj]).get(fj.frame.id)?.status === "queued") {
             const key = `${job.key}:again`;
             byKey.set(key, fj);
             db.prepare("DELETE FROM jobs WHERE key = ? AND state = 'done'").run(key);
@@ -194,7 +205,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const same = r !== undefined && r.srcBlob === src;
       const fresh = same && r.rstate === "ok" && r.deps !== null && renderKey(r.engine!, j.frame.w, j.frame.h, src, (JSON.parse(r.deps) as Dep[]).map((d) => (d.local ? { path: d.path, blob: depBlobOf(j.root, d.path) } : d))) === r.renderKey;
       if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey! });
-      else out.set(j.frame.id, { status: same && r.state === "failed" ? "failed" : "queued" });
+      else if (same && r.state === "failed") out.set(j.frame.id, { status: "failed" });
+      else if (same && r.state === "store_full") out.set(j.frame.id, { status: "failed", reason: "store_full" });
+      else out.set(j.frame.id, skipped.has(skipKey(j)) ? { status: "queued", reason: "storage_low" } : { status: "queued" });
     }
     return out;
   }
@@ -204,6 +217,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     const key = keyOf(j, tree);
     byKey.set(key, j);
     if (tree !== TREE) treeOf.set(key, tree);
+    skipped.delete(skipKey(j));
     const fresh = !waiting.has(key);
     // A frame that is already waiting only moves up; it is not counted twice.
     if (fresh) {
@@ -217,12 +231,18 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     return fresh;
   }
 
-  const app = Fastify({ logger: false, bodyLimit: 1_000_000, genReqId: newRequestId });
-  logRequests(app, log);
+  // Hosted: the outer server forwards a request with its id, and this app uses it so one id follows the request through both logs; the outer one writes the request line.
+  const forwardedId = (req: { headers: Record<string, string | string[] | undefined> }) => {
+    const id = req.headers["x-request-id"];
+    return opts.repo && typeof id === "string" && /^req_[0-9a-f]{16}$/.test(id) ? id : newRequestId();
+  };
+  const app = Fastify({ logger: false, bodyLimit: 1_000_000, genReqId: forwardedId });
+  if (!opts.repo) logRequests(app, log);
   app.setErrorHandler((e, _req, reply) => handleError(e, reply, log));
   const streams = new Set<() => void>();
   app.addHook("onClose", async () => {
     for (const end of [...streams]) end();
+    clearInterval(gcTimer);
     await worker.stop();
     if (!opts.renderer) await renderer.close();
     db.close();
@@ -414,6 +434,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const col = SIZES[req.query.size ?? "2x"];
       const row = db.prepare(`SELECT ${col} AS h FROM renders WHERE repoId = ? AND png = ? LIMIT 1`).get(Number(req.params.repoId), `sha256:${req.params.hash}`) as { h: string | null } | undefined;
       if (!row?.h || !cs.has(row.h)) return sendError(reply, "FRAME_NOT_FOUND", "This image is not rendered.");
+      // "Last opened" for gc: at most once an hour per image, so a busy canvas does not write on every request.
+      db.prepare("UPDATE renders SET openedAt = ? WHERE repoId = ? AND png = ? AND openedAt < ?").run(now(), Number(req.params.repoId), `sha256:${req.params.hash}`, now() - 3600);
       return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(cs.get(row.h));
     },
   );
@@ -442,12 +464,16 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       for (const [pageId, jobs] of Map.groupBy(plan.jobs.filter((j) => j.artifact === req.params.artifact && (!body.page || j.pageId === body.page) && (!want || want.has(j.frame.id))), (j) => j.pageId)) {
         const state = renderState(pageId, jobs);
         for (const j of jobs) {
-          if (state.get(j.frame.id)?.status !== "queued") {
-            cached++; // rendered, or failed for this exact source: a failure repeats until the file changes
+          const s = state.get(j.frame.id);
+          if (s?.status !== "queued" && s?.reason !== "store_full") {
+            cached++; // rendered, or failed for this exact source: a failure repeats until the file changes (a store_full one is tried again)
             continue;
           }
-          // At 90% the disk keeps room for what is on screen: background (priority 3) renders wait for space.
-          if (priority === 3 && disk() >= 0.9) continue;
+          // At 90% the disk keeps room for what is on screen: background (priority 3) renders wait for space, and the frame says so.
+          if (priority === 3 && disk() >= 0.9) {
+            skipped.add(skipKey(j));
+            continue;
+          }
           queued += enqueueJob(j, priority) ? 1 : 0;
         }
       }
@@ -466,6 +492,32 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     const q = new URLSearchParams({ ...(req.query.page ? { page: req.query.page } : {}), compare: "1", a: a ?? "none", b: (b ?? sha)!, ...(frame ? { frame } : {}) });
     return reply.redirect(`/?${q}`);
   });
+
+  // Liveness for a monitor and the storage state the viewer's notice reads.
+  app.get("/healthz", async () => {
+    const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
+    const used = disk();
+    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) } } satisfies Health;
+  });
+
+  // Local mode keeps its own store tidy like the hosted one: weekly, and hourly from 80% full (hosted runs this from its own timer, over every repo's folder).
+  const gcStamp = join(opts.data, "gc.stamp");
+  const gcTick = () => {
+    const used = disk();
+    if (used >= 0.8) log({ level: "warn", message: "disk is over 80% full", used: Math.round(used * 100) });
+    let last = 0;
+    try {
+      last = statSync(gcStamp).mtimeMs;
+    } catch {
+      /* never run */
+    }
+    if (Date.now() - last <= (used >= 0.8 ? 3600_000 : 7 * 86400_000)) return;
+    const r = gc(db, cs, Date.now(), disk);
+    log({ gc: used >= 0.8 ? "disk" : "weekly", files: r.files, bytes: r.bytes });
+    writeFileSync(gcStamp, "");
+  };
+  const gcTimer = opts.repo ? undefined : setInterval(gcTick, 60_000).unref();
+  if (!opts.repo) gcTick();
 
   // The viewer does not know the folder name it was served from.
   app.get("/api/local", async () => ({ owner, repo, repoId }));

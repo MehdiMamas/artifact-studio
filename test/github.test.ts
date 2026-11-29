@@ -152,7 +152,7 @@ describe("sign-in", () => {
 describe("operations (#13)", () => {
   it("answers /healthz with the queue and the engine version", async () => {
     const r = await send("GET", "/healthz");
-    expect(r.json()).toEqual({ ok: true, queue: { queued: expect.any(Number), running: expect.any(Number) }, engine: expect.any(String) });
+    expect(r.json()).toEqual({ ok: true, queue: { queued: expect.any(Number), running: expect.any(Number) }, engine: expect.any(String), disk: { used: expect.any(Number), state: expect.stringMatching(/^(ok|warn|low|full)$/) } });
   });
 
   it("answers 429 RATE_LIMITED with Retry-After after the session's requests per minute", async () => {
@@ -167,6 +167,35 @@ describe("operations (#13)", () => {
     } finally {
       await s.close();
     }
+  });
+
+  it("counts a made-up cookie by address, so fresh cookies buy no fresh allowance; assets, images and the monitor are not counted", async () => {
+    const s = await buildServerApp({ data: join(tmp, "data-rl2"), cfg, fetch: fakeFetch, rateLimit: 2 });
+    try {
+      const codes: number[] = [];
+      for (let i = 0; i < 4; i++) codes.push((await s.app.inject({ method: "GET", url: "/api/me", headers: { ...H, cookie: `${COOKIE}=garbage${i}` } })).statusCode);
+      expect(codes).toEqual([401, 401, 429, 429]);
+      for (const url of ["/healthz", `/img/100/${"a".repeat(64)}`, "/assets/x.js", "/auth/github/callback?code=x&state=y"]) {
+        for (let i = 0; i < 4; i++) expect((await s.app.inject({ method: "GET", url, headers: H })).statusCode, url).not.toBe(429);
+      }
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("takes the address from X-Forwarded-For only when trustProxy is set", async () => {
+    const hit = async (trustProxy: boolean) => {
+      const s = await buildServerApp({ data: join(tmp, `data-tp${trustProxy}`), cfg, fetch: fakeFetch, rateLimit: 1, trustProxy });
+      try {
+        const codes: number[] = [];
+        for (const ip of ["1.1.1.1", "2.2.2.2"]) codes.push((await s.app.inject({ method: "GET", url: "/api/me", headers: { ...H, "x-forwarded-for": ip } })).statusCode);
+        return codes;
+      } finally {
+        await s.close();
+      }
+    };
+    expect(await hit(false)).toEqual([401, 429]); // the header is ignored: one address
+    expect(await hit(true)).toEqual([401, 401]); // two clients behind the proxy
   });
 
   it("warns and collects garbage at once when the disk is 80% full, and otherwise weekly", async () => {
@@ -248,6 +277,12 @@ describe("hosted viewer (#29)", () => {
   it("answers the history tab's branches call with the hosted-mode not_a_repository message (the tab shows it in an alert)", async () => {
     const r = await send("GET", `${R}/shop-blueprint/branches`, { cookie: A.cookie });
     expect([r.statusCode, r.json<{ error: { code: string; message: string } }>().error]).toEqual([404, expect.objectContaining({ code: "REF_NOT_FOUND", message: expect.stringContaining("not available for projects opened from GitHub") })]);
+  });
+  it("a forwarded viewer error carries the outer request id, which the outer log line has too (#13)", async () => {
+    const r = await send("GET", `${R}/shop-blueprint/snapshot?page=zz`, { cookie: A.cookie });
+    const id = r.json<{ error: { requestId: string } }>().error.requestId;
+    expect(r.statusCode).toBe(404);
+    expect(logLines.map((l) => JSON.parse(l) as { requestId?: string; status?: number }).some((l) => l.requestId === id && l.status === 404)).toBe(true);
   });
   it("answers B and a signed-out request like a repo that does not exist", async () => {
     const r = await send("GET", R, { cookie: B.cookie });

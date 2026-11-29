@@ -10,6 +10,7 @@ services:
       GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:?set GITHUB_APP_CLIENT_ID in .env}
       STUDIO_PUBLIC_URL: ${STUDIO_PUBLIC_URL:-http://127.0.0.1:7420}
       STUDIO_WEBHOOKS: ${STUDIO_WEBHOOKS:-}
+      STUDIO_TRUST_PROXY: ${STUDIO_TRUST_PROXY:-}
       GITHUB_APP_PRIVATE_KEY_FILE: /run/secrets/github_app_private_key
       GITHUB_APP_CLIENT_SECRET_FILE: /run/secrets/github_app_client_secret
       GITHUB_WEBHOOK_SECRET_FILE: /run/secrets/github_webhook_secret

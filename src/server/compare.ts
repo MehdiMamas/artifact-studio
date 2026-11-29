@@ -197,8 +197,8 @@ export function registerCompare(c: Ctx) {
     const head = await refOf(q.head, true);
     const base = q.base === "none" ? undefined : await refOf(q.base, false);
     const [bb, hb] = await Promise.all([base ? build(base, artifactId, rel) : undefined, build(head, artifactId, rel)]);
-    if (bb?.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${base!.info.short}.`, { details: { side: "base", findings: bb.invalid } });
-    if (hb?.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${head.info.short}.`, { details: { side: "head", findings: hb.invalid } });
+    if (bb?.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${base!.info.short}.`, { details: { side: "base", sha: base!.info.sha, findings: bb.invalid } });
+    if (hb?.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${head.info.short}.`, { details: { side: "head", sha: head.info.sha, findings: hb.invalid } });
     const pageId = q.page ?? hb?.m?.art.pages[0] ?? bb?.m?.art.pages[0];
     if (!pageId) throw stop("PAGE_NOT_FOUND", "No such page.");
     return { rel, base, head, bb, hb, pageId };

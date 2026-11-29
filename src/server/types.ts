@@ -124,6 +124,8 @@ export type ServerEvent =
   | { type: "compare"; base?: string; head?: string; page?: string }
   /** Hosted: the repository moved to a new tree; fetch everything again. */
   | { type: "reload" }
+  /** The event stream lost events (reconnect after an error, an id the server no longer holds): fetch the snapshot again. */
+  | { type: "reset" }
   | { type: "progress"; done: number; total: number }
   | { type: "frame"; artifact: string; page: string; frameId: string; render: RenderInfo };
 
@@ -156,4 +158,13 @@ export interface SourceResponse {
   text?: string;
   /** The frame file first, then the local files its render used. */
   files: string[];
+}
+
+/** GET /healthz: liveness for a monitor, and the storage state the viewer's "Storage is nearly full" notice reads. */
+export interface Health {
+  ok: boolean;
+  engine: string;
+  queue?: { queued: number; running: number };
+  /** `used` is the fraction of the data disk in use; state ok < 80%, warn from 80%, low from 90% (background renders wait), full from 95% (new renders fail with store_full). */
+  disk: { used: number; state: "ok" | "warn" | "low" | "full" };
 }

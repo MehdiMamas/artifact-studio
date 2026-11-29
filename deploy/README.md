@@ -54,6 +54,8 @@ docker compose -f compose.yaml -f compose.caddy.yaml up -d --wait
 
 Caddy fetches its own certificate (config in `deploy/Caddyfile`, which also limits webhook bodies to 1 MB). Any other proxy or tunnel works the same way: forward to port 7420.
 
+Set `STUDIO_TRUST_PROXY=1` in `.env` when you use Caddy (it sets `X-Forwarded-For` itself, replacing anything a client sent): the rate limit (600 API requests a minute per signed-in session, per address for anyone else) then counts each visitor by their real address. Without it, everyone behind the proxy shares one address. Never set it when the port is reachable without the proxy, because then a client could choose its own address.
+
 ### Updating
 
 ```sh
@@ -94,7 +96,7 @@ docker compose up -d --wait
 
 ### Nightly backup, restic and weekly clean-up
 
-The server collects garbage weekly (stamp: `/data/gc.stamp`) and at once when the disk passes 80%; at 90% it stops background renders and at 95% new renders end `failed` with `store_full`. `GET /healthz` returns `{ok, queue, engine}` for your monitor. Logs are JSON lines on stdout (`docker compose logs studio`). The nightly copy is a host job:
+The server collects garbage weekly (stamp: `/data/gc.stamp`) and at once when the disk passes 80%; at 90% it stops background renders and at 95% new renders end `failed` with `store_full`. `GET /healthz` returns `{ok, queue, engine, disk: {used, state}}` for your monitor (`state` is `ok`, `warn` from 80%, `low` from 90%, `full` from 95%; Settings shows "Storage is nearly full" from 90%). The clean-up drops renders nobody opened for 30 days, and under pressure the least recently opened go first; a background frame skipped at 90% says it is waiting for storage and renders on the next request. Logs are JSON lines on stdout (`docker compose logs studio`). The nightly copy is a host job:
 
 ```sh
 # crontab -e   (every night at 03:10; keeps a dated copy)

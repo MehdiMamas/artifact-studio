@@ -5,6 +5,7 @@ import { codeOf } from "./errors.ts";
 
 export type Sink = (line: string) => void;
 export const stdout: Sink = (l) => void process.stdout.write(`${l}\n`);
+export const stderr: Sink = (l) => void process.stderr.write(`${l}\n`);
 
 export function logger(sink: Sink | undefined) {
   return (o: object) => sink?.(redact(JSON.stringify({ time: new Date().toISOString(), level: "info", ...o })));

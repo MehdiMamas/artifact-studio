@@ -19,12 +19,13 @@ import { csrfOf, open, random, same, seal, sha256 } from "./tokens.ts";
 import { viewers } from "./viewer.ts";
 import { TREE } from "../app.ts";
 import type { Studio } from "../app.ts";
-import { diskUsed } from "../disk.ts";
+import { diskState, diskUsed } from "../disk.ts";
 import { handleError, newRequestId, sendError } from "../errors.ts";
 import type { ErrorCode } from "../errors.ts";
 import { EventLog, toWire } from "../events.ts";
 import { logger, logRequests, stdout, whoOf } from "../log.ts";
 import type { Sink } from "../log.ts";
+import type { Health } from "../types.ts";
 import { verifySignature } from "./webhook.ts";
 
 export const COOKIE = "__Host-studio";
@@ -51,6 +52,8 @@ export interface ServerOptions {
   disk?: () => number;
   /** Requests per minute per session (default 600). */
   rateLimit?: number;
+  /** Behind a reverse proxy (Caddy, nginx): take the client address from X-Forwarded-For. Off by default, because a client could write that header itself. */
+  trustProxy?: boolean;
 }
 interface User {
   id: number;
@@ -105,9 +108,10 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   // Chrome and Firefox accept Secure cookies on loopback http; other plain-http hosts cannot sign in, which is why the docs say to use https.
   void secure;
 
-  const log = logger(opts.log ?? (opts.background ? stdout : undefined));
+  const sink = opts.log ?? (opts.background ? stdout : undefined);
+  const log = logger(sink);
   const disk = opts.disk ?? (() => diskUsed(opts.data));
-  const app = Fastify({ bodyLimit: 1024 * 1024, trustProxy: false, genReqId: newRequestId, forceCloseConnections: true });
+  const app = Fastify({ bodyLimit: 1024 * 1024, trustProxy: opts.trustProxy ?? false, genReqId: newRequestId, forceCloseConnections: true });
   logRequests(app, log);
   app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
     if (req.url.startsWith("/webhooks/")) return done(null, body); // the signature is over the raw bytes
@@ -129,12 +133,20 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   });
   // One session may make 600 requests a minute (blueprint v2 Security); the answer says when to come back.
   const hits = new Map<string, { at: number; n: number }>();
+  const MAX_HITS = 20_000;
   app.addHook("onRequest", async (req, reply) => {
-    if (req.url === "/healthz" || req.url.startsWith("/webhooks/")) return;
+    // Only the API is counted: the page, its files, frame images, the sign-in return and the monitor are not.
+    const path = req.url.split("?")[0]!;
+    if (!/^\/(api|auth|mcp)(\/|$)/.test(path) || path === "/auth/github/callback") return;
+    // A session has its own allowance only when the server knows it; a made-up cookie falls back to the address, so it cannot buy a fresh allowance per request.
     const c = cookieOf(req, COOKIE);
-    const k = c ? sha256(c) : req.ip;
+    const idHash = c ? sha256(c) : undefined;
+    const known = idHash !== undefined && db.prepare("SELECT 1 FROM sessions WHERE idHash = ?").get(idHash) !== undefined;
+    const k = known ? `s:${idHash}` : `ip:${req.ip}`;
     const t = Date.now();
     let h = hits.get(k);
+    // The map is capped: when full, the oldest windows go first (a Map keeps insertion order).
+    if (!h && hits.size >= MAX_HITS) for (const old of hits.keys()) if (hits.delete(old) && hits.size < MAX_HITS * 0.9) break;
     if (!h || t - h.at >= 60_000) hits.set(k, (h = { at: t, n: 0 }));
     if (++h.n <= (opts.rateLimit ?? 600)) return;
     reply.header("Retry-After", String(Math.max(1, Math.ceil((h.at + 60_000 - t) / 1000))));
@@ -345,7 +357,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     }),
   );
   // The viewer routes (artifacts, snapshots, renders, compare) are the local-mode ones: after the access check the request goes to the repo's own Studio.
-  const view = viewers({ data: opts.data, mirror: mirrorDir, idleMs: opts.idleMs, disk, log });
+  const view = viewers({ data: opts.data, mirror: mirrorDir, idleMs: opts.idleMs, disk, log: sink });
   // One event stream per repository, shared by everyone watching it: ids and the last 500 events for Last-Event-ID, and one subscription to the viewer that ends a minute after the last watcher.
   const hubs = new Map<number, { log: EventLog; n: number; stop?: () => void; timer?: NodeJS.Timeout }>();
   const streams = new Set<() => void>(); // every open event stream, ended at shutdown
@@ -357,7 +369,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   const forward = (req: Req, reply: FastifyReply) =>
     withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo, true), async (_s, r) => {
       const hasBody = req.method === "POST" && req.body !== undefined;
-      const res = await viewerOf(r, (studio) => studio.app.inject({ method: req.method as "GET" | "POST", url: req.url, headers: { host: "127.0.0.1", ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(req.body) : undefined }));
+      const res = await viewerOf(r, (studio) => studio.app.inject({ method: req.method as "GET" | "POST", url: req.url, headers: { host: "127.0.0.1", "x-request-id": req.id, ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(req.body) : undefined }));
       if (!res) return err(reply, "REPO_SYNCING", "This project is still being copied from GitHub.");
       // The viewer's own cache-control (a year, immutable) belongs to snapshot URLs that are not content-addressed here: a new tree under the same URL must show.
       for (const h of ["content-type", "server-timing"]) if (res.headers[h]) reply.header(h, res.headers[h] as string);
@@ -390,7 +402,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   // A hash names its bytes, so the long cache header is safe here; no tree is looked at, only the repo's open viewer (and the shared store).
   app.get<{ Params: { repoId: string; hash: string } }>("/img/:repoId/:hash", { schema: { params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,12}$" }, hash: { type: "string", pattern: "^[0-9a-f]{64}$" } } } } }, (req, reply) =>
     withRepo(req, reply, () => connected(Number(req.params.repoId)), async (_s, r) => {
-      const inner = await viewerOf(r, (studio) => studio.app.inject({ method: "GET", url: req.url, headers: { host: "127.0.0.1" } })).catch(() => undefined); // the viewer's own renders live in its store
+      const inner = await viewerOf(r, (studio) => studio.app.inject({ method: "GET", url: req.url, headers: { host: "127.0.0.1", "x-request-id": req.id } })).catch(() => undefined); // the viewer's own renders live in its store
       if (inner?.statusCode === 200) return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(inner.rawPayload);
       const row = db.prepare("SELECT png FROM renders WHERE repoId = ? AND png = ?").get(r.id, `sha256:${req.params.hash}`) as { png: string } | undefined;
       if (!row || !cs.has(row.png)) return notFound(reply);
@@ -506,7 +518,8 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
 
   app.get("/healthz", async () => {
     const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
-    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION };
+    const used = disk();
+    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) } } satisfies Health;
   });
 
   // ---- background: clone and fetch jobs, poll, purge -------------------------------------------------------------------------------
@@ -539,7 +552,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     }
   };
   const runGc = (why: string) => {
-    const r = gc(db, cs);
+    const r = gc(db, cs, Date.now(), disk);
     log({ gc: why, files: r.files + view.gc(), bytes: r.bytes });
     writeFileSync(stamp, "");
   };

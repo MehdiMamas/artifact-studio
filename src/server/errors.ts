@@ -2,6 +2,7 @@
 // The same codes are used by the MCP tools. Clients switch on `code`; message and hint are for people.
 import { randomBytes } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { redact } from "../core/git/mirror.ts";
 
 export const STATUS = {
   UNAUTHENTICATED: 401,
@@ -50,7 +51,7 @@ export function sendError(reply: FastifyReply, code: ErrorCode, message: string,
 export function handleError(err: unknown, reply: FastifyReply, log?: (o: object) => void) {
   const e = err as Error & { statusCode?: number };
   if (e.statusCode === 413) return sendError(reply, "TOO_LARGE", "The request is too large.");
-  if (e.statusCode && e.statusCode < 500) return sendError(reply, "INVALID_ARGUMENT", e.message);
+  if (e.statusCode && e.statusCode < 500) return sendError(reply, "INVALID_ARGUMENT", redact(e.message));
   log?.({ level: "error", requestId: reply.request.id, code: "INTERNAL", message: e.message.slice(0, 500), stack: e.stack });
   return sendError(reply, "INTERNAL", "Something went wrong on the server.");
 }

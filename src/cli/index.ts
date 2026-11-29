@@ -12,6 +12,7 @@ import { planRender } from "../core/render/jobs.ts";
 import { Renderer } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { buildApp } from "../server/app.ts";
+import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
 const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
@@ -87,7 +88,7 @@ if (cmd === "server") {
   const data = values.data ?? process.env.STUDIO_DATA ?? join(homedir(), ".artifact-studio", "server");
   mkdirSync(data, { recursive: true });
   const webDir = join(import.meta.dirname, "../../dist/web");
-  const { app, close } = await buildServerApp({ data, cfg, version: (JSON.parse(readFileSync(join(import.meta.dirname, "../../package.json"), "utf8")) as { version: string }).version, webDir: existsSync(webDir) ? webDir : undefined, background: true });
+  const { app, close } = await buildServerApp({ data, cfg, version: (JSON.parse(readFileSync(join(import.meta.dirname, "../../package.json"), "utf8")) as { version: string }).version, webDir: existsSync(webDir) ? webDir : undefined, background: true, trustProxy: process.env.STUDIO_TRUST_PROXY === "1" });
   await app.listen({ host: values.host ?? "127.0.0.1", port });
   console.log(`studio: server mode at ${cfg.publicUrl} (listening on ${values.host ?? "127.0.0.1"}:${port})`);
   const stop = () => void close().then(() => process.exit(0));
@@ -127,7 +128,7 @@ if (cmd === "serve" || cmd === "mcp") {
     process.on("SIGTERM", stop);
     await new Promise(() => {});
   }
-  const { app, close } = await buildApp({ dir, data, webDir });
+  const { app, close } = await buildApp({ dir, data, webDir, log: stderr }); // stderr, so a `serve` log never mixes with output a script reads
   await app.listen({ host: "127.0.0.1", port });
   const addr = app.server.address();
   console.log(`studio: serving ${dir} at http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}`);

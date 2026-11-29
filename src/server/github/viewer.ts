@@ -11,6 +11,7 @@ import { Renderer } from "../../core/render/render.ts";
 import { ContentStore } from "../../core/store/store.ts";
 import { buildApp } from "../app.ts";
 import type { Studio } from "../app.ts";
+import type { Sink } from "../log.ts";
 import type { ServerEvent } from "../types.ts";
 
 export interface ViewRepo {
@@ -44,7 +45,7 @@ function stripLinks(dir: string) {
   for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) if (f.isSymbolicLink()) unlinkSync(join(f.parentPath, f.name));
 }
 
-export function viewers(o: { data: string; mirror: (id: number) => string; idleMs?: number; drainMs?: number; disk?: () => number; log?: (o: object) => void }) {
+export function viewers(o: { data: string; mirror: (id: number) => string; idleMs?: number; drainMs?: number; disk?: () => number; log?: Sink }) {
   // shortcut: one Renderer is shared by every repo for the life of the process.
   let renderer: Renderer | undefined;
   const slots = new Map<number, Slot>();
@@ -94,7 +95,7 @@ export function viewers(o: { data: string; mirror: (id: number) => string; idleM
     const dir = await checkout(o.mirror(r.id), tree, join(base(r.id), "tree"), authEnv(await token()));
     stripLinks(dir);
     renderer ??= new Renderer();
-    const studio = await buildApp({ dir, data: join(base(r.id), "data"), renderer, repo: { id: r.id, owner: r.owner, name: r.name }, disk: o.disk });
+    const studio = await buildApp({ dir, data: join(base(r.id), "data"), renderer, repo: { id: r.id, owner: r.owner, name: r.name }, disk: o.disk, log: o.log });
     const next: Open = { studio, tree, leases: 0, retired: false };
     s.cur = next;
     s.fresh = true;
@@ -173,7 +174,7 @@ export function viewers(o: { data: string; mirror: (id: number) => string; idleM
         if (!existsSync(join(data, "studio.db"))) continue;
         const db = openDb(join(data, "studio.db"));
         try {
-          files += gc(db, new ContentStore(join(data, "store"))).files;
+          files += gc(db, new ContentStore(join(data, "store")), Date.now(), o.disk).files;
         } finally {
           db.close();
         }
