@@ -1,21 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, SnapshotResponse } from "../server/types.ts";
+import type { Snapshot } from "../core/render/snapshot.ts";
+import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, SearchResponse, SnapshotResponse } from "../server/types.ts";
 import { api, getLocal } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
 import { Timeline } from "./history.tsx";
+import { Boundary, ElementRows, Hl, KeyMap, Preview, SourceTab } from "./inspect.tsx";
 
 const COLLAPSE_ABOVE = 300;
 // The rail is a windowed list of fixed-height rows (section headers and frames): thousands of frames, only the visible rows in the page.
 const ROW = 32;
 const OVERSCAN = 8;
 
+type Tab = "Inspect" | "Source" | "History";
+type Mode = "preview" | "play";
+// The viewer's own URL keys (compare.tsx owns compare, a, b, frame, view, at and filter).
+const query = () => new URLSearchParams(location.search);
+const setQuery = (o: Record<string, string | null | undefined>) => {
+  const p = query();
+  for (const [k, v] of Object.entries(o)) v ? p.set(k, v) : p.delete(k);
+  history.replaceState(null, "", `?${p}`);
+};
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable);
+
 export function App() {
+  const q0 = useMemo(query, []);
   const [local, setLocal] = useState<Local>();
   const [artifacts, setArtifacts] = useState<ArtifactRow[]>();
   const [artifact, setArtifact] = useState<string>();
-  const [page, setPage] = useState<string>();
+  const [page, setPage] = useState<string | undefined>(q0.get("page") ?? undefined);
   const [snap, setSnap] = useState<SnapshotResponse>();
   const [error, setError] = useState<{ title: string; text: string }>();
   const [renders, setRenders] = useState(new Map<string, RenderInfo>());
@@ -23,9 +37,21 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [cmp, setCmp] = useState(inCompare);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
+  const [tab, setTab] = useState<Tab>("Inspect");
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [side, setSide] = useState(true);
+  const [el, setEl] = useState<number | null>(null);
+  const [fsnap, setFsnap] = useState<{ id: string; s: Snapshot }>();
+  const [srcAt, setSrcAt] = useState<{ file?: string; line?: number }>({});
+  const [section, setSection] = useState<string | null>(q0.get("section"));
+  const [q, setQ] = useState(q0.get("q") ?? "");
+  const [hits, setHits] = useState<SearchResponse>();
+  const [help, setHelp] = useState(false);
   const client = useMemo(() => local && api(local), [local]);
   const asked = useRef(new Set<string>());
   const timer = useRef(0);
+  // What to open once the next snapshot arrives: the URL on first load, or a Play link into another page.
+  const want = useRef<{ id: string; mode: Mode | null } | null>(q0.get("sel") ? { id: q0.get("sel")!, mode: (q0.get("mode") as Mode) || null } : null);
 
   useEffect(() => {
     getLocal()
@@ -44,6 +70,7 @@ export function App() {
     setSnap(undefined);
     setError(undefined);
     setSelected(null);
+    setMode(null);
     asked.current = new Set();
     client
       .snapshot(artifact, page)
@@ -51,6 +78,14 @@ export function App() {
         if (!alive) return;
         setSnap(s);
         setRenders(new Map(s.frames.map((f) => [f.id, f.render])));
+        const w = want.current;
+        want.current = null;
+        if (w && s.frames.some((f) => f.id === w.id)) {
+          setSelected(w.id);
+          setMode(w.mode === "play" || w.mode === "preview" ? w.mode : null);
+          setFocus((f) => ({ id: w.id, n: (f?.n ?? 0) + 1 }));
+        }
+        if (!s.page.sections.some((x) => x.id === section) && !s.frames.some((f) => f.section === section)) setSection(null);
         // Everything is queued in the background; what is on screen is asked for first (see onVisible).
         if (s.frames.some((f) => f.render.status === "queued")) void client.render(artifact, s.page.id);
       })
@@ -84,6 +119,35 @@ export function App() {
     };
   }, [client, snap]);
 
+  // Search: 150 ms after the last key, the previous request cancelled.
+  useEffect(() => {
+    if (!client || !snap || !q.trim()) return setHits(undefined);
+    const ac = new AbortController();
+    const t = setTimeout(() => client.search(snap.artifact.id, snap.page.id, q.trim().slice(0, 100), ac.signal).then(setHits, () => {}), 150);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
+  }, [client, snap, q]);
+
+  const sel = selected === null ? undefined : snap?.frames.find((f) => f.id === selected);
+  const png = sel && renders.get(sel.id)?.status === "ok" ? renders.get(sel.id)?.png : undefined;
+  // The element snapshot of the frame in Preview, fetched once it has rendered.
+  useEffect(() => {
+    setEl(null);
+    setSrcAt({});
+    if (!client || !snap || !sel || !mode || !png) return;
+    let alive = true;
+    client.frameSnapshot(snap.artifact.id, snap.page.id, sel.id).then((s) => alive && setFsnap({ id: sel.id, s }), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [client, snap, sel?.id, !!mode, png]);
+
+  useEffect(() => {
+    if (snap) setQuery({ page: snap.page.id, sel: selected, mode, section, q: q.trim() || null });
+  }, [snap, selected, mode, section, q]);
+
   const onVisible = (ids: string[]) => {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
@@ -95,12 +159,86 @@ export function App() {
     }, 150);
   };
 
-  const frames = snap?.frames ?? [];
+  const open = (id: string, m: Mode) => {
+    setSelected(id);
+    setMode(m);
+    if (client && snap && renders.get(id)?.status === "queued") void client.render(snap.artifact.id, snap.page.id, [id]);
+  };
+  const close = () => {
+    setMode(null);
+    if (selected) setFocus((f) => ({ id: selected, n: (f?.n ?? 0) + 1 }));
+  };
+  // A Play link names "pageId/frameId"; another page loads first and then opens the frame.
+  const follow = (target: string) => {
+    const [pg, id] = [target.slice(0, target.indexOf("/")), target.slice(target.indexOf("/") + 1)];
+    if (!snap || pg === snap.page.id) return open(id, "play");
+    want.current = { id, mode: "play" };
+    setPage(pg);
+  };
+
+  // The global key map. Esc closes the innermost thing: dialog, then Play, then Preview (the canvas handles selection itself).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (help) return setHelp(false);
+        if (mode === "play") return setMode("preview");
+        if (mode === "preview") return el !== null ? setEl(null) : close();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        return document.getElementById("search")?.focus();
+      }
+      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || help) return;
+      const k = e.key;
+      if (k === "/") {
+        e.preventDefault();
+        document.getElementById("search")?.focus();
+      } else if (k === "?") setHelp(true);
+      else if (!selected) return;
+      else if (k === "Enter" && !mode && !(e.target instanceof HTMLButtonElement)) open(selected, "preview");
+      else if (k === "p" || k === "P") open(selected, mode === "play" ? "preview" : "play");
+      else if ("iIsShH".includes(k)) {
+        setTab(({ i: "Inspect", s: "Source", h: "History" } as const)[k.toLowerCase() as "i" | "s" | "h"]);
+        setSide(true);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  const all = snap?.frames ?? [];
+  const frames = useMemo(() => (section ? all.filter((f) => f.section === section) : all), [all, section]);
+  const marks = useMemo(() => {
+    if (!hits) return undefined;
+    const on = new Set(hits.frames.map((h) => h.id));
+    return new Map(frames.map((f) => [f.id, on.has(f.id) ? "hit" : "dim"]));
+  }, [hits, frames]);
   const pick = (id: string | null) => setSelected(id);
   const art = artifacts?.find((a) => a.id === artifact);
+  const secTitle = (id?: string) => snap?.page.sections.find((s) => s.id === id)?.title ?? id ?? "";
 
   if (cmp && client && artifact && snap)
     return <CompareApp client={client} artifact={artifact} page={snap.page.id} repoId={snap.repo.id} crumb={`${local!.owner}/${local!.repo} › ${art?.title ?? ""}`} onExit={() => { leaveCompare(); setCmp(false); }} />;
+
+  const panel = snap && sel && client && (
+    <Boundary className="panel">
+      <Panel
+        key={sel.id}
+        client={client}
+        snap={snap}
+        frame={sel}
+        tab={tab}
+        onTab={setTab}
+        node={fsnap?.id === sel.id && el !== null ? fsnap.s.nodes[el] : undefined}
+        nodes={fsnap?.id === sel.id ? fsnap.s.nodes : []}
+        srcAt={srcAt}
+        onSource={(file, line) => { setSrcAt({ file, line }); setTab("Source"); }}
+        onPreview={() => open(sel.id, "preview")}
+        onCompare={(a, b) => { enterCompare(a, b); setSelected(null); setCmp(true); }}
+      />
+    </Boundary>
+  );
 
   return (
     <div className="app">
@@ -124,8 +262,9 @@ export function App() {
         )}
         <span className="pick ref" title="Local mode reads the working tree; refs arrive with GitHub mode">Working tree</span>
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
-        <span className="count">{frames.length} frames</span>
-        <button className="btn" disabled title="Play arrives with issue #5">Play</button>
+        <span className="count">{all.length} frames</span>
+        <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
+        <button className="btn" disabled={!selected} title={selected ? "Play from the selected frame (P)" : "Select a frame to play"} onClick={() => selected && open(selected, "play")}>Play</button>
         <button className="btn p" disabled={!snap} onClick={() => { setSelected(null); setCmp(true); }}>Compare</button>
       </header>
 
@@ -144,17 +283,70 @@ export function App() {
 
       {snap && (
         <>
-          <Rail key={snap.artifact.id+snap.page.id} snap={snap} selected={selected} onPick={(id) => { pick(id); setFocus({ id, n: (focus?.n ?? 0) + 1 }); }} />
-          <Canvas frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} />
-          {selected && <Panel key={selected} snap={snap} frame={frames.find((f) => f.id === selected)} onCompare={(a, b) => { enterCompare(a, b); setSelected(null); setCmp(true); }} />}
+          <Boundary className="rail">
+            <Rail
+              key={snap.artifact.id + snap.page.id}
+              snap={snap}
+              selected={selected}
+              q={q}
+              onQ={setQ}
+              hits={hits}
+              section={section}
+              onSection={(id) => setSection((s) => (s === id ? null : id))}
+              onPick={(id) => { pick(id); setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 })); }}
+              onOpen={(id) => open(id, "preview")}
+            />
+          </Boundary>
+          <Boundary className="cv">
+            <Canvas frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} marks={marks} keys={!mode && !help} />
+          </Boundary>
+          {section && (
+            <div className="secbar" role="status">
+              <span>{secTitle(section)} · {frames.length} frames</span>
+              <button className="lnk" onClick={() => setSection(null)}>Show all</button>
+            </div>
+          )}
+          {!mode && panel}
+          {mode && sel && (
+            <Boundary className="ov">
+              <Preview
+                frame={sel}
+                png={png}
+                repoId={snap.repo.id}
+                snap={fsnap?.id === sel.id ? fsnap.s : undefined}
+                mode={mode}
+                el={el}
+                panel={panel}
+                side={side}
+                onSide={() => setSide((v) => !v)}
+                onMode={setMode}
+                onEl={(i) => { setEl(i); if (i !== null) setTab("Inspect"); }}
+                onLink={follow}
+                onClose={close}
+              />
+            </Boundary>
+          )}
         </>
       )}
       {!snap && !error && artifacts?.length !== 0 && <div className="msg" role="status">Opening…</div>}
+      {help && <KeyMap onClose={() => setHelp(false)} />}
     </div>
   );
 }
 
-function Rail({ snap, selected, onPick }: { snap: SnapshotResponse; selected: string | null; onPick: (id: string) => void }) {
+interface RailProps {
+  snap: SnapshotResponse;
+  selected: string | null;
+  q: string;
+  onQ: (q: string) => void;
+  hits?: SearchResponse;
+  section: string | null;
+  onSection: (id: string) => void;
+  onPick: (id: string) => void;
+  onOpen: (id: string) => void;
+}
+
+function Rail({ snap, selected, q, onQ, hits, section, onSection, onPick, onOpen }: RailProps) {
   const groups = useMemo(() => {
     const by = new Map<string, FrameRow[]>();
     for (const f of snap.frames) by.set(f.section ?? "", [...(by.get(f.section ?? "") ?? []), f]);
@@ -166,6 +358,9 @@ function Rail({ snap, selected, onPick }: { snap: SnapshotResponse; selected: st
   const [shut, setShut] = useState<Set<string>>(() => new Set(big ? groups.map((g) => g.id) : []));
   const toggle = (id: string) => setShut((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set(s).add(id)));
   const opened = (id: string) => !shut.has(id) || groups.find((g) => g.id === id)?.frames.some((f) => f.id === selected);
+  const [act, setAct] = useState(0);
+  useEffect(() => setAct(0), [hits]);
+  const secTitle = (id?: string) => snap.page.sections.find((s) => s.id === id)?.title ?? id ?? "";
 
   const rows = groups.flatMap((g) => [{ g } as { g: (typeof groups)[number]; f?: FrameRow }, ...(opened(g.id) ? g.frames.map((f) => ({ g, f })) : [])]);
   const list = useRef<HTMLDivElement>(null);
@@ -178,68 +373,128 @@ function Rail({ snap, selected, onPick }: { snap: SnapshotResponse; selected: st
   useEffect(measure, [rows.length]);
   const from = Math.max(0, Math.floor(win.top / ROW) - OVERSCAN);
   const to = Math.min(rows.length, Math.ceil((win.top + win.h) / ROW) + OVERSCAN);
+  const found = q.trim() ? hits?.frames : undefined;
 
   return (
     <nav className="rail" ref={nav} onScroll={measure} aria-label="Frames">
-      {/* shortcut: search is issue #9; the box is shown so the layout matches the design but does nothing yet. */}
-      <button className="inp" disabled title="Search arrives with issue #9">Search frames&nbsp;&nbsp;/</button>
-      <div ref={list} style={{ position: "relative", height: rows.length * ROW, marginTop: 8 }}>
-        {rows.slice(from, to).map(({ g, f }, k) => {
-          const style = { position: "absolute" as const, top: (from + k) * ROW, height: ROW, margin: 0 };
-          return f ? (
-            <button key={f.id} style={style} className={`li${f.id === selected ? " on" : ""}`} onClick={() => onPick(f.id)}>
-              <span className="trunc">{f.title}</span>
-              <em>{f.w}×{f.h}</em>
-            </button>
-          ) : (
-            <button key={`s:${g.id}`} style={style} className={`sec${opened(g.id) ? "" : " shut"}`} aria-expanded={opened(g.id)} onClick={() => toggle(g.id)}>{g.title} · {g.frames.length}</button>
-          );
-        })}
+      <div className="srch">
+        <input
+          id="search"
+          className="inp"
+          type="search"
+          placeholder="Search frames  /"
+          aria-label="Search frames"
+          maxLength={100}
+          value={q}
+          onChange={(e) => onQ(e.target.value)}
+          onKeyDown={(e) => {
+            const n = found?.length ?? 0;
+            if (e.key === "Escape") {
+              onQ("");
+              e.currentTarget.blur();
+            } else if (e.key === "ArrowDown" && n) setAct((a) => (a + 1) % n);
+            else if (e.key === "ArrowUp" && n) setAct((a) => (a - 1 + n) % n);
+            else if (e.key === "Enter" && found?.[act]) {
+              onPick(found[act]!.id);
+              if (e.ctrlKey || e.metaKey || e.shiftKey) onOpen(found[act]!.id);
+            } else return;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+        />
+        {q && <button className="lnk clr" onClick={() => onQ("")}>Clear</button>}
       </div>
+      {found ? (
+        <div className="hits" role="listbox" aria-label="Search results">
+          {found.map((h, i) => (
+            <button key={h.id} role="option" aria-selected={i === act} className={`hit${i === act ? " act" : ""}${h.id === selected ? " on" : ""}`} onClick={() => onPick(h.id)} onDoubleClick={() => onOpen(h.id)}>
+              <span className="trunc"><Hl text={h.title} q={q} /> <span className="muted">· {secTitle(h.section) || "Other"} · {h.w}×{h.h}</span></span>
+              {h.field === "text" && h.snippet && <span className="snip trunc"><Hl text={h.snippet} q={q} /></span>}
+            </button>
+          ))}
+          {!found.length && <p className="small muted">No frame matches “{q.trim()}”</p>}
+          <p className="sfind mono">{found.length} of {hits!.total} frames · Enter opens · Esc closes</p>
+        </div>
+      ) : (
+        <div ref={list} style={{ position: "relative", height: rows.length * ROW, marginTop: 8 }}>
+          {rows.slice(from, to).map(({ g, f }, k) => {
+            const style = { position: "absolute" as const, top: (from + k) * ROW, height: ROW, margin: 0 };
+            return f ? (
+              <button key={f.id} style={style} className={`li${f.id === selected ? " on" : ""}`} onClick={() => onPick(f.id)} onDoubleClick={() => onOpen(f.id)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onPick(f.id); onOpen(f.id); } }}>
+                <span className="trunc">{f.title}</span>
+                <em>{f.w}×{f.h}</em>
+              </button>
+            ) : (
+              <div key={`s:${g.id}`} style={style} className={`sec${opened(g.id) ? "" : " shut"}${section === g.id ? " on" : ""}`}>
+                <button className="caret" aria-label={`${opened(g.id) ? "Collapse" : "Expand"} ${g.title}`} aria-expanded={!!opened(g.id)} onClick={() => toggle(g.id)} />
+                <button className="st" aria-pressed={section === g.id} title={section === g.id ? "Show all sections" : "Show only this section"} onClick={() => onSection(g.id)}>{g.title} · {g.frames.length}</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </nav>
   );
 }
 
-function Panel({ snap, frame, onCompare }: { snap: SnapshotResponse; frame?: FrameRow; onCompare: (a: string, b: string) => void }) {
+interface PanelProps {
+  client: ReturnType<typeof api>;
+  snap: SnapshotResponse;
+  frame: FrameRow;
+  tab: Tab;
+  onTab: (t: Tab) => void;
+  node?: Snapshot["nodes"][number];
+  nodes: Snapshot["nodes"];
+  srcAt: { file?: string; line?: number };
+  onSource: (file: string, line?: number) => void;
+  onPreview: () => void;
+  onCompare: (a: string, b: string) => void;
+}
+
+function Panel({ client, snap, frame, tab, onTab, node, nodes, srcAt, onSource, onPreview, onCompare }: PanelProps) {
   const [detail, setDetail] = useState<FrameDetail>();
-  const [tab, setTab] = useState<"Inspect" | "History">("Inspect");
-  const local = useMemo(() => snap.repo.fullName.split("/") as [string, string], [snap]);
-  const client = useMemo(() => api({ owner: local[0], repo: local[1], repoId: snap.repo.id }), [local, snap.repo.id]);
   useEffect(() => {
-    if (!frame) return;
     client.frame(snap.artifact.id, snap.page.id, frame.id).then(setDetail).catch(() => setDetail(undefined));
-  }, [frame?.id, frame?.render.status]);
-  if (!frame) return null;
+  }, [frame.id, frame.render.status]);
   const d = detail?.render.diagnostics ?? [];
   const section = snap.page.sections.find((s) => s.id === frame.section)?.title ?? frame.section ?? "";
   return (
     <aside className="panel" aria-label="Frame details">
       <div className="tabs" role="tablist">
-        {(["Inspect", "History"] as const).map((t) => <button key={t} className={`tab${tab === t ? " on" : ""}`} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}
-        {["Source", "Comments"].map((t) => <button key={t} className="tab" role="tab" disabled title="Not in local mode yet">{t}</button>)}
+        {(["Inspect", "Source", "History"] as const).map((t) => <button key={t} className={`tab${tab === t ? " on" : ""}`} role="tab" aria-selected={tab === t} onClick={() => onTab(t)}>{t}</button>)}
+        <button className="tab" role="tab" disabled title="Comments need GitHub mode">Comments</button>
       </div>
       {/* shortcut: History lists the page's commits, not only the ones that touched this frame; a per-frame filter needs the frame's files per commit. */}
       {tab === "History" && <div className="pb"><Timeline client={client} artifact={snap.artifact.id} viewing={snap.commit.sha} onCompare={onCompare} /></div>}
-      {tab === "Inspect" && <div className="pb">
-        <div className="kv"><span>Title</span><span>{frame.title}</span></div>
-        <div className="kv"><span>Id</span><span className="mono">{frame.id}</span></div>
-        <div className="kv"><span>Size</span><span>{frame.w} × {frame.h}</span></div>
-        <div className="kv"><span>Source</span><span className="mono">pages/{snap.page.id}/{frame.src}</span></div>
-        <div className="kv"><span>Section</span><span>{section}</span></div>
-        <div className="kv"><span>Last changed</span><span>{detail?.lastChanged ? detail.lastChanged.slice(0, 10) : "…"}</span></div>
-        <div className="kv">
-          <span>Diagnostics</span>
-          <span>
-            {frame.render.status === "failed" ? "Render failed" : d.length ? d.map((x, i) => <div key={i}>{x.message}</div>) : frame.render.status === "queued" ? "Not rendered yet" : "None"}
-            {detail?.findings.map((x, i) => <div key={i}>{x.code} {x.message}</div>)}
-          </span>
+      {tab === "Source" && <SourceTab client={client} artifact={snap.artifact.id} page={snap.page.id} frame={frame.id} at={srcAt} onFile={(f) => onSource(f)} />}
+      {tab === "Inspect" && (
+        <div className="pb">
+          {node ? (
+            <ElementRows node={node} nodes={nodes} diags={d} onSource={onSource} />
+          ) : (
+            <>
+              <div className="kv"><span>Title</span><span>{frame.title}</span></div>
+              <div className="kv"><span>Id</span><span className="mono">{frame.id}</span></div>
+              <div className="kv"><span>Size</span><span>{frame.w} × {frame.h}</span></div>
+              <div className="kv"><span>Source</span><span><button className="lnk mono" onClick={() => onSource(`pages/${snap.page.id}/${frame.src}`)}>pages/{snap.page.id}/{frame.src}</button></span></div>
+              <div className="kv"><span>Section</span><span>{section}</span></div>
+              <div className="kv"><span>Last changed</span><span>{detail?.lastChanged ? detail.lastChanged.slice(0, 10) : "…"}</span></div>
+              <div className="kv">
+                <span>Diagnostics</span>
+                <span>
+                  {frame.render.status === "failed" ? "Render failed" : d.length ? d.map((x, i) => <div key={i}>{x.message}</div>) : frame.render.status === "queued" ? "Not rendered yet" : "None"}
+                  {detail?.findings.map((x, i) => <div key={i}>{x.code} {x.message}</div>)}
+                </span>
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
+                <button className="btn p" onClick={onPreview}>Open preview</button>
+                <button className="btn" disabled title="Permanent links need GitHub mode">Copy permanent link</button>
+              </div>
+              <p className="small muted" style={{ marginTop: 16 }}>Select an element in the preview to inspect it</p>
+            </>
+          )}
         </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-          <button className="btn p" disabled title="Preview arrives with a later issue">Open preview</button>
-          <button className="btn" disabled title="Permanent links need GitHub mode">Copy permanent link</button>
-        </div>
-        <p className="small muted" style={{ marginTop: 16 }}>Click an element in the preview to inspect it</p>
-      </div>}
+      )}
     </aside>
   );
 }
