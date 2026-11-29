@@ -23,7 +23,7 @@ const people: Record<string, { id: number; login: string; name: string }> = {
 };
 const codes: Record<string, string> = { codeA: "tokA", codeB: "tokB" };
 const repo = { id: 100, full_name: "alice/art", name: "art", owner: { login: "alice" }, private: true, default_branch: "main" };
-const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800 };
+const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800, repoReply: null as (() => Response) | null, repoId: 100 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 const fakeFetch: typeof fetch = async (input, init) => {
   const u = new URL(String(input));
@@ -41,7 +41,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
   if (u.pathname === "/user") return people[tok] ? json({ ...people[tok], avatar_url: null }) : json({}, 401);
   if (u.pathname === "/user/installations") return json({ installations: tok === "tokA" ? [{ id: 7, account: { login: "alice", type: "User" } }] : [] });
   if (u.pathname === "/user/installations/7/repositories") return json({ repositories: [repo] });
-  if (u.pathname === "/repos/alice/art") return gh.readers.has(tok) ? json(repo) : json({ message: "Not Found" }, 404);
+  if (u.pathname === "/repos/alice/art") return gh.repoReply ? gh.repoReply() : gh.readers.has(tok) ? json({ ...repo, id: gh.repoId }) : json({ message: "Not Found" }, 404);
   if (u.pathname === "/app/installations/7/access_tokens") return json({ token: "inst-token", expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
   return json({}, 404);
 };
@@ -76,6 +76,9 @@ afterAll(async () => {
 afterEach(() => {
   vi.useRealTimers();
   gh.down = false;
+  gh.repoReply = null;
+  gh.repoId = 100;
+  gh.readers = new Set(["tokA"]);
 });
 
 const H = { host: "studio.test" };
@@ -195,6 +198,84 @@ describe("two accounts (Security frame)", () => {
   });
 });
 
+describe("review fixes (M5)", () => {
+  /** Jump the clock far ahead so no cached access answer from an earlier test is still fresh. */
+  const jump = (minutes: number) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+  };
+  const feed = (r: ReadableStreamDefaultReader<Uint8Array>) => {
+    const got = { text: "", closed: false };
+    void (async () => {
+      for (let x = await r.read(); !x.done; x = await r.read()) got.text += new TextDecoder().decode(x.value);
+      got.closed = true;
+    })().catch(() => (got.closed = true));
+    return got;
+  };
+  const quiet = () => new Promise((ok) => setTimeout(ok, 300));
+
+  it("closes an event stream only for the user whose access failed", async () => {
+    await srv.app.listen({ port: 0, host: "127.0.0.1" });
+    const port = (srv.app.server.address() as { port: number }).port;
+    const res = await fetch(`http://127.0.0.1:${port}/api/repos/alice/art/events`, { headers: { cookie: A.cookie } });
+    const reader = res.body!.getReader();
+    const got = feed(reader);
+    await until(() => got.text.includes(": ok"));
+    jump(2);
+    expect((await send("GET", "/api/repos/alice/art", { cookie: B.cookie })).statusCode).toBe(404); // B's failed check
+    await quiet();
+    expect(got).toEqual({ text: ": ok\n\n", closed: false }); // A's stream is untouched
+    gh.readers.delete("tokA");
+    jump(2);
+    expect((await send("GET", "/api/repos/alice/art", { cookie: A.cookie })).statusCode).toBe(404);
+    await until(() => got.closed);
+    expect(got.text).toContain("access.revoked"); // A's own failed check closes A's stream
+  });
+
+  it("refreshes a token once when requests arrive in parallel (refresh tokens are single use)", async () => {
+    srv.db.prepare("UPDATE users SET tokenEnc = ? WHERE login = 'alice'").run(seal(cfg.tokenKey, JSON.stringify({ access: "old", refresh: "rA", expiresAt: 1 })));
+    const before = gh.refreshed;
+    const rs = await Promise.all([1, 2, 3].map(() => send("GET", "/api/installations", { cookie: A.cookie })));
+    expect(rs.map((r) => r.statusCode)).toEqual([200, 200, 200]);
+    expect(gh.refreshed - before).toBe(1);
+  });
+
+  it("answers 503 for a rate-limit 403 without caching it, and 404 for a plain 403", async () => {
+    jump(10);
+    gh.repoReply = () => json({ message: "You have exceeded a secondary rate limit." }, 403);
+    expect((await send("GET", "/api/repos/alice/art", { cookie: A.cookie })).statusCode).toBe(503);
+    gh.repoReply = null;
+    expect((await send("GET", "/api/repos/alice/art", { cookie: A.cookie })).statusCode).toBe(200); // nothing was cached
+    jump(5);
+    gh.repoReply = () => json({ message: "Forbidden" }, 403);
+    expect((await send("GET", "/api/repos/alice/art", { cookie: A.cookie })).statusCode).toBe(404);
+  });
+
+  it("denies a repo whose id changed (deleted and recreated under the same name)", async () => {
+    jump(30);
+    gh.repoId = 999;
+    expect((await send("GET", "/api/repos/alice/art", { cookie: A.cookie })).statusCode).toBe(404);
+  });
+
+  it("only the user who added a repo may delete it", async () => {
+    jump(60);
+    gh.readers.add("tokB"); // B can read it, but did not add it
+    const r = await send("DELETE", "/api/repos/100", { cookie: B.cookie, csrf: B.csrf });
+    expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([403, "FORBIDDEN"]);
+    expect(srv.db.prepare("SELECT COUNT(*) AS n FROM repos WHERE id = 100").get()).toEqual({ n: 1 });
+  });
+
+  it("answers 401 and ends the sessions when GitHub rejects the token during an access check", async () => {
+    jump(90);
+    gh.repoReply = () => json({}, 401);
+    const r = await send("GET", "/api/repos/alice/art", { cookie: A.cookie });
+    expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([401, "UNAUTHENTICATED"]);
+    expect((await send("GET", "/api/me", { cookie: A.cookie })).statusCode).toBe(401);
+    gh.repoReply = null;
+    A = await signIn("codeA");
+  });
+});
+
 describe("sessions", () => {
   it("ends after 30 idle days and after 90 days in all, and signing out ends it at once", async () => {
     const x = await signIn("codeA");
@@ -223,6 +304,10 @@ describe("webhooks (bad-signature test)", () => {
   it("accepts a signed delivery with 202 and ignores a replay of the same delivery id", async () => {
     expect((await post("ping", ping, "d-5")).statusCode).toBe(202);
     expect((await post("ping", ping, "d-5")).statusCode).toBe(200);
+  });
+  it("records a delivery only after it was processed, so a failed one can be redelivered", async () => {
+    expect((await post("push", null as unknown as object, "d-fail")).statusCode).toBe(500);
+    expect(srv.db.prepare("SELECT COUNT(*) AS n FROM webhook_deliveries WHERE id = 'd-fail'").get()).toEqual({ n: 0 });
   });
   it("caps the body at 1 MB", async () => {
     expect((await post("ping", { pad: "x".repeat(1_100_000) }, "d-6")).statusCode).toBe(413);

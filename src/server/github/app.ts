@@ -46,6 +46,7 @@ interface RepoRow {
   private: number;
   state: string;
   fetchedAt: number | null;
+  addedBy: number | null;
 }
 interface Stored {
   access: string;
@@ -127,24 +128,31 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   };
 
   const saveTokens = (userId: number, t: Stored) => db.prepare("UPDATE users SET tokenEnc = ?, tokenExpiresAt = ? WHERE id = ?").run(seal(cfg.tokenKey, JSON.stringify(t)), t.expiresAt ?? null, userId);
+  // GitHub refresh tokens are single use: parallel requests near expiry must share one refresh.
+  const refreshing = new Map<number, Promise<string | null>>();
   /** The user's GitHub token, refreshed when it is about to expire. Null when GitHub no longer honours it (then the sessions end). */
   const userToken = async (u: User): Promise<string | null> => {
     const fresh = db.prepare("SELECT tokenEnc FROM users WHERE id = ?").get(u.id) as { tokenEnc: Uint8Array | null };
     if (!fresh.tokenEnc) return null;
-    let t = JSON.parse(open(cfg.tokenKey, fresh.tokenEnc)) as Stored;
-    if (t.expiresAt && t.expiresAt - 60 < now()) {
-      try {
-        if (!t.refresh) throw new AuthorisationGone("no refresh token");
-        const n = await gh.refresh(t.refresh);
-        t = { access: n.access, refresh: n.refresh ?? t.refresh, expiresAt: n.expiresAt };
-        saveTokens(u.id, t);
-      } catch (e) {
-        if (!(e instanceof AuthorisationGone)) throw e;
-        db.prepare("DELETE FROM sessions WHERE userId = ?").run(u.id);
-        return null;
-      }
+    const t = JSON.parse(open(cfg.tokenKey, fresh.tokenEnc)) as Stored;
+    if (!(t.expiresAt && t.expiresAt - 60 < now())) return t.access;
+    let p = refreshing.get(u.id);
+    if (!p) {
+      p = (async () => {
+        try {
+          if (!t.refresh) throw new AuthorisationGone("no refresh token");
+          const n = await gh.refresh(t.refresh);
+          saveTokens(u.id, { access: n.access, refresh: n.refresh ?? t.refresh, expiresAt: n.expiresAt });
+          return n.access;
+        } catch (e) {
+          if (!(e instanceof AuthorisationGone)) throw e;
+          db.prepare("DELETE FROM sessions WHERE userId = ?").run(u.id);
+          return null;
+        }
+      })().finally(() => refreshing.delete(u.id));
+      refreshing.set(u.id, p);
     }
-    return t.access;
+    return p;
   };
 
   // ---- access check ---------------------------------------------------------------------------------------------------------------
@@ -156,9 +164,9 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     const age = hit ? Date.now() - hit.at : -1;
     if (hit && age >= 0 && age < ACCESS_TTL_MS) return hit.ok; // a clock that moved back counts as expired
     const token = await userToken(u);
-    const ok = token ? await gh.canRead(token, `${r.owner}/${r.name}`) : false;
+    const ok = token ? await gh.canRead(token, `${r.owner}/${r.name}`, r.id) : false;
     cache.set(k, { ok, at: Date.now() });
-    if (!ok) bus.emit("revoked", r.id);
+    if (!ok) bus.emit("revoked", r.id, u.id);
     return ok;
   };
   const connected = (id: number) => db.prepare("SELECT * FROM repos WHERE id = ? AND state != 'disconnected'").get(id) as unknown as RepoRow | undefined;
@@ -174,6 +182,10 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       return await fn(s, r);
     } catch (e) {
       if (e instanceof GithubUnavailable) return err(reply, 503, "GITHUB_UNAVAILABLE", "GitHub is not answering; try again in a minute.");
+      if (e instanceof AuthorisationGone) {
+        db.prepare("DELETE FROM sessions WHERE userId = ?").run(s.user.id);
+        return err(reply, 401, "UNAUTHENTICATED", "GitHub no longer accepts your sign-in.");
+      }
       throw e;
     }
   };
@@ -280,19 +292,20 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   });
   app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo", (req, reply) => withRepo(req, reply, () => byName(req.params.owner, req.params.repo), (_s, r) => repoJson(r)));
   app.delete<{ Params: { repoId: string } }>("/api/repos/:repoId", { schema: { params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,12}$" } } } } }, (req, reply) =>
-    withRepo(req, reply, () => connected(Number(req.params.repoId)), (_s, r) => {
+    withRepo(req, reply, () => connected(Number(req.params.repoId)), (s, r) => {
+      if (r.addedBy !== s.user.id) return err(reply, 403, "FORBIDDEN", "Only the person who added this project can remove it.");
       db.prepare("DELETE FROM repos WHERE id = ?").run(r.id);
       removeMirror(mirrorDir(r.id));
       return reply.code(204).send();
     }),
   );
   app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo/events", (req, reply) =>
-    withRepo(req, reply, () => byName(req.params.owner, req.params.repo), (_s, r) => {
+    withRepo(req, reply, () => byName(req.params.owner, req.params.repo), (s, r) => {
       reply.hijack();
       reply.raw.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
       reply.raw.write(": ok\n\n");
-      const onRevoked = (id: number) => {
-        if (id !== r.id) return;
+      const onRevoked = (id: number, userId?: number) => {
+        if (id !== r.id || (userId !== undefined && userId !== s.user.id)) return; // a repo-wide revoke (uninstall) has no user id
         reply.raw.write(`event: access.revoked\ndata: ${JSON.stringify({ type: "access.revoked", repoId: id })}\n\n`);
         reply.raw.end();
       };
@@ -377,7 +390,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     if (!Buffer.isBuffer(raw) || !verifySignature(cfg.webhookSecret, raw, req.headers["x-hub-signature-256"])) return err(reply, 401, "BAD_SIGNATURE", "Signature does not match.");
     const delivery = String(req.headers["x-github-delivery"] ?? "");
     if (!delivery) return err(reply, 400, "NO_DELIVERY", "Missing X-GitHub-Delivery.");
-    if (!db.prepare("INSERT OR IGNORE INTO webhook_deliveries (id, receivedAt) VALUES (?, ?)").run(delivery, now()).changes) return reply.code(200).send({ duplicate: true });
+    if (db.prepare("SELECT 1 FROM webhook_deliveries WHERE id = ?").get(delivery)) return reply.code(200).send({ duplicate: true });
     let p: { action?: string; installation?: { id?: number }; repository?: { full_name?: string }; repositories_removed?: { full_name?: string }[] };
     try {
       p = JSON.parse(raw.toString("utf8"));
@@ -406,6 +419,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
         if (owner && name) disconnect("installationId = ? AND owner = ? AND name = ?", inst, owner, name);
       }
     }
+    db.prepare("INSERT OR IGNORE INTO webhook_deliveries (id, receivedAt) VALUES (?, ?)").run(delivery, now()); // only after success, so a failed delivery can be redelivered
     worker?.wake();
     return reply.code(202).send();
   });

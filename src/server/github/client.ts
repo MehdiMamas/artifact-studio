@@ -121,11 +121,15 @@ export class GithubClient {
       })),
     );
   }
-  /** Can this user read the repository through this App? A user-to-server token only sees what both the user and the installation may read. */
-  async canRead(token: string, fullName: string): Promise<boolean> {
+  /** Can this user read this repository (same id, not a recreated namesake) through this App? A user-to-server token only sees what both the user and the installation may read. */
+  async canRead(token: string, fullName: string, repoId: number): Promise<boolean> {
     const r = await this.call(`/repos/${fullName}`, { token });
-    if (r.status === 404 || r.status === 403) return false;
-    await this.ok(r);
-    return true;
+    if (r.status === 404) return false;
+    if (r.status === 403) {
+      // secondary rate limits also answer 403: that is "GitHub cannot say", not "no access"
+      if (r.headers.get("retry-after") || r.headers.get("x-ratelimit-remaining") === "0" || /rate limit/i.test(await r.text())) throw new GithubUnavailable("GitHub rate limit");
+      return false;
+    }
+    return (await this.ok<{ id: number }>(r)).id === repoId;
   }
 }
