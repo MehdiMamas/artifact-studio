@@ -41,13 +41,15 @@ const SPEC: Record<number, Row & { name: string; unit: string; target: string }>
   10: { name: "Divider drag at 1440x900 at 2x: Layout events + late frames", unit: "count", target: "0", limits: [0, 0, 0, 0, 0] },
   11: { name: "Search while typing, Server-Timing p95", unit: "ms", target: "<100 ms (to 1,000), <300 ms", limits: [100, 100, 100, 100, 300] },
 };
-interface Cell { value: number; note?: string }
+interface Cell { value: number; note?: string; commit?: string }
 type Results = { machine?: Record<string, string | number>; rows: Record<string, Record<string, Cell>> };
 
 const load = (): Results => (existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, "utf8")) : { rows: {} });
 const results = load();
+const headSha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+// Each cell carries the commit it was measured on, so a partial run never relabels the cells of an earlier one.
 const put = (row: number, size: number, value: number, note?: string) => {
-  (results.rows[row] ??= {})[size] = { value: Math.round(value * 1000) / 1000, ...(note ? { note } : {}) };
+  (results.rows[row] ??= {})[size] = { value: Math.round(value * 1000) / 1000, ...(note ? { note } : {}), commit: headSha };
   console.log(`row ${row} @${size}: ${value.toFixed(2)} ${SPEC[row]!.unit} ${verdict(SPEC[row]!, size, value)}${note ? ` (${note})` : ""}`);
 };
 const save = () => { mkdirSync(outDir, { recursive: true }); writeFileSync(resultsFile, `${JSON.stringify(results, null, 2)}\n`); };
@@ -66,6 +68,10 @@ interface Env { n: number; dir: string; data: string; name: string; id: string; 
 /** One server on a generated n-frame git repo. With `stubbed`, every frame is faked as rendered (and two commits exist with 10% of frames changed, for compare). */
 async function env(n: number, stubbed: boolean): Promise<Env> {
   const tmp = mkdtempSync(join(tmpdir(), `perf-${n}-`));
+  try { return await setup(n, stubbed, tmp); } catch (x) { rmSync(tmp, { recursive: true, force: true }); throw x; } // setup failing must not leak the folder
+}
+
+async function setup(n: number, stubbed: boolean, tmp: string): Promise<Env> {
   const dir = join(tmp, "art");
   const data = join(tmp, "data");
   writeFixture(dir, n);
@@ -215,16 +221,24 @@ async function tour(browser: Browser, e: Env) {
   await ctx.close();
 }
 
-/** Row 9: the first uncached compare of two rendered commits. */
-async function row9(e: Env) {
-  const t0 = performance.now();
-  const r = await fetch(`${e.base}/compare?base=${e.a}&head=${e.b}`);
-  const body = (await r.json()) as { status?: string; summary?: unknown };
-  const s = (performance.now() - t0) / 1000;
-  put(9, e.n, s, body.status === "complete" ? `status complete, summary ${JSON.stringify(body.summary).slice(0, 80)}` : `status ${body.status}, not complete`);
+/** Row 9: the first uncached compare of two rendered commits. Each run gets a fresh server and data folder (so no plan, checkout or stored comparison is warm); the median of 3 runs is the value. */
+async function row9(n: number) {
+  const times: number[] = [];
+  let note = "";
+  for (let i = 0; i < 3; i++) {
+    const e = await env(n, true);
+    try {
+      const t0 = performance.now();
+      const r = await fetch(`${e.base}/compare?base=${e.a}&head=${e.b}`);
+      const body = (await r.json()) as { status?: string; summary?: unknown };
+      times.push((performance.now() - t0) / 1000);
+      note = body.status === "complete" ? `status complete, summary ${JSON.stringify(body.summary).slice(0, 80)}` : `status ${body.status}, not complete`;
+    } finally { await e.close(); }
+  }
+  put(9, n, percentile(times, 0.5), `median of 3 runs (${times.map((x) => x.toFixed(2)).join(", ")} s); ${note}`);
 }
 
-/** Row 11: 30 queries typed a letter at a time; the p95 of the Server-Timing value. */
+/** Row 11: 45 queries typed a letter at a time; the p95 of the Server-Timing value. */
 async function row11(e: Env) {
   const ms: number[] = [];
   for (const w of ["fixture", "table", "lorem", "diagram", "image", "frame 1", "ipsum", "text"]) for (let k = 1; k <= w.length && ms.length < 120; k++) {
@@ -278,20 +292,31 @@ function row10() {
 }
 
 // ---- report ----
+// Rows whose measurement is narrower than the spec's get a label instead of pass or MISS.
+const TAG: Record<number, string> = { 5: "(heap only, not measured as specified)", 8: "(render leg only)", 10: "(one run, applies to every size)" };
+/** The row 9 caveat, written from the table so it cannot disagree with it. */
+function row9Line(): string {
+  const cells = SIZES.map((n) => ({ n, c: results.rows[9]?.[n] }));
+  const miss = cells.filter((x) => x.c && verdict(SPEC[9]!, x.n, x.c.value) === "MISS");
+  const list = (xs: typeof cells) => xs.map((x) => `${x.n} frames (${x.c!.value.toFixed(2)} s against ${SPEC[9]!.limits[SIZES.indexOf(x.n)]} s)`).join(", ");
+  const head = "Row 9 is the median of 3 runs, each on a fresh server and data folder; it grows linearly (about 3 ms per frame): checkout and plan for both sides, then the 10% of frames that changed are diffed. `validate()` keeps realpath and stat results for the length of one run (plan at 1,000 frames 950 ms to 385 ms) and pixel diffs run 8 at a time.";
+  return `- ${head} ${miss.length ? `It is a MISS at ${list(miss)}; the spec is unchanged.` : "It meets the spec at every size measured."}`;
+}
 function report() {
   const m = results.machine ?? {};
   const L: string[] = [];
-  L.push("# Performance at five sizes (M7, #7)", "", `Spec: docs/blueprint/project/v1-Performance.dc.html. Measured ${m.date ?? "?"} on commit ${m.commit ?? "?"}.`, "");
+  const commits = [...new Set(Object.values(results.rows).flatMap((r) => Object.values(r).map((c) => c.commit)))].filter(Boolean) as string[];
+  L.push("# Performance at five sizes (M7, #7)", "", `Spec: docs/blueprint/project/v1-Performance.dc.html. Last run ${m.date ?? "?"}; each cell was measured on the commit shown in brackets in its note (commits seen: ${commits.join(", ") || "?"}).`, "");
   L.push(`**Machine:** ${m.cpu ?? "?"} (${m.cores ?? "?"} threads), ${m.ram ?? "?"} GB RAM, ${m.os ?? "?"}, Node ${m.node ?? "?"}, Chromium ${m.chromium ?? "?"} (headless, Playwright). Stubbed renders for rows 1-5, 9, 11; real renderer for 6-8.`, "");
   L.push("Each cell is the measured value; pass or MISS is against the spec limit for that size.", "");
   L.push(`| # | Row | Spec target | ${SIZES.join(" | ")} frames |`, `|---|---|---|${SIZES.map(() => "---").join("|")}|`);
   for (const [k, spec] of Object.entries(SPEC)) {
-    const cells = SIZES.map((n) => { const c = results.rows[k]?.[n]; if (!c) return "not run"; return `${c.value.toFixed(c.value < 10 ? 2 : 0)} ${spec.unit} ${verdict(spec, n, c.value)}`; });
+    const cells = SIZES.map((n) => { const c = results.rows[k]?.[n]; if (!c) return "not run"; const v = `${c.value.toFixed(c.value < 10 ? 2 : 0)} ${spec.unit}`; return `${v} ${TAG[Number(k)] ?? verdict(spec, n, c.value)}`; });
     L.push(`| ${k} | ${spec.name} | ${spec.target} | ${cells.join(" | ")} |`);
   }
   L.push("", "## Notes per measurement", "");
   for (const [k, spec] of Object.entries(SPEC)) {
-    const notes = SIZES.map((n) => results.rows[k]?.[n]).map((c, i) => (c?.note ? `${SIZES[i]}: ${c.note}` : "")).filter(Boolean);
+    const notes = SIZES.map((n) => results.rows[k]?.[n]).map((c, i) => (c?.note ? `${SIZES[i]}: ${c.note}${c.commit ? ` [${c.commit}]` : ""}` : "")).filter(Boolean);
     if (notes.length) L.push(`- **${k}. ${spec.name}.** ${notes.join("; ")}.`);
   }
   L.push(
@@ -300,10 +325,10 @@ function report() {
     "",
     "- Every number above was measured; none is extrapolated. A row marked `not run` was not measured and is unverified.",
     "- Row 5 is the JS heap only (CDP `Runtime.getHeapUsage`); `measureUserAgentSpecificMemory` is not available in headless Chromium, so DOM and image memory are unverified.",
-    "- Row 8 is the render leg only; auto-render on push and the webhook-to-plan leg are not built yet, so the full push-to-viewable path is unverified.",
-    "- Row 9 grows linearly (about 3 ms per frame): checkout and plan are done for both sides, then 10% of frames are diffed. Fixes made: `validate()` keeps realpath and stat results for the length of one run (plan at 1,000 frames 950 ms to 385 ms), and pixel diffs run 8 at a time (5,000 frames 17.2 s to 13.2 s; no change at 1,000). It still misses at 10 frames (git spawn cost) and at 5,000 frames, and sits on the limit at 500; these are reported as misses, the spec is unchanged.",
+    "- Row 10 is one run of `scripts/e3.ts` (a drag does not depend on the frame count); the same value is shown under every size.",
+    "- Row 8 is the render leg only, and at 10 frames only 10 frames change (the spec asks for 20); auto-render on push and the webhook-to-plan leg are not built yet, so the full push-to-viewable path is unverified.",
+    row9Line(),
     "- Lint was not run: the repo has no biome config or lint script.",
-    "- Row 9 run-to-run noise is about 10% (three runs at 500 frames: 1.80, 1.85 and 2.01 s).",
   );
   L.push("", "## Re-run", "", "```", "npm ci && npm run build", "npm run perf                     # all rows, all five sizes (hours: rows 6 and 7 render for real)", "npm run perf -- --sizes 10,100 --rows 1,2,3", "npm run perf:smoke               # 10 frames, rows 1-5, 9, 11, a few seconds", "npm run perf -- --report         # rewrite this file from docs/perf/results.json", "```", "");
   writeFileSync(join(outDir, "report.md"), `${L.join("\n")}\n`);
@@ -312,9 +337,10 @@ function report() {
 if (flag("report")) { report(); process.exit(0); }
 
 const browser = await chromium.launch();
+// A partial run keeps what earlier runs recorded: the machine is merged, and each cell carries its own commit and the header lists them.
 results.machine = {
+  ...results.machine,
   date: new Date().toISOString().slice(0, 10),
-  commit: git(root, "rev-parse", "--short", "HEAD"),
   cpu: cpus()[0]?.model.trim() ?? "?",
   cores: cpus().length,
   ram: Math.round(totalmem() / 2 ** 30),
@@ -325,17 +351,17 @@ results.machine = {
 try {
   if (rows.has(10)) row10();
   for (const n of sizes) {
-    if ([1, 2, 3, 4, 5, 9, 11].some((r) => rows.has(r))) {
+    if ([1, 2, 3, 4, 5, 11].some((r) => rows.has(r))) {
       const e = await env(n, true);
       try {
         if (rows.has(2)) await row2(e);
         if (rows.has(11)) await row11(e);
-        if (rows.has(9)) await row9(e);
         if (rows.has(1)) await row1(browser, e);
         if ([3, 4, 5].some((r) => rows.has(r))) await tour(browser, e);
       } finally { await e.close(); }
       save();
     }
+    if (rows.has(9)) { await row9(n); save(); }
     // Rows 6, 7 and 8 render for real at every size (row 6 at 5,000 frames takes about 15 minutes).
     if (rows.has(6)) { const e = await env(n, false); try { await row6(e); } finally { await e.close(); } save(); }
     if (rows.has(7)) { const e = await env(n, false); try { await row7(e); } finally { await e.close(); } save(); }

@@ -37,10 +37,15 @@ export function realInside(root: string, p: string): boolean {
 export const realMemo: { map?: Map<string, boolean>; stats?: Map<string, Stats | undefined> } = {};
 
 /** stat of a path, or undefined when it is missing; kept for the length of one validate() run, like realInside. */
-function statOf(p: string): Stats | undefined {
+export function statOf(p: string): Stats | undefined {
   const known = realMemo.stats;
   if (known?.has(p)) return known.get(p);
-  const st = statSync(p, { throwIfNoEntry: false });
+  let st: Stats | undefined;
+  try {
+    st = statSync(p);
+  } catch {
+    st = undefined; // ENOENT, ENOTDIR (src "file.html/x"), ENAMETOOLONG, EACCES: all mean the file cannot be used
+  }
   known?.set(p, st);
   return st;
 }
