@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import { openDb } from "../src/core/db/db.ts";
 import { gc } from "../src/core/db/gc.ts";
@@ -134,6 +134,20 @@ describe("schema equals the ER frame", () => {
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.close();
+  });
+
+  it("copies the database to studio.db.pre-v<version> before migrating, once per version change", () => {
+    const file = join(tmp(), "studio.db");
+    openDb(file, "1.0.0").close();
+    expect(existsSync(`${file}.pre-v1.0.0`)).toBe(false); // first start: nothing to copy
+    const db = openDb(file, "1.0.0");
+    db.prepare("INSERT INTO schema_migrations (version, appliedAt) VALUES (99, 0)").run();
+    db.close();
+    expect(existsSync(`${file}.pre-v1.0.0`)).toBe(false); // same version: no copy
+    openDb(file, "1.1.0").close();
+    const copy = new DatabaseSync(`${file}.pre-v1.1.0`);
+    expect(copy.prepare("SELECT count(*) AS n FROM schema_migrations WHERE version = 99").get()).toEqual({ n: 1 });
+    copy.close();
   });
 
   it("deleting a repository deletes its rows in every table", () => {

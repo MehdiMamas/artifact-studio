@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -69,7 +69,7 @@ if (cmd === "server") {
   const data = values.data ?? process.env.STUDIO_DATA ?? join(homedir(), ".artifact-studio", "server");
   mkdirSync(data, { recursive: true });
   const webDir = join(import.meta.dirname, "../../dist/web");
-  const { app, close } = await buildServerApp({ data, cfg, webDir: existsSync(webDir) ? webDir : undefined, background: true });
+  const { app, close } = await buildServerApp({ data, cfg, version: (JSON.parse(readFileSync(join(import.meta.dirname, "../../package.json"), "utf8")) as { version: string }).version, webDir: existsSync(webDir) ? webDir : undefined, background: true });
   await app.listen({ host: values.host ?? "127.0.0.1", port });
   console.log(`studio: server mode at ${cfg.publicUrl} (listening on ${values.host ?? "127.0.0.1"}:${port})`);
   const stop = () => void close().then(() => process.exit(0));

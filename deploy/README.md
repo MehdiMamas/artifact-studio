@@ -38,7 +38,7 @@ Use `deploy/register-app.html` as described in the last section. In its steps 3 
 git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build
 ```
 
-Take a backup first (below). Migrations run at start. Roll back by checking out the previous tag, restoring the backup and running the same command. (The automatic `studio.db.pre-vX.Y.Z` copy on the blueprint is not built yet.)
+At start, when the version changed, the server first copies `studio.db` to `studio.db.pre-v<version>` in the data volume, then runs migrations; no manual backup is needed for an update. Roll back by checking out the previous tag, restoring that copy over `studio.db` (`docker compose cp`, as under Backup) and running the same command. The version is `package.json`'s `version`, so bump it when you tag. Take the Backup below for regular off-machine copies.
 
 ### Backup
 
