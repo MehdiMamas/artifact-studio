@@ -4,7 +4,16 @@ Product spec: `docs/blueprint/`. Code so far: the artifact format, its validator
 
 Needs Node 24 or newer.
 
-## Run
+## Install
+
+```
+npx playwright@1.65.1 install chromium     # once: the browser that renders frames (user cache, no admin rights)
+npx artifact-studio serve <path-to-repo>   # viewer at http://127.0.0.1:7420
+```
+
+Needs Node 24 or newer and a Java runtime (PlantUML frames; the pinned PlantUML jar is downloaded once to your cache and checked by SHA-256). The package downloads nothing at install time. Without Chromium, a render fails with the command above. Also installs as `artifact-studio` or `studio` (`npm i -g artifact-studio`).
+
+## Run (from a checkout)
 
 ```
 npm install
