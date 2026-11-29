@@ -1,0 +1,486 @@
+// Server-mode HTTP app (Security, Sequence and Endpoints frames): GitHub sign-in, sessions, per-request access checks, webhooks, agent tokens.
+// Local mode (../app.ts) is untouched. Every answer for "no such repo", "disconnected" and "you may not read it" is the same 404, so a stranger learns nothing.
+import { EventEmitter } from "node:events";
+import { join } from "node:path";
+import Fastify from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { openDb, now } from "../../core/db/db.ts";
+import { enqueue, startWorker } from "../../core/db/jobs.ts";
+import type { Job } from "../../core/db/jobs.ts";
+import { ContentStore } from "../../core/store/store.ts";
+import { removeMirror, sync } from "../../core/git/mirror.ts";
+import { AuthorisationGone, GithubClient, GithubUnavailable } from "./client.ts";
+import type { Fetch } from "./client.ts";
+import type { GithubConfig } from "./config.ts";
+import { csrfOf, open, random, same, seal, sha256 } from "./tokens.ts";
+import { verifySignature } from "./webhook.ts";
+
+export const COOKIE = "__Host-studio";
+export const IDLE_S = 30 * 86400;
+export const ABSOLUTE_S = 90 * 86400;
+export const KEEP_DISCONNECTED_S = 30 * 86400;
+const ACCESS_TTL_MS = 60_000;
+const TOKEN_DAYS = 90;
+
+export interface ServerOptions {
+  data: string;
+  cfg: GithubConfig;
+  fetch?: Fetch;
+  webDir?: string;
+  /** Start the job worker and the poll timer (tests drive both by hand). */
+  background?: boolean;
+}
+interface User {
+  id: number;
+  githubId: number;
+  login: string;
+  name: string | null;
+  tokenEnc: Uint8Array | null;
+}
+interface RepoRow {
+  id: number;
+  installationId: number | null;
+  owner: string;
+  name: string;
+  defaultBranch: string;
+  private: number;
+  state: string;
+  fetchedAt: number | null;
+  addedBy: number | null;
+}
+interface Stored {
+  access: string;
+  refresh?: string;
+  expiresAt?: number;
+}
+type Req = FastifyRequest;
+const err = (r: FastifyReply, code: number, c: string, message: string) => r.code(code).send({ error: c, code: c, message });
+const initials = (u: { login: string; name: string | null }) => (u.name ?? u.login).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+const cookieOf = (req: Req, name: string) => req.headers.cookie?.split(/;\s*/).map((c) => c.split("=")).find(([k]) => k === name)?.[1];
+const lifetime = (days: number) => `; Max-Age=${days * 86400}`;
+
+export interface ServerStudio {
+  app: FastifyInstance;
+  db: ReturnType<typeof openDb>;
+  gh: GithubClient;
+  /** Fetch-poll and purge pass, run by a timer in production. */
+  tick: () => number;
+  /** Agent-token check for the hosted MCP endpoint: the token's repos the creating user can still read, or undefined. */
+  agent: (authorization: string | undefined) => Promise<{ userId: number; repoIds: number[] } | undefined>;
+  close: () => Promise<void>;
+}
+
+export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio> {
+  const { cfg } = opts;
+  const db = openDb(join(opts.data, "studio.db"));
+  const cs = new ContentStore(join(opts.data, "store"));
+  const gh = new GithubClient(cfg, opts.fetch);
+  const bus = new EventEmitter().setMaxListeners(0);
+  const mirrorDir = (id: number) => join(opts.data, "repos", `${id}.git`);
+  const secure = cfg.publicUrl.startsWith("https:");
+  const host = new URL(cfg.publicUrl).host;
+  const cookie = (v: string, extra = "") => `${COOKIE}=${v}; Path=/; HttpOnly; SameSite=Lax; Secure${extra}`;
+  // Chrome and Firefox accept Secure cookies on loopback http; other plain-http hosts cannot sign in, which is why the docs say to use https.
+  void secure;
+
+  const app = Fastify({ bodyLimit: 1024 * 1024, trustProxy: false });
+  app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
+    if (req.url.startsWith("/webhooks/")) return done(null, body); // the signature is over the raw bytes
+    try {
+      done(null, body.length ? JSON.parse(body.toString("utf8")) : {});
+    } catch {
+      done(Object.assign(new Error("Invalid JSON"), { statusCode: 400 }), undefined);
+    }
+  });
+
+  app.addHook("onRequest", async (req, reply) => {
+    reply.header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Referrer-Policy", "same-origin");
+    if (!new RegExp(String.raw`^(${host.replace(/[.[\]]/g, "\\$&")}|127\.0\.0\.1(:\d+)?|localhost(:\d+)?)$`).test(req.headers.host ?? "")) return err(reply, 421, "BAD_HOST", "Unknown host.");
+  });
+
+  // ---- sessions -------------------------------------------------------------------------------------------------------------------
+  interface Session {
+    user: User;
+    idHash: string;
+  }
+  const sessionOf = (req: Req): Session | undefined => {
+    const id = cookieOf(req, COOKIE);
+    if (!id) return undefined;
+    const idHash = sha256(id);
+    const row = db.prepare("SELECT u.id, u.githubId, u.login, u.name, u.tokenEnc, s.createdAt, s.lastSeenAt FROM sessions s JOIN users u ON u.id = s.userId WHERE s.idHash = ?").get(idHash) as unknown as (User & { createdAt: number; lastSeenAt: number }) | undefined;
+    if (!row) return undefined;
+    const t = now();
+    if (t - row.lastSeenAt > IDLE_S || t - row.createdAt > ABSOLUTE_S) {
+      db.prepare("DELETE FROM sessions WHERE idHash = ?").run(idHash);
+      return undefined;
+    }
+    if (t - row.lastSeenAt > 3600) db.prepare("UPDATE sessions SET lastSeenAt = ? WHERE idHash = ?").run(t, idHash);
+    return { user: { id: row.id, githubId: row.githubId, login: row.login, name: row.name, tokenEnc: row.tokenEnc }, idHash };
+  };
+  /** 401 unless signed in; for writes also 403 unless the CSRF header matches. */
+  const needSession = (req: Req, reply: FastifyReply): Session | undefined => {
+    const s = sessionOf(req);
+    if (!s) return void err(reply, 401, "UNAUTHENTICATED", "Sign in with GitHub.");
+    if (!["GET", "HEAD"].includes(req.method) && !same(String(req.headers["x-studio-csrf"] ?? ""), csrfOf(cfg.tokenKey, s.idHash))) return void err(reply, 403, "CSRF", "Missing or wrong CSRF header.");
+    return s;
+  };
+
+  const saveTokens = (userId: number, t: Stored) => db.prepare("UPDATE users SET tokenEnc = ?, tokenExpiresAt = ? WHERE id = ?").run(seal(cfg.tokenKey, JSON.stringify(t)), t.expiresAt ?? null, userId);
+  // GitHub refresh tokens are single use: parallel requests near expiry must share one refresh.
+  const refreshing = new Map<number, Promise<string | null>>();
+  /** The user's GitHub token, refreshed when it is about to expire. Null when GitHub no longer honours it (then the sessions end). */
+  const userToken = async (u: User): Promise<string | null> => {
+    const fresh = db.prepare("SELECT tokenEnc FROM users WHERE id = ?").get(u.id) as { tokenEnc: Uint8Array | null };
+    if (!fresh.tokenEnc) return null;
+    const t = JSON.parse(open(cfg.tokenKey, fresh.tokenEnc)) as Stored;
+    if (!(t.expiresAt && t.expiresAt - 60 < now())) return t.access;
+    let p = refreshing.get(u.id);
+    if (!p) {
+      p = (async () => {
+        try {
+          if (!t.refresh) throw new AuthorisationGone("no refresh token");
+          const n = await gh.refresh(t.refresh);
+          saveTokens(u.id, { access: n.access, refresh: n.refresh ?? t.refresh, expiresAt: n.expiresAt });
+          return n.access;
+        } catch (e) {
+          if (!(e instanceof AuthorisationGone)) throw e;
+          db.prepare("DELETE FROM sessions WHERE userId = ?").run(u.id);
+          return null;
+        }
+      })().finally(() => refreshing.delete(u.id));
+      refreshing.set(u.id, p);
+    }
+    return p;
+  };
+
+  // ---- access check ---------------------------------------------------------------------------------------------------------------
+  const cache = new Map<string, { ok: boolean; at: number }>();
+  /** Can this user read this repo on GitHub right now (cached 60 s)? Throws GithubUnavailable when GitHub cannot say. */
+  const canRead = async (u: User, r: RepoRow): Promise<boolean> => {
+    const k = `${u.id}:${r.id}`;
+    const hit = cache.get(k);
+    const age = hit ? Date.now() - hit.at : -1;
+    if (hit && age >= 0 && age < ACCESS_TTL_MS) return hit.ok; // a clock that moved back counts as expired
+    const token = await userToken(u);
+    const ok = token ? await gh.canRead(token, `${r.owner}/${r.name}`, r.id) : false;
+    cache.set(k, { ok, at: Date.now() });
+    if (!ok) bus.emit("revoked", r.id, u.id);
+    return ok;
+  };
+  const connected = (id: number) => db.prepare("SELECT * FROM repos WHERE id = ? AND state != 'disconnected'").get(id) as unknown as RepoRow | undefined;
+  const byName = (owner: string, name: string) => db.prepare("SELECT * FROM repos WHERE owner = ? AND name = ? AND state != 'disconnected'").get(owner, name) as unknown as RepoRow | undefined;
+  const notFound = (r: FastifyReply) => err(r, 404, "PROJECT_NOT_FOUND", "No such project.");
+  /** Runs fn for a repo the user may read; every other case is the same 404 (503 when GitHub is down). */
+  const withRepo = async (req: Req, reply: FastifyReply, find: () => RepoRow | undefined, fn: (s: Session, r: RepoRow) => unknown) => {
+    const s = needSession(req, reply);
+    if (!s) return reply;
+    try {
+      const r = find();
+      if (!r || !(await canRead(s.user, r))) return notFound(reply);
+      return await fn(s, r);
+    } catch (e) {
+      if (e instanceof GithubUnavailable) return err(reply, 503, "GITHUB_UNAVAILABLE", "GitHub is not answering; try again in a minute.");
+      if (e instanceof AuthorisationGone) {
+        db.prepare("DELETE FROM sessions WHERE userId = ?").run(s.user.id);
+        return err(reply, 401, "UNAUTHENTICATED", "GitHub no longer accepts your sign-in.");
+      }
+      throw e;
+    }
+  };
+
+  // ---- sign-in --------------------------------------------------------------------------------------------------------------------
+  app.get("/auth/github/start", async (_req, reply) => {
+    const state = random(16);
+    return reply.header("Set-Cookie", `studio_state=${state}; Path=/auth; HttpOnly; SameSite=Lax; Secure; Max-Age=600`).redirect(gh.authoriseUrl(state));
+  });
+  app.get<{ Querystring: { code?: string; state?: string; error?: string } }>("/auth/github/callback", async (req, reply) => {
+    const { code, state } = req.query;
+    const expected = cookieOf(req, "studio_state");
+    reply.header("Set-Cookie", "studio_state=; Path=/auth; Max-Age=0");
+    if (!code || !state || !expected || !same(state, expected)) return reply.redirect("/?auth=denied");
+    try {
+      const tokens = await gh.exchangeCode(code);
+      const g = await gh.user(tokens.access);
+      db.prepare(
+        `INSERT INTO users (githubId, login, name, avatarUrl, createdAt) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(githubId) DO UPDATE SET login = excluded.login, name = excluded.name, avatarUrl = excluded.avatarUrl`,
+      ).run(g.id, g.login, g.name, g.avatar_url, now());
+      const u = db.prepare("SELECT id FROM users WHERE githubId = ?").get(g.id) as { id: number };
+      saveTokens(u.id, { access: tokens.access, refresh: tokens.refresh, expiresAt: tokens.expiresAt });
+      const id = random(32);
+      db.prepare("INSERT INTO sessions (idHash, userId, createdAt, lastSeenAt) VALUES (?, ?, ?, ?)").run(sha256(id), u.id, now(), now());
+      return reply.header("Set-Cookie", [cookie(id, lifetime(90)), "studio_state=; Path=/auth; Max-Age=0"]).redirect("/");
+    } catch (e) {
+      if (e instanceof GithubUnavailable) return reply.redirect("/?auth=unavailable");
+      if (e instanceof AuthorisationGone) return reply.redirect("/?auth=denied");
+      throw e;
+    }
+  });
+  app.post("/auth/signout", async (req, reply) => {
+    const s = needSession(req, reply);
+    if (!s) return reply;
+    db.prepare("DELETE FROM sessions WHERE idHash = ?").run(s.idHash);
+    return reply.header("Set-Cookie", cookie("", "; Max-Age=0")).code(204).send();
+  });
+  app.get("/api/me", async (req, reply) => {
+    const s = needSession(req, reply);
+    if (!s) return reply;
+    return { login: s.user.login, name: s.user.name, avatarInitials: initials(s.user), csrf: csrfOf(cfg.tokenKey, s.idHash) };
+  });
+
+  // ---- repositories ---------------------------------------------------------------------------------------------------------------
+  const repoJson = (r: RepoRow) => ({ id: r.id, owner: r.owner, name: r.name, defaultBranch: r.defaultBranch, private: !!r.private, state: r.state, fetchedAt: r.fetchedAt });
+  const guarded = async <T>(reply: FastifyReply, fn: () => Promise<T>) => {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof GithubUnavailable) return err(reply, 503, "GITHUB_UNAVAILABLE", "GitHub is not answering; try again in a minute.");
+      if (e instanceof AuthorisationGone) return err(reply, 401, "UNAUTHENTICATED", "GitHub no longer accepts your sign-in.");
+      throw e;
+    }
+  };
+  app.get("/api/installations", async (req, reply) => {
+    const s = needSession(req, reply);
+    if (!s) return reply;
+    return guarded(reply, async () => {
+      const token = await userToken(s.user);
+      if (!token) return err(reply, 401, "UNAUTHENTICATED", "Sign in with GitHub.");
+      const have = new Set((db.prepare("SELECT owner || '/' || name AS n FROM repos WHERE state != 'disconnected'").all() as { n: string }[]).map((x) => x.n));
+      return (await gh.userInstallations(token)).map(({ installation, repos }) => ({
+        id: installation.id,
+        account: installation.account.login,
+        type: installation.account.type,
+        repos: repos.map((r) => ({ fullName: r.full_name, private: r.private, added: have.has(r.full_name) })),
+      }));
+    });
+  });
+  app.post<{ Body: { fullNames?: string[] } }>("/api/repos", { schema: { body: { type: "object", required: ["fullNames"], properties: { fullNames: { type: "array", maxItems: 50, items: { type: "string", maxLength: 200 } } } } } }, async (req, reply) => {
+    const s = needSession(req, reply);
+    if (!s) return reply;
+    return guarded(reply, async () => {
+      const token = await userToken(s.user);
+      if (!token) return err(reply, 401, "UNAUTHENTICATED", "Sign in with GitHub.");
+      const allowed = new Map<string, { inst: number; type: "User" | "Organization"; login: string; repo: Awaited<ReturnType<typeof gh.userInstallations>>[number]["repos"][number] }>();
+      for (const { installation, repos } of await gh.userInstallations(token)) for (const r of repos) allowed.set(r.full_name, { inst: installation.id, type: installation.account.type, login: installation.account.login, repo: r });
+      const added: RepoRow[] = [];
+      for (const n of req.body.fullNames!) {
+        const a = allowed.get(n); // only repos the user can reach through this App: a name outside the list is simply skipped
+        if (!a) continue;
+        db.prepare("INSERT INTO installations (id, accountLogin, accountType) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET accountLogin = excluded.accountLogin, suspendedAt = NULL, deletedAt = NULL").run(a.inst, a.login, a.type);
+        db.prepare(
+          `INSERT INTO repos (id, installationId, owner, name, defaultBranch, private, state, addedBy) VALUES (?, ?, ?, ?, ?, ?, 'cloning', ?)
+           ON CONFLICT(id) DO UPDATE SET installationId = excluded.installationId, defaultBranch = excluded.defaultBranch, private = excluded.private, state = CASE WHEN state = 'disconnected' THEN 'cloning' ELSE state END`,
+        ).run(a.repo.id, a.inst, a.repo.owner.login, a.repo.name, a.repo.default_branch, a.repo.private ? 1 : 0, s.user.id);
+        const row = db.prepare("SELECT * FROM repos WHERE id = ?").get(a.repo.id) as unknown as RepoRow;
+        if (row.state === "cloning") enqueue(db, { kind: "clone", key: `clone:${row.id}:${now()}`, repoId: row.id, priority: 1 });
+        added.push(row);
+      }
+      worker?.wake();
+      return reply.code(201).send({ repos: added.map(repoJson) });
+    });
+  });
+  app.get("/api/repos", async (req, reply) => {
+    const s = needSession(req, reply);
+    if (!s) return reply;
+    return guarded(reply, async () => {
+      const out = [];
+      for (const r of db.prepare("SELECT * FROM repos WHERE state != 'disconnected' AND owner != 'local' ORDER BY owner, name").all() as unknown as RepoRow[]) if (await canRead(s.user, r)) out.push(repoJson(r));
+      return { repos: out };
+    });
+  });
+  app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo", (req, reply) => withRepo(req, reply, () => byName(req.params.owner, req.params.repo), (_s, r) => repoJson(r)));
+  app.delete<{ Params: { repoId: string } }>("/api/repos/:repoId", { schema: { params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,12}$" } } } } }, (req, reply) =>
+    withRepo(req, reply, () => connected(Number(req.params.repoId)), (s, r) => {
+      if (r.addedBy !== s.user.id) return err(reply, 403, "FORBIDDEN", "Only the person who added this project can remove it.");
+      db.prepare("DELETE FROM repos WHERE id = ?").run(r.id);
+      removeMirror(mirrorDir(r.id));
+      return reply.code(204).send();
+    }),
+  );
+  app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo/events", (req, reply) =>
+    withRepo(req, reply, () => byName(req.params.owner, req.params.repo), (s, r) => {
+      reply.hijack();
+      reply.raw.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+      reply.raw.write(": ok\n\n");
+      const onRevoked = (id: number, userId?: number) => {
+        if (id !== r.id || (userId !== undefined && userId !== s.user.id)) return; // a repo-wide revoke (uninstall) has no user id
+        reply.raw.write(`event: access.revoked\ndata: ${JSON.stringify({ type: "access.revoked", repoId: id })}\n\n`);
+        reply.raw.end();
+      };
+      bus.on("revoked", onRevoked);
+      req.raw.on("close", () => bus.off("revoked", onRevoked));
+    }),
+  );
+  app.get<{ Params: { repoId: string; hash: string } }>("/img/:repoId/:hash", { schema: { params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,12}$" }, hash: { type: "string", pattern: "^[0-9a-f]{64}$" } } } } }, (req, reply) =>
+    withRepo(req, reply, () => connected(Number(req.params.repoId)), (_s, r) => {
+      const row = db.prepare("SELECT png FROM renders WHERE repoId = ? AND png = ?").get(r.id, `sha256:${req.params.hash}`) as { png: string } | undefined;
+      if (!row || !cs.has(row.png)) return notFound(reply);
+      return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(cs.get(row.png));
+    }),
+  );
+
+  // ---- agent tokens ---------------------------------------------------------------------------------------------------------------
+  app.get("/api/tokens", async (req, reply) => {
+    const s = needSession(req, reply);
+    if (!s) return reply;
+    const rows = db.prepare("SELECT id, name, repoIds, expiresAt, lastUsedAt, revokedAt FROM agent_tokens WHERE userId = ? ORDER BY id").all(s.user.id) as { repoIds: string }[];
+    return { tokens: rows.map((t) => ({ ...t, repoIds: JSON.parse(t.repoIds) as number[] })) };
+  });
+  app.post<{ Body: { name?: string; repoIds?: number[] } }>(
+    "/api/tokens",
+    { schema: { body: { type: "object", required: ["name", "repoIds"], properties: { name: { type: "string", minLength: 1, maxLength: 80 }, repoIds: { type: "array", minItems: 1, maxItems: 100, items: { type: "integer" } } } } } },
+    async (req, reply) => {
+      const s = needSession(req, reply);
+      if (!s) return reply;
+      return guarded(reply, async () => {
+        for (const id of req.body.repoIds!) {
+          const r = connected(id);
+          if (!r || !(await canRead(s.user, r))) return notFound(reply);
+        }
+        const token = `ast_${random(32)}`;
+        const info = db.prepare("INSERT INTO agent_tokens (userId, name, tokenHash, repoIds, expiresAt) VALUES (?, ?, ?, ?, ?)").run(s.user.id, req.body.name!, sha256(token), JSON.stringify(req.body.repoIds), now() + TOKEN_DAYS * 86400);
+        return reply.code(201).send({ id: Number(info.lastInsertRowid), token }); // shown once; only its hash is stored
+      });
+    },
+  );
+  app.delete<{ Params: { id: string } }>("/api/tokens/:id", { schema: { params: { type: "object", properties: { id: { type: "string", pattern: "^\\d{1,12}$" } } } } }, async (req, reply) => {
+    const s = needSession(req, reply);
+    if (!s) return reply;
+    const n = db.prepare("UPDATE agent_tokens SET revokedAt = ? WHERE id = ? AND userId = ? AND revokedAt IS NULL").run(now(), Number(req.params.id), s.user.id).changes;
+    return n ? reply.code(204).send() : err(reply, 404, "TOKEN_NOT_FOUND", "No such token.");
+  });
+
+  const agent: ServerStudio["agent"] = async (authorization) => {
+    const m = /^Bearer (ast_[A-Za-z0-9_-]{20,100})$/.exec(authorization ?? "");
+    if (!m) return undefined;
+    const t = db.prepare("SELECT * FROM agent_tokens WHERE tokenHash = ?").get(sha256(m[1]!)) as { id: number; userId: number; repoIds: string; expiresAt: number | null; revokedAt: number | null } | undefined;
+    if (!t || t.revokedAt || (t.expiresAt && t.expiresAt < now())) return undefined;
+    const u = db.prepare("SELECT * FROM users WHERE id = ?").get(t.userId) as unknown as User;
+    const repoIds: number[] = [];
+    for (const id of JSON.parse(t.repoIds) as number[]) {
+      const r = connected(id);
+      if (r && (await canRead(u, r).catch(() => false))) repoIds.push(id); // valid only while the creating user can still read the repo
+    }
+    if (!repoIds.length) return undefined;
+    db.prepare("UPDATE agent_tokens SET lastUsedAt = ? WHERE id = ?").run(now(), t.id);
+    return { userId: t.userId, repoIds };
+  };
+  // shortcut: the endpoint authenticates but serves no tools yet; wire the MCP tool set to the repos in `repoIds` before announcing it.
+  app.post("/mcp", async (req, reply) => ((await agent(req.headers.authorization)) ? err(reply, 501, "NOT_IMPLEMENTED", "Hosted MCP tools are not wired yet.") : err(reply, 401, "UNAUTHENTICATED", "Send a valid agent token as a Bearer token.")));
+
+  // ---- webhooks -------------------------------------------------------------------------------------------------------------------
+  const disconnect = (where: string, ...args: (string | number)[]) => {
+    const rows = db.prepare(`SELECT id FROM repos WHERE state != 'disconnected' AND ${where}`).all(...args) as { id: number }[];
+    for (const { id } of rows) {
+      db.prepare("UPDATE repos SET state = 'disconnected', fetchedAt = ? WHERE id = ?").run(now(), id);
+      bus.emit("revoked", id);
+    }
+    cache.clear();
+  };
+  const reconnect = (installationId: number) => {
+    for (const { id } of db.prepare("SELECT id FROM repos WHERE installationId = ? AND state = 'disconnected'").all(installationId) as { id: number }[]) {
+      db.prepare("UPDATE repos SET state = 'ready' WHERE id = ?").run(id);
+      enqueue(db, { kind: "fetch", key: `fetch:${id}:${now()}:re`, repoId: id, priority: 1 });
+    }
+  };
+  app.post("/webhooks/github", async (req, reply) => {
+    const raw = req.body;
+    if (!Buffer.isBuffer(raw) || !verifySignature(cfg.webhookSecret, raw, req.headers["x-hub-signature-256"])) return err(reply, 401, "BAD_SIGNATURE", "Signature does not match.");
+    const delivery = String(req.headers["x-github-delivery"] ?? "");
+    if (!delivery) return err(reply, 400, "NO_DELIVERY", "Missing X-GitHub-Delivery.");
+    if (db.prepare("SELECT 1 FROM webhook_deliveries WHERE id = ?").get(delivery)) return reply.code(200).send({ duplicate: true });
+    let p: { action?: string; installation?: { id?: number }; repository?: { full_name?: string }; repositories_removed?: { full_name?: string }[] };
+    try {
+      p = JSON.parse(raw.toString("utf8"));
+    } catch {
+      return err(reply, 400, "BAD_JSON", "Body is not JSON.");
+    }
+    const event = req.headers["x-github-event"];
+    const inst = p.installation?.id;
+    if (event === "push" && p.repository?.full_name) {
+      // The payload is only a hint to look the repo up; what the push contains is fetched from GitHub.
+      const [owner, name] = p.repository.full_name.split("/");
+      const r = owner && name ? byName(owner, name) : undefined;
+      if (r) enqueue(db, { kind: "fetch", key: `fetch:${r.id}:${delivery}`, repoId: r.id, priority: 1 });
+    } else if (event === "installation" && typeof inst === "number") {
+      if (p.action === "deleted" || p.action === "suspend") {
+        db.prepare(p.action === "deleted" ? "UPDATE installations SET deletedAt = ? WHERE id = ?" : "UPDATE installations SET suspendedAt = ? WHERE id = ?").run(now(), inst);
+        disconnect("installationId = ?", inst);
+        gh.forget(inst);
+      } else if (p.action === "unsuspend" || p.action === "created") {
+        db.prepare("UPDATE installations SET suspendedAt = NULL, deletedAt = NULL WHERE id = ?").run(inst);
+        reconnect(inst);
+      }
+    } else if (event === "installation_repositories" && typeof inst === "number") {
+      for (const x of p.repositories_removed ?? []) {
+        const [owner, name] = (x.full_name ?? "").split("/");
+        if (owner && name) disconnect("installationId = ? AND owner = ? AND name = ?", inst, owner, name);
+      }
+    }
+    db.prepare("INSERT OR IGNORE INTO webhook_deliveries (id, receivedAt) VALUES (?, ?)").run(delivery, now()); // only after success, so a failed delivery can be redelivered
+    worker?.wake();
+    return reply.code(202).send();
+  });
+
+  app.get("/healthz", async () => ({ ok: true }));
+
+  // ---- background: clone and fetch jobs, poll, purge -------------------------------------------------------------------------------
+  const syncRepo = async (job: Job) => {
+    const r = db.prepare("SELECT * FROM repos WHERE id = ?").get(job.repoId) as unknown as RepoRow | undefined;
+    if (!r || r.state === "disconnected" || r.installationId === null) return;
+    try {
+      await sync({ gitBase: cfg.gitBase, owner: r.owner, name: r.name, dir: mirrorDir(r.id), token: await gh.installationToken(r.installationId) });
+    } catch (e) {
+      if (e instanceof AuthorisationGone) return void disconnect("id = ?", r.id);
+      throw e;
+    }
+    db.prepare("UPDATE repos SET state = 'ready', fetchedAt = ? WHERE id = ? AND state != 'disconnected'").run(now(), r.id);
+    bus.emit("fetched", r.id);
+  };
+  const worker = opts.background ? startWorker(db, { clone: syncRepo, fetch: syncRepo }) : undefined;
+
+  /** Polls ready repos (every 60 s, or every 6 h when webhooks are on) and deletes repos disconnected over 30 days ago. Returns the number of fetches queued. */
+  const tick = () => {
+    const t = now();
+    const every = cfg.webhooks ? 6 * 3600 : 60;
+    let n = 0;
+    for (const { id } of db.prepare("SELECT id FROM repos WHERE state = 'ready' AND owner != 'local'").all() as { id: number }[]) {
+      enqueue(db, { kind: "fetch", key: `poll:${id}:${Math.floor(t / every)}`, repoId: id, priority: 3 });
+      n++;
+    }
+    for (const { id } of db.prepare("SELECT id FROM repos WHERE state = 'disconnected' AND fetchedAt < ?").all(t - KEEP_DISCONNECTED_S) as { id: number }[]) {
+      try {
+        removeMirror(mirrorDir(id)); // first the files, so a failure (a fetch still running) leaves the row and the next tick tries again
+        db.prepare("DELETE FROM repos WHERE id = ?").run(id);
+      } catch (e) {
+        console.error(`studio: could not purge repo ${id}: ${(e as Error).message}`);
+      }
+    }
+    db.prepare("DELETE FROM webhook_deliveries WHERE receivedAt < ?").run(t - 7 * 86400);
+    worker?.wake();
+    return n;
+  };
+  const timer = opts.background ? setInterval(tick, 60_000).unref() : undefined;
+
+  if (opts.webDir) {
+    const { default: fastifyStatic } = await import("@fastify/static");
+    await app.register(fastifyStatic, { root: opts.webDir, wildcard: false });
+    app.setNotFoundHandler((req, reply) => (req.method === "GET" && !req.url.startsWith("/api/") ? reply.sendFile("index.html") : err(reply, 404, "NOT_FOUND", "Not found.")));
+  }
+  await app.ready();
+  return {
+    app,
+    db,
+    gh,
+    tick,
+    agent,
+    close: async () => {
+      clearInterval(timer);
+      await worker?.stop();
+      await app.close();
+      db.close();
+    },
+  };
+}

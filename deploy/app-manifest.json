@@ -1,0 +1,11 @@
+{
+  "name": "Artifact Studio",
+  "url": "https://github.com/MehdiMamas/artifact-studio",
+  "redirect_url": "https://CHANGE-ME/github-app-created",
+  "callback_urls": ["https://CHANGE-ME/auth/github/callback"],
+  "hook_attributes": { "url": "https://CHANGE-ME/webhooks/github", "active": false },
+  "public": false,
+  "default_permissions": { "contents": "read", "metadata": "read" },
+  "default_events": ["push"],
+  "request_oauth_on_install": false
+}

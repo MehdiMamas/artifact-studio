@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register the GitHub App</title>
+<style>body{font:16px/1.5 system-ui;max-width:34rem;margin:2rem auto;padding:0 16px}input,button{font:inherit;padding:.5rem;width:100%;box-sizing:border-box;margin:.25rem 0}</style>
+<h1>Register the GitHub App</h1>
+<p>Type the address people will open this install at (https, or http://127.0.0.1:7420 on your own machine), then press the button. GitHub shows its own confirmation page; nothing is created until you confirm there.</p>
+<label>Public address <input id="base" value="http://127.0.0.1:7420"></label>
+<label>Organisation (leave empty for your own account) <input id="org"></label>
+<label><input id="hooks" type="checkbox" style="width:auto"> This address is reachable from the internet (turn on webhooks)</label>
+<form id="f" method="post"><input type="hidden" name="manifest" id="m"><button>Create the App on GitHub</button></form>
+<script>
+const manifest = {
+  name: "Artifact Studio", url: "https://github.com/MehdiMamas/artifact-studio", public: false, request_oauth_on_install: false,
+  default_permissions: { contents: "read", metadata: "read" }, default_events: ["push"],
+};
+document.getElementById("f").addEventListener("submit", () => {
+  const base = document.getElementById("base").value.replace(/\/$/, "");
+  const org = document.getElementById("org").value.trim();
+  const m = { ...manifest, redirect_url: base + "/github-app-created", callback_urls: [base + "/auth/github/callback"], hook_attributes: { url: base + "/webhooks/github", active: document.getElementById("hooks").checked } };
+  document.getElementById("m").value = JSON.stringify(m);
+  document.getElementById("f").action = (org ? "https://github.com/organizations/" + encodeURIComponent(org) : "https://github.com") + "/settings/apps/new";
+});
+</script>
