@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkout, validRef } from "../src/core/compare/git.ts";
-import { auth, redact } from "../src/core/git/mirror.ts";
+import { authEnv, redact } from "../src/core/git/mirror.ts";
 import { buildApp } from "../src/server/app.ts";
 import { viewers } from "../src/server/github/viewer.ts";
 import type { ServerEvent } from "../src/server/types.ts";
@@ -39,7 +39,7 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 describe("token redaction", () => {
   it("hides the Authorization header in a failed checkout's message", async () => {
-    const e = await checkout(mirror, "f".repeat(40), join(fresh(), "t"), auth("SECRET-TOKEN")).catch((x: Error) => x);
+    const e = await checkout(mirror, "f".repeat(40), join(fresh(), "t"), authEnv("SECRET-TOKEN")).catch((x: Error) => x);
     expect(e).toBeInstanceOf(Error);
     expect((e as Error).message).not.toContain(Buffer.from("x-access-token:SECRET-TOKEN").toString("base64"));
     expect((e as Error).message).not.toMatch(/Basic [A-Za-z0-9+/=]{8,}/);

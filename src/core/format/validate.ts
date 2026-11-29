@@ -1,5 +1,6 @@
 // Validator V001-V020; V021 (PlantUML syntax) is raised by the renderer, src/core/render/plantuml.ts.
 import { Ajv2020 } from "ajv/dist/2020.js";
+import { childEnv } from "../child-env.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
@@ -30,7 +31,7 @@ function walk(dir: string, out: string[] = []): string[] {
 
 const git = (cwd: string, ...args: string[]) => {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync("git", args, { cwd, env: childEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return undefined;
   }

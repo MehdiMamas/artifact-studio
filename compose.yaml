@@ -1,0 +1,54 @@
+# docker compose up -d --build     (needs Compose 2.24 or newer; x86-64 hosts only)
+# Secrets are files in ./secrets (see deploy/README.md), mounted at /run/secrets and read through the *_FILE variables.
+# Plain settings (App id, public address) come from .env. For a quick local try with every value in .env, add compose.env.yaml.
+services:
+  studio:
+    build: .
+    image: artifact-studio:local
+    environment:
+      GITHUB_APP_ID: ${GITHUB_APP_ID:?set GITHUB_APP_ID in .env}
+      GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:?set GITHUB_APP_CLIENT_ID in .env}
+      STUDIO_PUBLIC_URL: ${STUDIO_PUBLIC_URL:-http://127.0.0.1:7420}
+      STUDIO_WEBHOOKS: ${STUDIO_WEBHOOKS:-}
+      GITHUB_APP_PRIVATE_KEY_FILE: /run/secrets/github_app_private_key
+      GITHUB_APP_CLIENT_SECRET_FILE: /run/secrets/github_app_client_secret
+      GITHUB_WEBHOOK_SECRET_FILE: /run/secrets/github_webhook_secret
+      STUDIO_TOKEN_KEY_FILE: /run/secrets/studio_token_key
+    secrets:
+      - github_app_private_key
+      - github_app_client_secret
+      - github_webhook_secret
+      - studio_token_key
+    # Private by default; compose.caddy.yaml is the way to a public address.
+    ports:
+      - "${STUDIO_BIND:-127.0.0.1}:${STUDIO_PORT:-7420}:7420"
+    volumes:
+      - studio-data:/data
+    # Hardening (blueprint Security board): nothing writable but /data and /tmp, no capabilities, a memory and process cap.
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    pids_limit: 1024
+    shm_size: 1gb # Chromium's shared memory; replaces ipc: host
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+secrets:
+  github_app_private_key:
+    file: ./secrets/private-key.pem
+  github_app_client_secret:
+    file: ./secrets/client-secret
+  github_webhook_secret:
+    file: ./secrets/webhook-secret
+  studio_token_key:
+    file: ./secrets/token-key
+volumes:
+  studio-data:

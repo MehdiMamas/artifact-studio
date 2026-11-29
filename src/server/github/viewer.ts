@@ -4,7 +4,7 @@
 import { readdirSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { checkout, treeAt, validRef } from "../../core/compare/git.ts";
-import { auth } from "../../core/git/mirror.ts";
+import { authEnv } from "../../core/git/mirror.ts";
 import { Renderer } from "../../core/render/render.ts";
 import { buildApp } from "../app.ts";
 import type { Studio } from "../app.ts";
@@ -88,7 +88,7 @@ export function viewers(o: { data: string; mirror: (id: number) => string; idleM
     const old = s.cur;
     s.cur = undefined; // requests wait for the new build; none is handed the old Studio while it drains
     await retire(r.id, old, s);
-    const dir = await checkout(o.mirror(r.id), tree, join(base(r.id), "tree"), auth(await token()));
+    const dir = await checkout(o.mirror(r.id), tree, join(base(r.id), "tree"), authEnv(await token()));
     stripLinks(dir);
     renderer ??= new Renderer();
     const studio = await buildApp({ dir, data: join(base(r.id), "data"), renderer, repo: { id: r.id, owner: r.owner, name: r.name } });

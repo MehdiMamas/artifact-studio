@@ -33,6 +33,8 @@ export interface ServerOptions {
   idleMs?: number;
   /** Start the job worker and the poll timer (tests drive both by hand). */
   background?: boolean;
+  /** Release version: when it changes, the database is copied to studio.db.pre-v<version> before migrations. */
+  version?: string;
 }
 interface User {
   id: number;
@@ -76,7 +78,7 @@ export interface ServerStudio {
 
 export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio> {
   const { cfg } = opts;
-  const db = openDb(join(opts.data, "studio.db"));
+  const db = openDb(join(opts.data, "studio.db"), opts.version);
   const cs = new ContentStore(join(opts.data, "store"));
   const gh = new GithubClient(cfg, opts.fetch);
   const bus = new EventEmitter().setMaxListeners(0);

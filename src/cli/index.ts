@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { openDb } from "../core/db/db.ts";
+import { backup, openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
 import { writeFixture } from "../core/fixture/generate.ts";
 import { validate } from "../core/format/validate.ts";
@@ -53,6 +53,24 @@ if (cmd === "gc") {
   process.exit(0);
 }
 
+if (cmd === "backup") {
+  // A consistent copy of the database while the server runs; an existing target file is replaced.
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { data: { type: "string" } } });
+  const data = values.data ?? process.env.STUDIO_DATA ?? "data";
+  if (!positionals[0] || !existsSync(join(data, "studio.db"))) {
+    console.error(`studio: usage: studio backup <file> [--data <dir>]; needs ${join(data, "studio.db")}.`);
+    process.exit(2);
+  }
+  const db = openDb(join(data, "studio.db"));
+  try {
+    backup(db, resolve(positionals[0]));
+  } finally {
+    db.close();
+  }
+  console.log(`wrote ${resolve(positionals[0])}`);
+  process.exit(0);
+}
+
 if (cmd === "server") {
   // Server mode: GitHub sign-in and many people's repositories. Settings come from the environment (see deploy/README.md); no secret is a flag.
   const { values } = parseArgs({ args: rest, options: { port: { type: "string" }, host: { type: "string" }, data: { type: "string" } } });
@@ -69,7 +87,7 @@ if (cmd === "server") {
   const data = values.data ?? process.env.STUDIO_DATA ?? join(homedir(), ".artifact-studio", "server");
   mkdirSync(data, { recursive: true });
   const webDir = join(import.meta.dirname, "../../dist/web");
-  const { app, close } = await buildServerApp({ data, cfg, webDir: existsSync(webDir) ? webDir : undefined, background: true });
+  const { app, close } = await buildServerApp({ data, cfg, version: (JSON.parse(readFileSync(join(import.meta.dirname, "../../package.json"), "utf8")) as { version: string }).version, webDir: existsSync(webDir) ? webDir : undefined, background: true });
   await app.listen({ host: values.host ?? "127.0.0.1", port });
   console.log(`studio: server mode at ${cfg.publicUrl} (listening on ${values.host ?? "127.0.0.1"}:${port})`);
   const stop = () => void close().then(() => process.exit(0));

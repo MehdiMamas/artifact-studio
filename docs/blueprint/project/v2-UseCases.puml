@@ -54,6 +54,8 @@ skinparam noteBackgroundColor #FFF4D6
 skinparam noteBorderColor #8A5A00
 skinparam noteFontColor #17181A
 left to right direction
+skinparam ranksep 90
+skinparam nodesep 30
 actor "Person\n(owner or reviewer)" as P
 actor "AI agent\n(author)" as A
 actor "GitHub" as G
@@ -98,14 +100,14 @@ A --> U18
 A --> U19
 A --> U20
 A --> U21
-U9 ..> U1 : <<extend>>
-U10 ..> U2 : <<extend>>
-U11 ..> U5 : <<extend>>
+U1 <.. U9 : <<extend>>
+U2 <.. U10 : <<extend>>
+U5 <.. U11 : <<extend>>
 U6 ..> U12 : <<include>>
-U13 ..> U7 : <<extend>>
-U14 ..> U8 : <<extend>>
+U7 <.. U13 : <<extend>>
+U8 <.. U14 : <<extend>>
 U17 ..> U22 : <<include>>
-U19 ..> U23 : <<include>>
-U11 ..> U23 : <<include>>
+U23 <.. U19 : <<include>>
+U23 <.. U11 : <<include>>
 G --> U24
 @enduml
