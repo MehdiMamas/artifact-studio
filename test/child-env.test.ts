@@ -16,6 +16,11 @@ describe("childEnv", () => {
     expect(childEnv({}, env)).toEqual({ PATH: "/bin", HOME: "/h", LANG: "C", LC_ALL: "C", TZ: "UTC", STUDIO_ENGINE: "e", GIT_TERMINAL_PROMPT: "0", PLAYWRIGHT_BROWSERS_PATH: "/ms" });
   });
 
+  it("drops GIT_TRACE*, GIT_CURL_VERBOSE and injected GIT_CONFIG_* values", () => {
+    const e = childEnv({}, { PATH: "/bin", GIT_TRACE_CURL: "/tmp/t", GIT_TRACE: "1", GIT_CURL_VERBOSE: "1", GIT_CONFIG_COUNT: "1", GIT_CONFIG_VALUE_0: "Authorization: x", GIT_SSL_CAINFO: "/ca" });
+    expect(e).toEqual({ PATH: "/bin", GIT_SSL_CAINFO: "/ca" });
+  });
+
   it("lets the caller add variables", () => {
     expect(childEnv({ GIT_CONFIG_NOSYSTEM: "1" }, env).GIT_CONFIG_NOSYSTEM).toBe("1");
   });

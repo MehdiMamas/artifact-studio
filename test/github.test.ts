@@ -23,7 +23,7 @@ const people: Record<string, { id: number; login: string; name: string }> = {
 };
 const codes: Record<string, string> = { codeA: "tokA", codeB: "tokB" };
 const repo = { id: 100, full_name: "alice/art", name: "art", owner: { login: "alice" }, private: true, default_branch: "main" };
-const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800, repoReply: null as (() => Response) | null, repoId: 100 };
+const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800, repoReply: null as (() => Response) | null, repoId: 100, bSees: false };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 const fakeFetch: typeof fetch = async (input, init) => {
   const u = new URL(String(input));
@@ -39,7 +39,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
     return json(t ? { access_token: t, refresh_token: "rA", expires_in: gh.accessTokenExpiresIn } : { error: "bad_verification_code" });
   }
   if (u.pathname === "/user") return people[tok] ? json({ ...people[tok], avatar_url: null }) : json({}, 401);
-  if (u.pathname === "/user/installations") return json({ installations: tok === "tokA" ? [{ id: 7, account: { login: "alice", type: "User" } }] : [] });
+  if (u.pathname === "/user/installations") return json({ installations: tok === "tokA" || (tok === "tokB" && gh.bSees) ? [{ id: 7, account: { login: "alice", type: "User" } }] : [] });
   if (u.pathname === "/user/installations/7/repositories") return json({ repositories: [repo] });
   if (u.pathname === "/repos/alice/art") return gh.repoReply ? gh.repoReply() : gh.readers.has(tok) ? json({ ...repo, id: gh.repoId }) : json({ message: "Not Found" }, 404);
   if (u.pathname === "/app/installations/7/access_tokens") return json({ token: "inst-token", expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
@@ -501,6 +501,14 @@ describe("uninstall test", () => {
 
     expect((await post("installation_repositories", { action: "removed", installation: { id: 7 }, repositories_removed: [{ full_name: "alice/art" }] }, "u-3")).statusCode).toBe(202);
     expect((await send("GET", "/api/repos/alice/art", { cookie: A.cookie })).statusCode).toBe(404);
+
+    // B adds the disconnected repo again: B now owns it (so B can drop it)
+    gh.bSees = true;
+    expect((await send("POST", "/api/repos", { cookie: B.cookie, csrf: B.csrf, body: { fullNames: ["alice/art"] } })).statusCode).toBe(201);
+    gh.bSees = false;
+    expect(srv.db.prepare("SELECT addedBy FROM repos WHERE id = 100").get()).toEqual({ addedBy: 2 });
+    await until(() => (srv.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state IN ('queued', 'running')").get() as { n: number }).n === 0);
+    expect((await post("installation_repositories", { action: "removed", installation: { id: 7 }, repositories_removed: [{ full_name: "alice/art" }] }, "u-4")).statusCode).toBe(202);
 
     await until(() => (srv.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state IN ('queued', 'running')").get() as { n: number }).n === 0); // no git still working in the mirror
     srv.db.prepare("UPDATE repos SET fetchedAt = fetchedAt - ? WHERE id = 100").run(31 * 86400);

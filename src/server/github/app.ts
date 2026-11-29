@@ -284,7 +284,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
         db.prepare("INSERT INTO installations (id, accountLogin, accountType) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET accountLogin = excluded.accountLogin, suspendedAt = NULL, deletedAt = NULL").run(a.inst, a.login, a.type);
         db.prepare(
           `INSERT INTO repos (id, installationId, owner, name, defaultBranch, private, state, addedBy) VALUES (?, ?, ?, ?, ?, ?, 'cloning', ?)
-           ON CONFLICT(id) DO UPDATE SET installationId = excluded.installationId, defaultBranch = excluded.defaultBranch, private = excluded.private, state = CASE WHEN state = 'disconnected' THEN 'cloning' ELSE state END`,
+           ON CONFLICT(id) DO UPDATE SET installationId = excluded.installationId, defaultBranch = excluded.defaultBranch, private = excluded.private, addedBy = CASE WHEN state = 'disconnected' THEN excluded.addedBy ELSE addedBy END, state = CASE WHEN state = 'disconnected' THEN 'cloning' ELSE state END`,
         ).run(a.repo.id, a.inst, a.repo.owner.login, a.repo.name, a.repo.default_branch, a.repo.private ? 1 : 0, s.user.id);
         const row = db.prepare("SELECT * FROM repos WHERE id = ?").get(a.repo.id) as unknown as RepoRow;
         if (row.state === "cloning") enqueue(db, { kind: "clone", key: `clone:${row.id}:${now()}`, repoId: row.id, priority: 1 });
@@ -492,7 +492,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
         removeMirror(mirrorDir(id)); // first the files, so a failure (a fetch still running) leaves the row and the next tick tries again
         db.prepare("DELETE FROM repos WHERE id = ?").run(id);
       } catch (e) {
-        console.error(`studio: could not purge repo ${id}: ${(e as Error).message}`);
+        console.error(`studio: could not purge repo ${id}: ${redact((e as Error).message)}`);
       }
     }
     db.prepare("DELETE FROM webhook_deliveries WHERE receivedAt < ?").run(t - 7 * 86400);
