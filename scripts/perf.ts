@@ -46,7 +46,8 @@ type Results = { machine?: Record<string, string | number>; rows: Record<string,
 
 const load = (): Results => (existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, "utf8")) : { rows: {} });
 const results = load();
-const headSha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const dirtyCode = execFileSync("git", ["status", "--porcelain", "--", "src", "scripts"], { cwd: root, encoding: "utf8" }).trim() !== "";
+const headSha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim() + (dirtyCode ? "+uncommitted" : ""); // a stamp that names a commit must be the code that ran
 // Each cell carries the commit it was measured on, so a partial run never relabels the cells of an earlier one.
 const put = (row: number, size: number, value: number, note?: string) => {
   (results.rows[row] ??= {})[size] = { value: Math.round(value * 1000) / 1000, ...(note ? { note } : {}), commit: headSha };
@@ -227,7 +228,7 @@ async function row9(n: number) {
   let note = "";
   const runs = Number(arg("runs") ?? 3);
   for (let i = 0; i < runs; i++) {
-    const e = await env(n, true, i + 1); // a different tag per run: no pixel pair was ever seen, so the stats cache cannot answer; closing the server also closes the worker pool
+    const e = await env(n, true, n * 10 + i + 1); // unique per size and run (at most 10 runs): the process-wide pair cache never holds a pair from another size or run; closing the server also closes the worker pool
     try {
       const t0 = performance.now();
       const r = await fetch(`${e.base}/compare?base=${e.a}&head=${e.b}`);
@@ -300,7 +301,7 @@ function row9Line(): string {
   const cells = SIZES.map((n) => ({ n, c: results.rows[9]?.[n] }));
   const miss = cells.filter((x) => x.c && verdict(SPEC[9]!, x.n, x.c.value) === "MISS");
   const list = (xs: typeof cells) => xs.map((x) => `${x.n} frames (${x.c!.value.toFixed(2)} s against ${SPEC[9]!.limits[SIZES.indexOf(x.n)]} s)`).join(", ");
-  const head = "Row 9 is the median of the runs listed in its note (min and max shown), each on a fresh server, data folder and worker pool, with its own stub PNGs (a per-run tag in one corner pixel, so no pixel pair repeats and the pair cache never answers); all runs share one node process, so the first is the coldest (JIT, sharp, page cache); it grows linearly (about 3 ms per frame): checkout and plan for both sides, then the 10% of frames that changed are diffed. `validate()` keeps realpath and stat results for the length of one run (plan at 1,000 frames 950 ms to 385 ms) and pixel diffs run in a pool of worker threads (cores minus one, at most 8).";
+  const head = "Row 9 is the median of the runs listed in its note (min and max shown), each on a fresh server, data folder and worker pool, with its own stub PNGs (a tag unique per size and run in one corner pixel, so no pixel pair repeats across runs or sizes and the pair cache never answers); all runs share one node process, so the first is the coldest (JIT, sharp, page cache); it grows linearly (about 3 ms per frame): checkout and plan for both sides, then the 10% of frames that changed are diffed. `validate()` keeps realpath and stat results for the length of one run (plan at 1,000 frames 950 ms to 385 ms) and pixel diffs run in a pool of worker threads (cores minus one, at most 8).";
   return `- ${head} ${miss.length ? `It is a MISS at ${list(miss)}; the spec is unchanged.` : "It meets the spec at every size measured."}`;
 }
 function report() {

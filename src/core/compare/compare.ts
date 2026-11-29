@@ -177,12 +177,13 @@ function dispatch(): void {
 }
 
 /** Stops every worker (the server calls this when it closes); a job still waiting or running is rejected, and the next diff starts a fresh pool. */
+// The pool is process-global: one app per process is assumed (closing one app would stop the pool of another).
 export async function closePool(): Promise<void> {
   for (const j of queue.splice(0)) j.reject(new Error("diff pool closed"));
   await Promise.all([...idle.splice(0), ...busy.keys()].map((w) => w.terminate())); // a busy worker's exit handler rejects its job
 }
 
-const pixelStatsInPool =(a: Buffer, b: Buffer, w: number, h: number) => new Promise<Pixels>((resolve, reject) => (queue.push({ a, b, w, h, resolve, reject }), dispatch()));
+const pixelStatsInPool = (a: Buffer, b: Buffer, w: number, h: number) => new Promise<Pixels>((resolve, reject) => (queue.push({ a, b, w, h, resolve, reject }), dispatch()));
 
 async function statsOf(ha: string, hb: string, pa: Buffer, pb: Buffer, w: number, h: number): Promise<Pixels> {
   const k = `${ha}:${hb}:${w}x${h}`;

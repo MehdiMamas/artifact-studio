@@ -96,6 +96,10 @@ describe("timeline", () => {
     expect(after.commits.find((c) => c.sha === tags.c9)!.changed).toBe(1);
   }, 120_000);
 
+  it("a range is not a ref: history?ref=feature...HEAD lists nothing", async () => {
+    expect((await ok<CommitsResponse>(`${A}/commits?ref=feature...HEAD`)).commits).toEqual([]);
+  });
+
   it("refuses a ref that could be read as an option", async () => {
     expect((await get(`${A}/commits?ref=--all`)).statusCode).toBe(400);
   });
