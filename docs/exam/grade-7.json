@@ -1,0 +1,224 @@
+{
+ "set": 7,
+ "sha": "333e8b8",
+ "canvas": "1f01cf3",
+ "results": [
+  {
+   "id": "u7-01",
+   "grade": "partial",
+   "kind": "canvas error",
+   "frame": "v2-UiComponents (Minimap row)",
+   "note": "Canvas says minimap frames are drawn as rectangles in change colour during compare. Code Canvas.tsx:160-177 fills frames in the border colour at alpha 0.5 (no change marks) and strokes the view rectangle in the accent colour; a click jumps the view (pointerUp only, no drag, no collapse), so the listed 'dragging viewport / collapsed' states are not built. The taker repeated the wrong fact. Fix: say frames are neutral, only the view is accent, click-only."
+  },
+  {
+   "id": "u7-02",
+   "grade": "full"
+  },
+  {
+   "id": "u7-03",
+   "grade": "full"
+  },
+  {
+   "id": "u7-04",
+   "grade": "full"
+  },
+  {
+   "id": "u7-05",
+   "grade": "miss",
+   "kind": "trivia",
+   "note": "Key: 400-id cap, nearest first. Not on the canvas."
+  },
+  {
+   "id": "u7-06",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: total>0 condition and reset of both counters with a zero-progress event. Not on the canvas."
+  },
+  {
+   "id": "u7-07",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: toolbar Compare button disabled until a snapshot exists. Play is right; the disabled state is not stated."
+  },
+  {
+   "id": "u7-08",
+   "grade": "miss",
+   "kind": "trivia",
+   "note": "Key: section filter resets on a page switch (App.tsx:88). Not on the canvas, which lists the strings only. Borderline: could be read as a decision gap; kept as trivia because it is a one-line state reset."
+  },
+  {
+   "id": "u7-09",
+   "grade": "full"
+  },
+  {
+   "id": "u7-10",
+   "grade": "full"
+  },
+  {
+   "id": "u7-11",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: cached means frames not in the queued state (rendered or failed). Meaning not on the canvas; the rest is right."
+  },
+  {
+   "id": "u7-12",
+   "grade": "full"
+  },
+  {
+   "id": "u7-13",
+   "grade": "full"
+  },
+  {
+   "id": "u7-14",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: before asks min(200, limit+1) and drops the before sha. Limits are right; mechanism not stated."
+  },
+  {
+   "id": "u7-15",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-AppendixKeys",
+   "note": "Key corrected: server-mode body limit is 1,048,576 at src/server/github/app.ts:86 (the key had 1,000,000 at server/app.ts:188, the local server). The right line is on the canvas; the answer missed it."
+  },
+  {
+   "id": "u7-16",
+   "grade": "full"
+  },
+  {
+   "id": "u7-17",
+   "grade": "full"
+  },
+  {
+   "id": "u7-18",
+   "grade": "full"
+  },
+  {
+   "id": "u7-19",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: reset to 0 plus a zero-progress event at done >= total. Not on the canvas."
+  },
+  {
+   "id": "u7-20",
+   "grade": "full"
+  },
+  {
+   "id": "u7-21",
+   "grade": "partial",
+   "kind": "canvas error",
+   "frame": "v2-RenderSpec (Render key block)",
+   "note": "Canvas writes the key line as engine: + ENGINE_VERSION (an integer). Code render.ts:200,300 and cache.ts:54 hash the full engine id string (STUDIO_ENGINE or local-<platform>-chromium-<ver>, plus +r1). A rebuilder following the block builds a different key. Fix: state engine:<engine id>+r<ENGINE_VERSION>."
+  },
+  {
+   "id": "u7-22",
+   "grade": "full"
+  },
+  {
+   "id": "u7-23",
+   "grade": "full"
+  },
+  {
+   "id": "u7-24",
+   "grade": "full"
+  },
+  {
+   "id": "u7-25",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: gzip level 9 and the 1x and thumb resize widths. Four blobs are right; level and widths not stated."
+  },
+  {
+   "id": "u7-26",
+   "grade": "partial",
+   "kind": "canvas error",
+   "frame": "v2-RenderSpec",
+   "note": "Same root as u7-21: the canvas says ENGINE_VERSION is the integer in the key and omits the +r1 suffix on the engine id. The answer repeated it."
+  },
+  {
+   "id": "u7-27",
+   "grade": "full"
+  },
+  {
+   "id": "u7-28",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt (github/config.ts row)",
+   "note": "Default public URL with trailing slash trimmed, STUDIO_WEBHOOKS=1, _FILE secrets, \\n unescape and the 32-byte token key are on the canvas; the answer gave only part."
+  },
+  {
+   "id": "u7-29",
+   "grade": "full"
+  },
+  {
+   "id": "u7-30",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: 6,400 distinct. Viewport 1440x900 is right; the count is not on the canvas."
+  },
+  {
+   "id": "u7-31",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Poc / v2-Deployment",
+   "note": "Pinned container by digest, --ipc=host and the 15 minute timeout are on the canvas; the answer left out ipc and the timeout and gave determinism.yml facts."
+  },
+  {
+   "id": "u7-32",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-AppendixData / v2-Poc",
+   "note": "Cache path (XDG_CACHE_HOME, plantuml-mit-<version>.jar) is on the canvas; the answer missed it."
+  },
+  {
+   "id": "u7-33",
+   "grade": "partial",
+   "kind": "canvas error",
+   "frame": "v2-Decisions2",
+   "note": "Canvas says the App is subscribed to push and installation events. deploy/app-manifest.json has default_events [push] only, as v2-AppendixKeys shows. The answer listed installation and installation_repositories. It also omitted name, public false, request_oauth_on_install false and the CHANGE-ME placeholders (on AppendixKeys). Fix: say the manifest subscribes to push; installation events are handled but not requested."
+  },
+  {
+   "id": "u7-34",
+   "grade": "full"
+  },
+  {
+   "id": "u7-35",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-Deployment",
+   "note": "Key: ci.yml token has contents: read only. The canvas gives triggers and Node 24 but never states the workflow permissions (grep of all boards). The answer said not in canvas, correctly. Risk: security setting, kept as trivia."
+  },
+  {
+   "id": "u7-36",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Manifest",
+   "note": "src max 240 and the frames/[^\\\\]+ pattern, note 500, state and additionalProperties are on v2-Manifest; the answer missed some limits and gave a loose pattern."
+  },
+  {
+   "id": "u7-37",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Appendix",
+   "note": "V013 for !include in PlantUML is on v2-Appendix; the answer omitted it from the pre-reference refusals. Key lines corrected to scan.ts:123-133."
+  },
+  {
+   "id": "u7-38",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: leading C0 characters and spaces, and tab/CR/LF anywhere, are stripped before the scheme check (scan.ts:145-156 corrected). Not on the canvas; the 32 kB data: cap is."
+  },
+  {
+   "id": "u7-39",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: strict inequality (touching edges do not overlap), reported on the later frame. V011 message and warning level are on the canvas; these two are not."
+  },
+  {
+   "id": "u7-40",
+   "grade": "partial",
+   "kind": "trivia",
+   "note": "Key: V020 and V004 plus the later artifact pages emptied. Rules right; the emptied pages are not stated."
+  }
+ ]
+}
