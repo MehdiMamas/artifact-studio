@@ -6,6 +6,7 @@ import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
 import { Timeline } from "./history.tsx";
+import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview } from "./reviews.tsx";
 import { Boundary, ElementRows, Hl, KeyMap, Preview, SourceTab } from "./inspect.tsx";
 
 const COLLAPSE_ABOVE = 300;
@@ -13,7 +14,7 @@ const COLLAPSE_ABOVE = 300;
 const ROW = 32;
 const OVERSCAN = 8;
 
-type Tab = "Inspect" | "Source" | "History";
+type Tab = "Inspect" | "Source" | "History" | "Comments";
 type Mode = "preview" | "play";
 // The viewer's own URL keys (compare.tsx owns compare, a, b, frame, view, at and filter).
 const query = () => new URLSearchParams(location.search);
@@ -50,6 +51,9 @@ export function App({ repo }: { repo?: Local }) {
   const [hits, setHits] = useState<SearchResponse>();
   const [help, setHelp] = useState(false);
   const client = useMemo(() => local && api(local), [local]);
+  const [bump, setBump] = useState(0);
+  const [dlg, setDlg] = useState(false);
+  const rv = useReview(client, artifact, bump);
   const asked = useRef(new Set<string>());
   const timer = useRef(0);
   // What to open once the next snapshot arrives: the URL on first load, or a Play link into another page.
@@ -114,7 +118,8 @@ export function App({ repo }: { repo?: Local }) {
       setRenders((m) => new Map([...m, ...b]));
     }, 100);
     const close = client.events((e) => {
-      if (e.type === "reload") location.reload(); // the repository moved to a new tree
+      if (e.type === "review" || e.type === "commit") setBump((n) => n + 1);
+      else if (e.type === "reload") location.reload(); // the repository moved to a new tree
       else if (e.type === "reset") {
         void client.snapshot(snap.artifact.id, snap.page.id).then((s) => setRenders(new Map(s.frames.map((f) => [f.id, f.render]))), () => {});
         void json<Health>("/healthz").then(setHealth, () => {});
@@ -242,6 +247,7 @@ export function App({ repo }: { repo?: Local }) {
         frame={sel}
         tab={tab}
         onTab={setTab}
+        reviews={rv.off ? undefined : { bump, onReview: () => setDlg(true) }}
         node={fsnap?.id === sel.id && el !== null ? fsnap.s.nodes[el] : undefined}
         nodes={fsnap?.id === sel.id ? fsnap.s.nodes : []}
         srcAt={srcAt}
@@ -273,6 +279,7 @@ export function App({ repo }: { repo?: Local }) {
           </select>
         )}
         <span className="pick ref" title="Local mode reads the working tree; refs arrive with GitHub mode">Working tree</span>
+        {!rv.off && <ReviewChip r={rv.r} onOpen={() => setDlg(true)} />}
         {health && (health.disk.state === "low" || health.disk.state === "full") && <span className="chip err" role="status" title={health.disk.used === undefined ? undefined : `${Math.round(health.disk.used * 100)}% of the disk is used`}>Storage is nearly full</span>}
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{all.length} frames</span>
@@ -280,6 +287,9 @@ export function App({ repo }: { repo?: Local }) {
         <button className="btn" disabled={!selected} title={selected ? "Play from the selected frame (P)" : "Select a frame to play"} onClick={() => selected && open(selected, "play")}>Play</button>
         <button className="btn p" disabled={!snap} onClick={() => { setSelected(null); setCmp(true); }}>Compare</button>
       </header>
+
+      {!rv.off && <StaleBanner r={rv.r} onCompare={() => { setSelected(null); setCmp(true); }} onReview={() => setDlg(true)} />}
+      {dlg && client && artifact && rv.r && <ApproveDialog client={client} artifact={artifact} r={rv.r} open={0} onClose={() => setDlg(false)} onDone={() => setBump((n) => n + 1)} />}
 
       {error && (
         <div className="msg" role="alert">
@@ -456,6 +466,7 @@ interface PanelProps {
   frame: FrameRow;
   tab: Tab;
   onTab: (t: Tab) => void;
+  reviews?: { bump: number; onReview: () => void };
   node?: Snapshot["nodes"][number];
   nodes: Snapshot["nodes"];
   srcAt: { file?: string; line?: number };
@@ -464,7 +475,7 @@ interface PanelProps {
   onCompare: (a: string, b: string) => void;
 }
 
-function Panel({ client, snap, frame, tab, onTab, node, nodes, srcAt, onSource, onPreview, onCompare }: PanelProps) {
+function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, onSource, onPreview, onCompare }: PanelProps) {
   const [detail, setDetail] = useState<FrameDetail>();
   useEffect(() => {
     client.frame(snap.artifact.id, snap.page.id, frame.id).then(setDetail).catch(() => setDetail(undefined));
@@ -475,10 +486,11 @@ function Panel({ client, snap, frame, tab, onTab, node, nodes, srcAt, onSource, 
     <aside className="panel" aria-label="Frame details">
       <div className="tabs" role="tablist">
         {(["Inspect", "Source", "History"] as const).map((t) => <button key={t} className={`tab${tab === t ? " on" : ""}`} role="tab" aria-selected={tab === t} onClick={() => onTab(t)}>{t}</button>)}
-        <button className="tab" role="tab" disabled title="Comments need GitHub mode">Comments</button>
+        {reviews && <button className={`tab${tab === "Comments" ? " on" : ""}`} role="tab" aria-selected={tab === "Comments"} onClick={() => onTab("Comments")}>Comments</button>}
       </div>
       {/* shortcut: History lists the page's commits, not only the ones that touched this frame; a per-frame filter needs the frame's files per commit. */}
       {tab === "History" && <div className="pb"><Timeline client={client} artifact={snap.artifact.id} viewing={snap.commit.sha} onCompare={onCompare} /></div>}
+      {tab === "Comments" && reviews && <CommentsTab client={client} artifact={snap.artifact.id} page={snap.page.id} frame={frame.id} elementPath={node?.path} bump={reviews.bump} onReview={reviews.onReview} />}
       {tab === "Source" && <SourceTab client={client} artifact={snap.artifact.id} page={snap.page.id} frame={frame.id} at={srcAt} onFile={(f) => onSource(f)} />}
       {tab === "Inspect" && (
         <div className="pb">

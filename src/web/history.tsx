@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { BranchesResponse, CommitsResponse } from "../server/types.ts";
 import type { api } from "./api.ts";
 
-type Client = ReturnType<typeof api>;
+export type Client = ReturnType<typeof api>;
 type Row = CommitsResponse["commits"][number];
 
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });

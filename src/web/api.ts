@@ -26,6 +26,8 @@ export const api = (l: Local) => {
   const R = `/api/repos/${encodeURIComponent(l.owner)}/${encodeURIComponent(l.repo)}`;
   const A = (a: string) => `${R}/artifacts/${encodeURIComponent(a)}`;
   return {
+    /** The artifact's API root; the review screens build their own URLs from it. */
+    A,
     artifacts: () => json<{ artifacts: ArtifactRow[] }>(`${R}/artifacts`),
     snapshot: (a: string, page?: string) => json<SnapshotResponse>(`${A(a)}/snapshot${page ? `?page=${encodeURIComponent(page)}` : ""}`),
     frame: (a: string, page: string, id: string) => json<FrameDetail>(`${A(a)}/frames/${encodeURIComponent(id)}?page=${encodeURIComponent(page)}`),
@@ -51,6 +53,8 @@ export const api = (l: Local) => {
         const d = data(m);
         on({ type: "frame", artifact: d.artifact, page: d.page, frameId: d.frame, render: { status: d.status, png: d.png, reason: d.reason } });
       });
+      es.addEventListener("review.changed", (m) => on({ type: "review", artifact: data(m).artifact, sha: data(m).sha, status: data(m).status }));
+      es.addEventListener("commit.new", (m) => on({ type: "commit", sha: data(m).sha }));
       es.addEventListener("compare.ready", () => on({ type: "compare" }));
       es.addEventListener("reload", () => on({ type: "reload" }));
       // The server lost track of what this tab missed, or the connection dropped and came back: the screens fetch the snapshot again.
