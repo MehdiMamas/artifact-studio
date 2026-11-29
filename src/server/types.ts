@@ -120,6 +120,8 @@ export interface SourceDiffResponse {
 
 export type ServerEvent =
   | { type: "compare" }
+  /** Hosted: the repository moved to a new tree; fetch everything again. */
+  | { type: "reload" }
   | { type: "progress"; done: number; total: number }
   | { type: "frame"; artifact: string; page: string; frameId: string; render: RenderInfo };
 

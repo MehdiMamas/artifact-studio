@@ -40,7 +40,7 @@ export const api = (l: Local) => {
     source: (a: string, page: string, id: string, file?: string) => json<SourceResponse>(`${A(a)}/frames/${encodeURIComponent(id)}/source?${new URLSearchParams({ page, ...(file ? { file } : {}) })}`),
     events: (on: (e: ServerEvent) => void) => {
       const es = new EventSource(`${R}/events`);
-      for (const t of ["progress", "frame", "compare"]) es.addEventListener(t, (m) => on(JSON.parse((m as MessageEvent<string>).data) as ServerEvent));
+      for (const t of ["progress", "frame", "compare", "reload"]) es.addEventListener(t, (m) => on(JSON.parse((m as MessageEvent<string>).data) as ServerEvent));
       return () => es.close();
     },
   };

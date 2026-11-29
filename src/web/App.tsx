@@ -62,7 +62,7 @@ export function App({ repo }: { repo?: Local }) {
         setArtifacts(artifacts);
         setArtifact(artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
       })
-      .catch((e: Error) => setError({ title: "The studio server did not answer", text: e.message }));
+      .catch((e: Error & { status?: number }) => (e.status === 401 ? location.assign("/") : setError({ title: "The studio server did not answer", text: e.message })));
   }, []);
 
   useEffect(() => {
@@ -92,6 +92,7 @@ export function App({ repo }: { repo?: Local }) {
       })
       .catch((e: Error & { status?: number; body?: { findings?: { code: string; file: string; message: string }[] } }) => {
         if (!alive) return;
+        if (e.status === 401) return location.assign("/"); // the sign-in ended: back to the sign-in page
         const f = e.body?.findings ?? [];
         setError({ title: e.status === 422 ? "This artifact is not valid" : "Could not open the artifact", text: [e.message, ...f.slice(0, 8).map((x) => `${x.code} ${x.file} ${x.message}`)].join("\n") });
       });
@@ -111,7 +112,8 @@ export function App({ repo }: { repo?: Local }) {
       setRenders((m) => new Map([...m, ...b]));
     }, 100);
     const close = client.events((e) => {
-      if (e.type === "progress") setProgress({ done: e.done, total: e.total });
+      if (e.type === "reload") location.reload(); // the repository moved to a new tree
+      else if (e.type === "progress") setProgress({ done: e.done, total: e.total });
       else if (e.type === "frame" && e.artifact === snap.artifact.id && e.page === snap.page.id) batch.push([e.frameId, e.render]);
     });
     return () => {

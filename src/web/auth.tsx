@@ -116,6 +116,7 @@ function Home({ me, children }: { me: Me; children: (repo?: Local) => ReactNode 
         <button type="button" onClick={signOut}>Sign out</button>
       </header>
       {error && <p role="alert" className="err">{error}</p>}
+      {m && projects && !open && <p role="alert" className="err">No project {decodeURIComponent(m[1]!)}/{decodeURIComponent(m[2]!)} was found. It may not exist, or you may not be able to read it; add it below if you can.</p>}
       {open && <p role="status">{open.owner}/{open.name}: {WORDS[open.state] ?? open.state}</p>}
       {!projects || !installs ? (
         <p className="muted">Loading…</p>

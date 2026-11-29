@@ -75,7 +75,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const repoId = opts.repo?.id ?? REPO_ID;
   const db = openDb(join(opts.data, "studio.db"));
   const cs = new ContentStore(join(opts.data, "store"));
-  db.prepare("INSERT OR IGNORE INTO repos (id, owner, name, defaultBranch, private, state) VALUES (?, ?, ?, ?, 1, 'ready')").run(repoId, owner, repo, TREE);
+  db.prepare("INSERT INTO repos (id, owner, name, defaultBranch, private, state) VALUES (?, ?, ?, ?, 1, 'ready') ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, name = excluded.name").run(repoId, owner, repo, TREE);
   const renderer = opts.renderer ?? new Renderer();
   const events = new EventEmitter().setMaxListeners(0);
   const emit = (e: ServerEvent) => events.emit("e", e);
@@ -460,7 +460,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   });
 
   registerCompare({
-    app, db, cs, repoId, dir, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
+    app, db, cs, repoId, dir, hosted: !!opts.repo, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
     replan: () => (plan = planRender(dir)),
     engine: () => renderer.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),

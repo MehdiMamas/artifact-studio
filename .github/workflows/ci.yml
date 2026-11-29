@@ -39,3 +39,5 @@ jobs:
         run: npm run e4
       - name: E8, pixelmatch on 100 pairs of 2880x1800 PNGs
         run: npm run e8
+      - name: E9, hosted mode end to end
+        run: npm run e9
