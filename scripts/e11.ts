@@ -65,19 +65,21 @@ try {
   must(!/x 0, y 0/.test(await p.locator(".cmt").innerText()), "the point is not the silent 0,0");
   must((await p.locator("[data-testid=pin]").count()) === 1, "the posted comment keeps a pin marker on the canvas");
 
-  // Approving is refused with RENDER_PENDING while the commit still renders (slow on a CI runner), so wait until it has rendered.
-  for (let i = 0; i < 240; i++) {
-    const st = (await (await fetch(`${url}api/repos/local/fixture/artifacts/fixture/reviews?ref=HEAD`)).json()) as { pending?: number };
-    if (!st.pending) break;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-
   // The approve dialog counts the open comments.
   await p.getByRole("button", { name: "Review…" }).click();
   await p.getByText("1 open comment on this commit").waitFor();
   await shot(p, "approve");
-  await p.getByRole("button", { name: "Approve", exact: true }).click();
-  await p.getByRole("button", { name: /Approved at/ }).waitFor({ timeout: 60_000 });
+  // Approving is refused while the commit still renders: the dialog says so and stays open, so approve again as a user would.
+  const chip = p.getByRole("button", { name: /Approved at/ });
+  const refused = p.getByRole("dialog").getByRole("alert");
+  for (let i = 0; i < 120; i++) {
+    await p.getByRole("button", { name: "Approve", exact: true }).click();
+    await chip.or(refused).first().waitFor({ timeout: 60_000 });
+    if (await chip.isVisible()) break;
+    must(/still rendering/.test(await refused.innerText()), "a refused approval says the commit is still rendering");
+    await p.waitForTimeout(500);
+  }
+  await chip.waitFor({ timeout: 5_000 });
   must(true, "approving at HEAD shows the Approved chip");
 
   // A pixel change turns it stale; the banner opens compare with the approved commit against HEAD.

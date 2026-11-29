@@ -3,7 +3,7 @@ import type { ReviewStatus } from "../server/types.ts";
 import { json } from "./api.ts";
 import type { Client } from "./history.tsx";
 
-export interface Review { sha: string; short: string; status: ReviewStatus; review?: { sha: string; short: string; verdict: string; author?: { login: string; name?: string | null }; createdAt?: number; note?: string }; changedFrames?: string[]; pending?: number }
+export interface Review { sha: string; short: string; status: ReviewStatus; review?: { sha: string; short: string; verdict: string; author?: { login: string; name?: string | null }; createdAt?: number; note?: string }; changedFrames?: string[] }
 export interface Cmt { id: number; short: string; page: string; frame: string; anchor: { elementPath?: string; x?: number; y?: number }; body: string; author: { login: string; name?: string | null }; state: "open" | "resolved"; frameChangedSince: boolean | null }
 export interface PinMark { id: number; frame: string; x: number; y: number; open: boolean }
 const MAX_DRAFT = 4000;
