@@ -30,7 +30,7 @@ li i{font-style:normal;color:var(--muted)}
 .st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
 </style>
 </helmet>
-<div data-page="v2" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1900px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2270px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">Decisions 1 to 6 · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Decisions 1 to 6: format, rendering, canvas, Git, stack</h1>
 <p style="max-width:1050px">Each record: the problem, the options looked at, the one chosen (green), why the others lost, what the choice costs, and how it is proven before it is relied on. Versions and facts were fetched on 2026-11-28; links are on <a href="v2-Sources.dc.html">Sources</a>. Decisions 7 to 12 are on <a href="v2-Decisions2.dc.html">the following board</a>.</p>
@@ -84,7 +84,7 @@ li i{font-style:normal;color:var(--muted)}
 <li data-option data-why-not="React Flow and similar node-graph libraries are built for editable graphs with edges and bring drag behaviour that must be switched off.">Node-graph library. <i>Wrong tool.</i></li>
 </ul>
 <h3>Costs and limits</h3>
-<p>Browsers repaint large transformed layers during zoom; culling and thumbnails keep the element count under about 300 at any time. Text labels are re-laid out on zoom end, not during.</p>
+<p>Browsers repaint large transformed layers during zoom; culling and thumbnails keep the element count down. <b>As built</b>: at most 160 frames are real elements (only frames at least 120 px wide), the rest are rectangles; 300 is the E4 test ceiling for all elements in the page; max zoom is 800%. Text labels are re-laid out on zoom end, not during.</p>
 <h3>Validation</h3>
 <p>M7 benchmark on generated artifacts of 10, 100, 500, 1,000 and 5,000 frames, measured with Playwright tracing on a named mid-range laptop profile; targets on <a href="v2-Performance.dc.html">Performance</a>. If 5,000 frames misses its target, the image layer alone moves to a 2D canvas; overlays stay DOM.</p>
 </article>
@@ -140,9 +140,16 @@ li i{font-style:normal;color:var(--muted)}
 <p>M2 proves the whole path (CLI, render, serve, viewer) in one package. Before M5, a restore test: copy the SQLite file and the store folder to a clean machine and open an old comparison.</p>
 </article>
 </div>
+<h2 style="margin-top:36px">Limits and defaults As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v2-AppendixData.dc.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Render workers</td><td>4 worker slots; an idle worker polls the queue every 500 ms; at most 2 renders at once (MAX_RENDERS).</td></tr>
+<tr><td>Job retry</td><td>3 attempts; wait before a retry is 5 << attempts seconds (10 s, then 20 s); error text capped at 2,000 characters; finished jobs kept 7 days.</td></tr>
+<tr><td>SQLite</td><td>Busy timeout 5,000 ms; WAL mode (the switch retries while another process holds the lock); foreign_keys ON; synchronous NORMAL; every write transaction is BEGIN IMMEDIATE; each migration runs inside its own transaction.</td></tr>
+<tr><td>Environment defaults</td><td>STUDIO_PUBLIC_URL defaults to http://127.0.0.1:7420; GITHUB_API_URL https://api.github.com; GITHUB_WEB_URL and GITHUB_GIT_URL https://github.com; every secret has a <code>*_FILE</code> variant that reads it from a file; STUDIO_WEBHOOKS=1 turns webhooks on.</td></tr>
+</table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2270}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

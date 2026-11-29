@@ -28,7 +28,7 @@ td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top
 .z.u b{color:var(--dg-error)}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2100px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2590px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">F · Security and GitHub access · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Security: repository content is hostile until rendered to pixels</h1>
 <p style="max-width:1180px">Two things are worth stealing: private repository content (source, rendered images, comments) and the credentials that reach it (the App private key, installation tokens, user tokens, sessions, agent tokens). The design removes whole classes of attack rather than filtering them: frame HTML is never sent to a person's browser, frames run with JavaScript off and no network, and the App can only read. Decision records: <a href="v2-Decisions.dc.html">D4</a>, <a href="v2-Decisions2.dc.html">D10</a>.</p>
@@ -93,9 +93,19 @@ td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top
 <tr><td>CSRF header</td><td><code>x-studio-csrf</code> on state-changing requests.</td></tr>
 <tr><td>Webhook</td><td>Signature checked (401 <code>BAD_SIGNATURE</code>); a missing delivery id is 400 <code>NO_DELIVERY</code>.</td></tr>
 <tr><td>Stored GitHub tokens</td><td>Sealed with <code>STUDIO_TOKEN_KEY</code> (32 bytes).</td></tr></table>
+<h2 style="margin-top:36px">Sessions, cookies and tokens As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v2-AppendixData.dc.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Cookie</td><td><code>__Host-studio</code>: Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age 90 days. Idle limit 30 days, absolute limit 90 days; <code>lastSeenAt</code> refreshes only when older than 3,600 s.</td></tr>
+<tr><td>Sign-in state</td><td>Cookie <code>studio_state</code>, Path=/auth, Max-Age 600. A failed callback redirects to <code>/?auth=denied</code> or <code>/?auth=unavailable</code>.</td></tr>
+<tr><td>CSRF</td><td>Header <code>x-studio-csrf</code> is required on every request except GET and HEAD: HMAC-SHA256 of <code>csrf:&lt;hash of session id&gt;</code> with the token key.</td></tr>
+<tr><td>Seal</td><td>AES-256-GCM; stored bytes are iv (12) + tag (16) + ciphertext; key STUDIO_TOKEN_KEY (32 bytes, 64 hex or base64). Losing it signs everyone out.</td></tr>
+<tr><td>API tokens</td><td><code>ast_</code> + 32 random bytes base64url; sha256 stored; 90 days; valid only while the creator can read the repo. <code>/mcp</code> answers 501 NOT_IMPLEMENTED after authentication.</td></tr>
+<tr><td>Local mode guards</td><td>Host must be loopback (403); a POST with a foreign Origin is 403; the owner is always <code>local</code>.</td></tr>
+<tr><td>Secrets at rest</td><td>Files in <code>~/.artifact-studio/secrets</code> written under umask 077.</td></tr>
+</table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2430}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2920}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

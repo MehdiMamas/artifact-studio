@@ -31,7 +31,7 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 .dk th{border-bottom:1px solid var(--dg-line)}
 </style>
 </helmet>
-<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="plan"  style="width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1100px;padding:48px 56px;background:var(--bg);color:var(--ink)">
+<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="plan"  style="width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1398px;padding:48px 56px;background:var(--bg);color:var(--ink)">
 <p class="k">G · Proof-of-concept experiments · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Experiments that can change the plan</h1>
 
@@ -39,8 +39,8 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <table><tr><th></th><th>Question</th><th>Method</th><th>Pass</th><th>If it fails</th><th>When</th></tr>
 <tr><td>E1</td><td>Is a render the same picture every time?</td><td>Render 12 template frames 20 times each in the pinned image, on two different host machines; compare PNG SHA-256.</td><td>One hash per frame across all runs and both hosts.</td><td>Make "pixelmatch at threshold 0 finds zero changed pixels" the equality test in place of the file hash (decoded pixels, still no tolerance); record the cause (fonts, GPU raster) on <a href="v2-RenderSpec.dc.html">Rendering</a>.</td><td>M1</td></tr>
 <tr><td>E2</td><td>Does the snapshot describe the picture?</td><td>For 200 elements across the templates, draw each snapshot box over the PNG and compare with Chromium's own highlight.</td><td>Every box within 1 px.</td><td>Take boxes from <code>getBoxQuads</code> per element instead of the snapshot API; inspector ships after M3 if still off.</td><td>M1</td></tr>
-<tr><td>E3</td><td>Can the divider move without layout?</td><td>Two 2880 × 1800 images, scripted 10 s drag, Chromium trace.</td><td>No Layout event; no frame over 16 ms at 1440 × 900 at 2×.</td><td>Draw both images on one 2D canvas and repaint the cut; same behaviour, different technique.</td><td>M2</td></tr>
-<tr><td>E4</td><td>Does a plain DOM canvas hold 5,000 frames?</td><td>Generated 5,000-frame page, scripted pan and zoom path, element counter and frame times.</td><td>At most 300 elements alive; median 30 frames a second or better.</td><td>The fallback in <a href="v2-Decisions.dc.html">decision 3</a>: frame images drawn on a 2D canvas, overlays stay in the DOM.</td><td>M2, repeated in M7</td></tr>
+<tr><td>E3</td><td>Can the divider move without layout?</td><td>Two 2880 × 1800 images, scripted 10 s drag, Chromium trace.</td><td>No Layout event; no frame over 16 ms at 1440 × 900 at 2× (as built the script counts frames over 17.5 ms, because a 60 Hz frame is 16.7 ms; the cut must match the <code>at</code> parameter, and a bad <code>at</code> falls back to 50).</td><td>Draw both images on one 2D canvas and repaint the cut; same behaviour, different technique.</td><td>M2</td></tr>
+<tr><td>E4</td><td>Does a plain DOM canvas hold 5,000 frames?</td><td>Generated 5,000-frame page, scripted pan and zoom path, element counter and frame times.</td><td>At most 300 elements alive; median 30 frames a second or better; at least 50 distinct image URLs in use (as built 5,000 frames by default, E4_FRAMES, on a 10-wide grid; the run fails if any of the three is missed).</td><td>The fallback in <a href="v2-Decisions.dc.html">decision 3</a>: frame images drawn on a 2D canvas, overlays stay in the DOM.</td><td>M2, repeated in M7</td></tr>
 <tr><td>E5</td><td>Is a partial clone fast enough for old commits?</td><td>Bare <code>--filter=blob:none</code> clone of a repository with 500 commits; time <code>git cat-file --batch</code> for one artifact at 20 random commits, cold and warm.</td><td>Cold under 5 s per commit, warm under 300 ms.</td><td>Fetch blobs for the artifact root at index time (<code>git fetch</code> with a path-limited filter) so opening never waits on GitHub.</td><td>M5 (local repositories need no clone)</td></tr>
 <tr><td>E6</td><td>Is PlantUML safe and fast enough?</td><td>Pinned jar with the sandbox security profile and no network; render 20 diagrams; try <code>!include</code> of a file outside the artifact.</td><td>Under 3 s per diagram warm; the include is refused.</td><td>Keep <code>.puml</code> out of v1; diagrams are authored as SVG or HTML frames.</td><td>M1</td></tr>
 <tr><td>E7</td><td>Which MCP SDK line?</td><td>Build <code>list_frames</code> and <code>get_frame_screenshot</code> on SDK v1 and on v2; connect from two agent clients over stdio and Streamable HTTP.</td><td>Both tools work in both clients on the chosen line.</td><td>Stay on v1 (the line most clients were built against) and note the reason on <a href="v2-Mcp.dc.html">MCP tools</a>.</td><td>M4, one day</td></tr>
@@ -63,9 +63,17 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <li>Checking out commit A again and rendering gives the same PNG hashes as before.</li>
 </ul><p style="color:var(--muted)">What this does not prove: GitHub access, many users, large canvases, reviews. Those are M5 to M7. The interactive frame <a href="v2-SliderPrototype.dc.html">divider prototype</a> on this canvas is a drawing of the interaction, not this proof.</p></div></div>
 
+<h2 style="margin-top:36px">CI facts As built at 0abf5d1</h2><p>From <code>.github/workflows/ci.yml</code>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Image</td><td>mcr.microsoft.com/playwright:v1.65.1-noble-amd64, pinned by digest, run with <code>--ipc=host</code> (Chromium needs shared memory).</td></tr>
+<tr><td>Limits</td><td>timeout-minutes 15; Node 24; XDG_CACHE_HOME=/__w/.studio-cache.</td></tr>
+<tr><td>Java</td><td>Installs <code>default-jre-headless</code>; no Java version is pinned (the distro default).</td></tr>
+<tr><td>PlantUML jar cache</td><td>Path /__w/.studio-cache/artifact-studio, cache key <code>plantuml-1.2026.10</code>.</td></tr>
+<tr><td>Steps in order</td><td>typecheck, test, build, E3, E4, E8.</td></tr>
+</table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1100}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1398}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

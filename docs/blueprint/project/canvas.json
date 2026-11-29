@@ -1071,7 +1071,7 @@
    "x": 7040,
    "y": 4330,
    "w": 1400,
-   "h": 1000,
+   "h": 1394,
    "title": "F · Database schema (ER)",
    "page": "v2"
   },
@@ -1109,7 +1109,7 @@
   },
   "v2-Format.dc.html": {
    "x": 0,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
    "h": 2050,
    "title": "F · Artifact format and repository layout",
@@ -1117,7 +1117,7 @@
   },
   "v2-Manifest.dc.html": {
    "x": 1480,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
    "h": 2000,
    "title": "F · Manifest schema and sample files",
@@ -1125,31 +1125,31 @@
   },
   "v2-RenderSpec.dc.html": {
    "x": 2960,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
-   "h": 2070,
+   "h": 2656,
    "title": "F · Rendering, cache and job lifecycle",
    "page": "v2"
   },
   "v2-Diffing.dc.html": {
    "x": 4440,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
-   "h": 1830,
+   "h": 2248,
    "title": "F · Change classification and diagnostics",
    "page": "v2"
   },
   "v2-Endpoints.dc.html": {
    "x": 5920,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
-   "h": 2820,
+   "h": 3382,
    "title": "F · HTTP API contracts",
    "page": "v2"
   },
   "v2-Mcp.dc.html": {
    "x": 7400,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
    "h": 2660,
    "title": "F · MCP tool contracts",
@@ -1157,7 +1157,7 @@
   },
   "v2-Errors.dc.html": {
    "x": 8880,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
    "h": 2200,
    "title": "F · Errors, events and observability",
@@ -1165,15 +1165,15 @@
   },
   "v2-Security.dc.html": {
    "x": 10360,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
-   "h": 2430,
+   "h": 2920,
    "title": "E · Security and threat model",
    "page": "v2"
   },
   "v2-Performance.dc.html": {
    "x": 11840,
-   "y": 5450,
+   "y": 5844,
    "w": 1400,
    "h": 1450,
    "title": "F · Performance targets and measurement",
@@ -1181,7 +1181,7 @@
   },
   "v2-DesignDirection.dc.html": {
    "x": 0,
-   "y": 7900,
+   "y": 9346,
    "w": 1280,
    "h": 920,
    "title": "C · Design direction",
@@ -1189,7 +1189,7 @@
   },
   "v2-DesignTokens.dc.html": {
    "x": 1360,
-   "y": 7900,
+   "y": 9346,
    "w": 1280,
    "h": 1300,
    "title": "C · Colour tokens",
@@ -1197,7 +1197,7 @@
   },
   "v2-DesignType.dc.html": {
    "x": 2720,
-   "y": 7900,
+   "y": 9346,
    "w": 1280,
    "h": 1000,
    "title": "C · Type, spacing, icons, motion",
@@ -1205,23 +1205,23 @@
   },
   "v2-UiComponents.dc.html": {
    "x": 4080,
-   "y": 7900,
+   "y": 9346,
    "w": 1400,
-   "h": 1670,
+   "h": 2636,
    "title": "C · Components and interaction states",
    "page": "v2"
   },
   "v2-Decisions.dc.html": {
    "x": 0,
-   "y": 9690,
+   "y": 12102,
    "w": 1400,
-   "h": 1900,
+   "h": 2270,
    "title": "Decisions 1 to 6",
    "page": "v2"
   },
   "v2-Decisions2.dc.html": {
    "x": 1480,
-   "y": 9690,
+   "y": 12102,
    "w": 1400,
    "h": 2540,
    "title": "Decisions 7 to 12",
@@ -1229,7 +1229,7 @@
   },
   "v2-Plan.dc.html": {
    "x": 2960,
-   "y": 9690,
+   "y": 12102,
    "w": 1400,
    "h": 2230,
    "title": "G · Roadmap, milestones, acceptance",
@@ -1237,15 +1237,15 @@
   },
   "v2-Poc.dc.html": {
    "x": 4440,
-   "y": 9690,
+   "y": 12102,
    "w": 1280,
-   "h": 1100,
+   "h": 1398,
    "title": "G · Proof-of-concept experiments",
    "page": "v2"
   },
   "v2-Issues.dc.html": {
    "x": 5800,
-   "y": 9690,
+   "y": 12102,
    "w": 1400,
    "h": 1900,
    "title": "G · Proposed issue breakdown",
@@ -1253,15 +1253,15 @@
   },
   "v2-Deploy.dc.html": {
    "x": 7280,
-   "y": 9690,
+   "y": 12102,
    "w": 1280,
-   "h": 1670,
+   "h": 2400,
    "title": "G · Deploy, operations, cost",
    "page": "v2"
   },
   "v2-Questions.dc.html": {
    "x": 8640,
-   "y": 9690,
+   "y": 12102,
    "w": 1280,
    "h": 1340,
    "title": "Open questions and risks",
@@ -1269,15 +1269,15 @@
   },
   "v2-History.dc.html": {
    "x": 10000,
-   "y": 9690,
+   "y": 12102,
    "w": 960,
-   "h": 600,
+   "h": 690,
    "title": "History",
    "page": "v2"
   },
   "v2-Sources.dc.html": {
    "x": 11040,
-   "y": 9690,
+   "y": 12102,
    "w": 1280,
    "h": 1100,
    "title": "Research sources",
@@ -1285,7 +1285,7 @@
   },
   "v2-ScreenSignIn.dc.html": {
    "x": 0,
-   "y": 12350,
+   "y": 14762,
    "w": 1440,
    "h": 900,
    "title": "Screen · Sign in",
@@ -1294,7 +1294,7 @@
   },
   "v2-ScreenWelcome.dc.html": {
    "x": 1520,
-   "y": 12350,
+   "y": 14762,
    "w": 1440,
    "h": 900,
    "title": "Screen · Welcome",
@@ -1303,7 +1303,7 @@
   },
   "v2-ScreenConnect.dc.html": {
    "x": 3040,
-   "y": 12350,
+   "y": 14762,
    "w": 1440,
    "h": 900,
    "title": "Screen · Connect GitHub",
@@ -1312,7 +1312,7 @@
   },
   "v2-ScreenRepos.dc.html": {
    "x": 4560,
-   "y": 12350,
+   "y": 14762,
    "w": 1440,
    "h": 900,
    "title": "Screen · Choose repository",
@@ -1321,7 +1321,7 @@
   },
   "v2-ScreenReposEmpty.dc.html": {
    "x": 6080,
-   "y": 12350,
+   "y": 14762,
    "w": 1440,
    "h": 900,
    "title": "Screen · No repositories granted",
@@ -1330,7 +1330,7 @@
   },
   "v2-ScreenDashboard.dc.html": {
    "x": 7600,
-   "y": 12350,
+   "y": 14762,
    "w": 1440,
    "h": 900,
    "title": "Screen · Projects",
@@ -1339,7 +1339,7 @@
   },
   "v2-ScreenDashboardEmpty.dc.html": {
    "x": 9120,
-   "y": 12350,
+   "y": 14762,
    "w": 1440,
    "h": 900,
    "title": "Screen · Projects, empty",
@@ -1348,7 +1348,7 @@
   },
   "v2-ScreenArtifacts.dc.html": {
    "x": 10640,
-   "y": 12350,
+   "y": 14762,
    "w": 1440,
    "h": 900,
    "title": "Screen · Artifacts in a project",
@@ -1357,7 +1357,7 @@
   },
   "v2-ScreenArtifactsMissing.dc.html": {
    "x": 0,
-   "y": 13370,
+   "y": 15782,
    "w": 1440,
    "h": 900,
    "title": "Screen · No artifact in repository",
@@ -1366,7 +1366,7 @@
   },
   "v2-ScreenManifestInvalid.dc.html": {
    "x": 1520,
-   "y": 13370,
+   "y": 15782,
    "w": 1440,
    "h": 900,
    "title": "Screen · Invalid manifest",
@@ -1375,7 +1375,7 @@
   },
   "v2-ScreenCanvasLoading.dc.html": {
    "x": 3040,
-   "y": 13370,
+   "y": 15782,
    "w": 1440,
    "h": 900,
    "title": "Screen · Canvas loading",
@@ -1384,7 +1384,7 @@
   },
   "v2-ScreenCanvas.dc.html": {
    "x": 4560,
-   "y": 13370,
+   "y": 15782,
    "w": 1440,
    "h": 900,
    "title": "Screen · Canvas workspace",
@@ -1393,7 +1393,7 @@
   },
   "v2-ScreenFrameSelected.dc.html": {
    "x": 6080,
-   "y": 13370,
+   "y": 15782,
    "w": 1440,
    "h": 900,
    "title": "Screen · Frame selected",
@@ -1402,7 +1402,7 @@
   },
   "v2-ScreenSections.dc.html": {
    "x": 7600,
-   "y": 13370,
+   "y": 15782,
    "w": 1440,
    "h": 900,
    "title": "Screen · Section navigation",
@@ -1411,7 +1411,7 @@
   },
   "v2-ScreenSearch.dc.html": {
    "x": 9120,
-   "y": 13370,
+   "y": 15782,
    "w": 1440,
    "h": 900,
    "title": "Screen · Search frames",
@@ -1420,7 +1420,7 @@
   },
   "v2-ScreenCanvasLong.dc.html": {
    "x": 10640,
-   "y": 13370,
+   "y": 15782,
    "w": 1440,
    "h": 900,
    "title": "Screen · Canvas, long content",
@@ -1429,7 +1429,7 @@
   },
   "v2-ScreenPreview.dc.html": {
    "x": 0,
-   "y": 14390,
+   "y": 16802,
    "w": 1440,
    "h": 900,
    "title": "Screen · Frame preview",
@@ -1438,7 +1438,7 @@
   },
   "v2-ScreenPlay.dc.html": {
    "x": 1520,
-   "y": 14390,
+   "y": 16802,
    "w": 1440,
    "h": 900,
    "title": "Screen · Play mode",
@@ -1447,7 +1447,7 @@
   },
   "v2-ScreenInspector.dc.html": {
    "x": 3040,
-   "y": 14390,
+   "y": 16802,
    "w": 1440,
    "h": 900,
    "title": "Screen · Element inspector",
@@ -1456,7 +1456,7 @@
   },
   "v2-ScreenSource.dc.html": {
    "x": 4560,
-   "y": 14390,
+   "y": 16802,
    "w": 1440,
    "h": 900,
    "title": "Screen · Source inspector",
@@ -1465,7 +1465,7 @@
   },
   "v2-ScreenTimeline.dc.html": {
    "x": 6080,
-   "y": 14390,
+   "y": 16802,
    "w": 1440,
    "h": 900,
    "title": "Screen · Commit timeline",
@@ -1474,7 +1474,7 @@
   },
   "v2-ScreenBranches.dc.html": {
    "x": 7600,
-   "y": 14390,
+   "y": 16802,
    "w": 1440,
    "h": 900,
    "title": "Screen · Branch and version picker",
@@ -1483,7 +1483,7 @@
   },
   "v2-ScreenCompare.dc.html": {
    "x": 9120,
-   "y": 14390,
+   "y": 16802,
    "w": 1440,
    "h": 900,
    "title": "Screen · Commit comparison",
@@ -1492,7 +1492,7 @@
   },
   "v2-ScreenSlider.dc.html": {
    "x": 10640,
-   "y": 14390,
+   "y": 16802,
    "w": 1440,
    "h": 900,
    "title": "Screen · Before / after divider",
@@ -1501,7 +1501,7 @@
   },
   "v2-ScreenSliderResized.dc.html": {
    "x": 0,
-   "y": 15410,
+   "y": 17822,
    "w": 1440,
    "h": 900,
    "title": "Screen · Divider, frame size changed",
@@ -1510,7 +1510,7 @@
   },
   "v2-ScreenAdded.dc.html": {
    "x": 1520,
-   "y": 15410,
+   "y": 17822,
    "w": 1440,
    "h": 900,
    "title": "Screen · Added frame",
@@ -1519,7 +1519,7 @@
   },
   "v2-ScreenRemoved.dc.html": {
    "x": 3040,
-   "y": 15410,
+   "y": 17822,
    "w": 1440,
    "h": 900,
    "title": "Screen · Removed frame",
@@ -1528,7 +1528,7 @@
   },
   "v2-ScreenSourceDiff.dc.html": {
    "x": 4560,
-   "y": 15410,
+   "y": 17822,
    "w": 1440,
    "h": 900,
    "title": "Screen · Source diff",
@@ -1537,7 +1537,7 @@
   },
   "v2-ScreenInitialCommit.dc.html": {
    "x": 6080,
-   "y": 15410,
+   "y": 17822,
    "w": 1440,
    "h": 900,
    "title": "Screen · First commit, nothing before",
@@ -1546,7 +1546,7 @@
   },
   "v2-ScreenComments.dc.html": {
    "x": 7600,
-   "y": 15410,
+   "y": 17822,
    "w": 1440,
    "h": 900,
    "title": "Screen · Review comments",
@@ -1555,7 +1555,7 @@
   },
   "v2-ScreenCommentNew.dc.html": {
    "x": 9120,
-   "y": 15410,
+   "y": 17822,
    "w": 1440,
    "h": 900,
    "title": "Screen · New comment on an element",
@@ -1564,7 +1564,7 @@
   },
   "v2-ScreenApprove.dc.html": {
    "x": 10640,
-   "y": 15410,
+   "y": 17822,
    "w": 1440,
    "h": 900,
    "title": "Screen · Approve dialog",
@@ -1573,7 +1573,7 @@
   },
   "v2-ScreenApproved.dc.html": {
    "x": 0,
-   "y": 16430,
+   "y": 18842,
    "w": 1440,
    "h": 900,
    "title": "Screen · Approved",
@@ -1582,7 +1582,7 @@
   },
   "v2-ScreenStale.dc.html": {
    "x": 1520,
-   "y": 16430,
+   "y": 18842,
    "w": 1440,
    "h": 900,
    "title": "Screen · Stale approval",
@@ -1591,7 +1591,7 @@
   },
   "v2-ScreenRenderProgress.dc.html": {
    "x": 3040,
-   "y": 16430,
+   "y": 18842,
    "w": 1440,
    "h": 900,
    "title": "Screen · Render in progress",
@@ -1600,7 +1600,7 @@
   },
   "v2-ScreenRenderFailed.dc.html": {
    "x": 4560,
-   "y": 16430,
+   "y": 18842,
    "w": 1440,
    "h": 900,
    "title": "Screen · Render failed",
@@ -1609,7 +1609,7 @@
   },
   "v2-ScreenDenied.dc.html": {
    "x": 6080,
-   "y": 16430,
+   "y": 18842,
    "w": 1440,
    "h": 900,
    "title": "Screen · Permission denied",
@@ -1618,7 +1618,7 @@
   },
   "v2-ScreenSessionExpired.dc.html": {
    "x": 7600,
-   "y": 16430,
+   "y": 18842,
    "w": 1440,
    "h": 900,
    "title": "Screen · Session expired",
@@ -1627,7 +1627,7 @@
   },
   "v2-ScreenSettings.dc.html": {
    "x": 9120,
-   "y": 16430,
+   "y": 18842,
    "w": 1440,
    "h": 900,
    "title": "Screen · Settings",
@@ -1636,7 +1636,7 @@
   },
   "v2-ScreenSettingsAccess.dc.html": {
    "x": 10640,
-   "y": 16430,
+   "y": 18842,
    "w": 1440,
    "h": 900,
    "title": "Screen · Settings, GitHub access",
@@ -1645,7 +1645,7 @@
   },
   "v2-ScreenMobileFrames.dc.html": {
    "x": 0,
-   "y": 17450,
+   "y": 19862,
    "w": 390,
    "h": 844,
    "title": "Phone · Frames",
@@ -1654,7 +1654,7 @@
   },
   "v2-ScreenMobileChanges.dc.html": {
    "x": 470,
-   "y": 17450,
+   "y": 19862,
    "w": 390,
    "h": 844,
    "title": "Phone · Changed frames",
@@ -1663,7 +1663,7 @@
   },
   "v2-ScreenMobileSlider.dc.html": {
    "x": 940,
-   "y": 17450,
+   "y": 19862,
    "w": 390,
    "h": 844,
    "title": "Phone · Before / after divider",
@@ -1672,7 +1672,7 @@
   },
   "v2-ScreenMobileComment.dc.html": {
    "x": 1410,
-   "y": 17450,
+   "y": 19862,
    "w": 390,
    "h": 844,
    "title": "Phone · Comment and approve",
@@ -1681,7 +1681,7 @@
   },
   "v2-Appendix.dc.html": {
    "x": 0,
-   "y": 18400,
+   "y": 20826,
    "w": 1400,
    "h": 3850,
    "title": "Appendix from the repo",
@@ -1689,7 +1689,7 @@
   },
   "v2-AppendixData.dc.html": {
    "x": 1480,
-   "y": 18400,
+   "y": 20826,
    "w": 1400,
    "h": 7100,
    "title": "Appendix part 2",

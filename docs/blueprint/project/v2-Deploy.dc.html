@@ -31,7 +31,7 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 .dk th{border-bottom:1px solid var(--dg-line)}
 </style>
 </helmet>
-<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="deploy"  style="width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1150px;padding:48px 56px;background:var(--bg);color:var(--ink)">
+<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="deploy"  style="width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1880px;padding:48px 56px;background:var(--bg);color:var(--ink)">
 <p class="k">G · Deploy, operations, cost · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Deploy: self-hosted on the operator's own machine, no hosting bill</h1>
 
@@ -77,9 +77,21 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <tr><td>Polling</td><td>Each connected repository is fetched every 60 s; with webhooks on, also every 6 hours as a safety net.</td></tr>
 <tr><td>Health and logs</td><td><code>/healthz</code> answers <code>{ "ok": true }</code>; no log output (see Errors).</td></tr>
 <tr><td>Clean-up</td><td><code>studio gc --data D [--json]</code> removes unreferenced renders, store files and finished jobs; finished jobs are kept 7 days and unreferenced files get a 1 hour grace period.</td></tr></table>
+<h2 style="margin-top:36px">Operations As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v2-AppendixData.dc.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Tick</td><td>Every 60 s (setInterval, unref'd): enqueues a poll fetch per repo at priority 3, keyed per floor(t/every); every is 60 s, or 6 h when STUDIO_WEBHOOKS=1. A push webhook enqueues a fetch at priority 1.</td></tr>
+<tr><td>Purge</td><td>The tick deletes repos disconnected for more than 30 days (mirror files first, then the row) and webhook deliveries older than 7 days.</td></tr>
+<tr><td>Installation events</td><td>Delete or suspend disconnects the repos; unsuspend or created reconnects them with a fetch at priority 1.</td></tr>
+<tr><td>GitHub App creation</td><td>Redirect URL <code>&lt;address&gt;/github-app-created?code=XXXX</code> (a 404 page; the code is valid once, for 1 hour). The manifest has hook_attributes.active false and callback URL <code>/auth/github/callback</code>; permissions are contents read and metadata read.</td></tr>
+<tr><td>Secrets folder</td><td><code>~/.artifact-studio/secrets</code>, created under umask 077: private-key.pem, client-secret, webhook-secret, token-key.</td></tr>
+<tr><td>Webhooks</td><td>URL <code>&lt;address&gt;/webhooks/github</code>; GitHub must reach it, so it needs public https. Without it the 60 s poll keeps repos fresh.</td></tr>
+<tr><td>Losing STUDIO_TOKEN_KEY</td><td>Every sealed value becomes unreadable: everyone is signed out and must sign in again. Anyone holding the key plus the database can read the stored GitHub tokens.</td></tr>
+<tr><td>Cookie over http</td><td>The session cookie is Secure, which browsers accept over http only on 127.0.0.1 and localhost; any other address needs https.</td></tr>
+<tr><td>CLI exit codes</td><td>0 success. 1: validate found errors or no artifact, render had a failed frame or found nothing. 2: missing folder, bad port (not an integer 0 to 65535), config error, a non-empty fixture output folder, or no studio.db for gc. Defaults: port 7420, host 127.0.0.1, render out folder <code>renders</code>, server data <code>~/.artifact-studio/server</code>, local data <code>~/.artifact-studio/&lt;folder name&gt;-&lt;first 8 hex of sha1(path)&gt;</code>. Full list: Appendix section 11.</td></tr>
+</table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1670}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2400}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

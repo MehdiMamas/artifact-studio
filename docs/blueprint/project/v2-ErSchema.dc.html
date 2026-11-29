@@ -61,9 +61,18 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <span style="position:absolute;left:630px;top:656px;width:140px;text-align:center;font-size:10px;line-height:1.2;color:var(--muted)"><span style="background:var(--bg);padding:0 3px">1..* — 1</span></span>
 <div style="position:absolute;left:40px;top:790px;width:1320px;font-size:12px;line-height:1.45;color:var(--ink)"><table style="font-size:11.5px"><tr><th>Also in the file</th><th>Columns</th><th>Why</th></tr><tr><td>comparisons</td><td><code>repoId, pageId, baseTree, headTree, engine PK · result TEXT (JSON) · createdAt</code></td><td>Cache of a classified comparison; deleted with either side's renders.</td></tr><tr><td>webhook_deliveries</td><td><code>id TEXT PK (X-GitHub-Delivery) · receivedAt</code>; rows older than 7 days are deleted</td><td>A repeated delivery is answered 200 and ignored.</td></tr><tr><td>frame_text (FTS5)</td><td><code>renderKey UNINDEXED, title, text</code></td><td>Search over frame titles and rendered text.</td></tr><tr><td>schema_migrations</td><td><code>version INTEGER PK · appliedAt</code></td><td>Numbered SQL files in <code>core/db/migrations/</code>, applied at start-up in one transaction each.</td></tr></table><p style="margin-top:8px"><b>Access rule.</b> There are no per-row permissions in the database: every route resolves the repository first, asks "can this user read it on GitHub" (cached 60 s), and only then queries by <code>repoId</code>. Times are Unix seconds, UTC. Deleting a repository deletes its rows in every table and its clone; renders are removed by <code>studio gc</code>.</p></div>
 
+<h2 style="margin-top:36px">Database setup and sealed values As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v2-AppendixData.dc.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Open</td><td><code>new DatabaseSync(file, {timeout: 5000})</code>; the WAL switch retries while another process holds the exclusive lock; <code>PRAGMA foreign_keys=ON; synchronous=NORMAL</code>.</td></tr>
+<tr><td>Writes and migrations</td><td>Every write transaction is BEGIN IMMEDIATE; each migration runs inside a transaction.</td></tr>
+<tr><td>Jobs</td><td>3 attempts, wait <code>5 &lt;&lt; attempts</code> seconds, error text capped at 2,000 characters, finished jobs kept 7 days.</td></tr>
+<tr><td>Cascade</td><td>Foreign keys cascade in every table except <code>frame_text</code> (FTS5, no foreign key); <code>studio gc</code> cleans it.</td></tr>
+<tr><td>Sealed layout</td><td>Stored GitHub tokens: AES-256-GCM, bytes are iv (12) + auth tag (16) + ciphertext. The key is STUDIO_TOKEN_KEY, 32 bytes as 64 hex or base64.</td></tr>
+<tr><td>Session refresh</td><td><code>lastSeenAt</code> is rewritten only when older than 3,600 s.</td></tr>
+</table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1000}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1394}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

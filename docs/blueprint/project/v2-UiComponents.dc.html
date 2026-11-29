@@ -37,7 +37,7 @@ kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--b
 .li{display:flex;gap:8px;align-items:center;height:32px;padding:0 10px;border-radius:6px;font-size:13px;width:300px;box-sizing:border-box}
 </style>
 </helmet>
-<div data-page="v2" data-section="design" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1670px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="design" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2636px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">C · Components and states · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Components and their states</h1>
 <p style="max-width:1000px">Nineteen components build every screen. Each is shown in every state it can take. The web package keeps one file per component under <code style="font-family:var(--font-mono)">packages/web/src/ui/</code>; no component library is installed (reason on <a href="v2-Decisions.dc.html">Decisions 1 to 6</a>, decision 6).</p>
@@ -113,7 +113,7 @@ kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--b
 <tr><td>Commit row</td><td>Default · selected as base (A) · selected as head (B) · no artifact at this commit (dimmed, not selectable) · merge commit (two parents shown)</td></tr>
 <tr><td>Divider stage</td><td>Default 50% · dragging · keyboard focus · sizes differ · one side missing. Specified on <a href="v2-SliderPrototype.dc.html">the working prototype</a></td></tr>
 <tr><td>Minimap</td><td>Default · dragging viewport · collapsed. Frames drawn as rectangles in change colour during compare</td></tr>
-<tr><td>Zoom control</td><td>− · percentage (opens presets 25, 50, 100, 200, Fit, Selection) · +. Range 2% to 400%</td></tr>
+<tr><td>Zoom control</td><td>− · percentage (opens presets 25, 50, 100, 200, Fit, Selection) · +. Range 2% to 400% (<b>planned</b>; as built the maximum is 800% and the minimum is the smaller of 0.1% and half the fit zoom, see the as-built tables at the end of this frame)</td></tr>
 <tr><td>Inspector box overlay</td><td>Hover outline 1 px accent · selected 2 px accent with size badge · margin and padding bands on demand</td></tr>
 <tr><td>Diagnostic row</td><td>Severity (error, warning) · rule id · message with numbers · "Show on frame"</td></tr>
 <tr><td>Comment pin</td><td>Open (accent, numbered) · resolved (muted, check) · on a changed frame (amber ring, "written on a3f9c21")</td></tr>
@@ -124,7 +124,7 @@ kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--b
 <tr><td>Skeleton</td><td>Static grey blocks matching final layout; frame boxes are drawn at their manifest size before images arrive</td></tr>
 </table>
 
-<h2>Keyboard map</h2>
+<h2>Keyboard map (planned, mostly not built)</h2><p><b>Planned.</b> This table is the original design. Only the keys in "Keys as built" at the end of this frame exist in the code at 0abf5d1. Not built: Space-drag, 1 0 2, arrow selection, Tab, C, [ ], M and the Comments panel.</p>
 <table>
 <tr><th style="width:34%">Keys</th><th>Action</th></tr>
 <tr><td><kbd>Space</kbd> + drag, two-finger scroll</td><td>Pan</td></tr>
@@ -147,9 +147,33 @@ kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--b
 <p>WCAG 2.2 AA. Every action reachable by keyboard; visible 2 px focus ring; the frame list in the left rail is the non-visual equivalent of the canvas (same frames, same order, same change labels). Screenshots carry the frame title as alt text and the snapshot's accessibility tree is exposed as text in the Inspect panel. The divider is a <code style="font-family:var(--font-mono)">role="slider"</code> with <code style="font-family:var(--font-mono)">aria-valuetext</code> "42% newer commit shown". Targets 24 px minimum on desktop, 44 px on phone. Nothing depends on hover alone.</p>
 </div>
 </div>
+<h2 style="margin-top:36px">Canvas limits As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v2-AppendixData.dc.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Real DOM frames</td><td>At most 160 frames get an element (MAX_DOM), and only frames at least 120 px wide on screen (MIN_DOM_PX). The nearest to the viewport centre win; the rest that are on screen are drawn as flat rectangles. The 300 on Decisions and Performance is the E4 test ceiling for all elements in the page; 160 is the cap on frame elements.</td></tr>
+<tr><td>Zoom range</td><td>Maximum 8 (800%). Minimum is Math.min(0.001, fit/2). The label shows one decimal below 1%, else a whole percent. The buttons zoom by 1.25; Ctrl or Cmd with the wheel zooms at the pointer.</td></tr>
+<tr><td>Image tier per frame</td><td>Thumb when the frame is at most 256 device pixels wide, 1x up to its own width, else 2x.</td></tr>
+</table>
+<h2 style="margin-top:36px">Keys as built</h2><p>Keys are ignored while typing in a field or with Ctrl, Meta or Alt held (Ctrl or Cmd with K is the exception).</p>
+<table><tr><th style="width:30%">Key</th><th>Action</th></tr>
+<tr><td>F</td><td>Fit all frames (canvas focused)</td></tr>
+<tr><td>+ or =  /  -</td><td>Zoom in / out by 1.25 around the canvas centre</td></tr>
+<tr><td>Esc</td><td>Closes the innermost layer: help dialog, then Play, then Preview (the selected element is cleared first); on the canvas it deselects</td></tr>
+<tr><td>/  or  Ctrl or Cmd + K</td><td>Focus the search box</td></tr>
+<tr><td>?</td><td>Open the shortcuts dialog (it lists M, which is not built)</td></tr>
+<tr><td>Enter</td><td>Open the selected frame in Preview</td></tr>
+<tr><td>P</td><td>Toggle Play and Preview</td></tr>
+<tr><td>I  S  H</td><td>Open the Inspect, Source or History tab. There is no M key</td></tr>
+</table>
+<h2 style="margin-top:36px">Search as built</h2>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Input</td><td>Max length 100; results update 150 ms after typing stops; at most 100 hits.</td></tr>
+<tr><td>Keys</td><td>ArrowDown and ArrowUp move the active hit and wrap at the ends. Enter picks it; Ctrl, Meta or Shift with Enter also opens it. Esc clears the box and blurs it.</td></tr>
+<tr><td>Canvas marks</td><td>Hits are marked "hit"; every non-matching frame is dimmed (mark "dim").</td></tr>
+<tr><td>Footer and empty text</td><td>"N of total frames · Enter opens · Esc closes". Nothing found: "No frame matches “q”".</td></tr>
+</table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1670}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2636}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

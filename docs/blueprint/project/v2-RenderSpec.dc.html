@@ -26,7 +26,7 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 .h{font:500 11px var(--font-mono);color:var(--warn)}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2070px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2656px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">F · Rendering and diagnostics · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Rendering pipeline, snapshot, diagnostics</h1>
 <p style="max-width:1080px">One function, <code>renderFrame(source, frame) → RenderResult</code>, is used by the CLI, the server and the MCP tools. "Source" is either a commit (files read from Git objects) or the working tree (files read from disk, for work not yet committed). Job states are on <a href="v2-StateRender.dc.html">Render job states</a>; the call order on <a href="v2-SeqRender.dc.html">Sequence: render</a>.</p>
@@ -138,10 +138,9 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 <pre>data/
   studio.db                     SQLite (schema on the ER board)
   repos/&lt;repoId&gt;.git            bare partial clones (server mode only)
-  store/71/71aa….png            content-addressed, immutable
-  store/c2/c29d….json.gz
-  tmp/                          cleared on start</pre>
-<p>Files are written to <code>tmp/</code> then renamed, so a crash never leaves a partial object. Garbage collection (<code>studio gc</code>, weekly in server mode): delete store objects not referenced by any <code>renders</code> row, and <code>renders</code> rows older than 90 days whose commit is not a branch head, not part of a review and not opened in that time. Anything deleted is rebuilt on demand from Git.</p>
+  store/71/71aa… (64 hex)       content-addressed, immutable, no file extension
+  store/c2/c29d…                (<b>planned</b> showed .png and .json.gz and a tmp/ folder; neither is built)</pre>
+<p><b>Planned</b>: files are written to <code>tmp/</code> then renamed, and <code>studio gc</code> runs weekly in server mode and also deletes <code>renders</code> rows older than 90 days. <b>As built</b> none of those three is true; see the table below.</p>
 
 <h2>Batch rendering (one commit)</h2>
 <pre>renderCommit(repo, sha, artifact, page):
@@ -156,9 +155,18 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 <p>Rendering is lazy in server mode: a push only fetches and validates; frames are rendered when someone (a person or an agent) first opens that commit, except branch heads of connected artifacts, which are rendered on push so the first view is warm.</p>
 </div>
 </div>
+<h2 style="margin-top:36px">Store, gc and PlantUML As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v2-AppendixData.dc.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Store path</td><td><code>&lt;dir&gt;/&lt;first 2 hex&gt;/&lt;64 hex&gt;</code>, no extension; the hash is written <code>sha256:&lt;hex&gt;</code>. Data folder: <code>studio.db</code>, <code>repos/&lt;id&gt;.git</code> (server mode), <code>store/</code>. There is no <code>tmp/</code> folder.</td></tr>
+<tr><td>Atomic write</td><td>Temp file <code>&lt;path&gt;.&lt;12 hex&gt;.tmp</code> next to the target, then renameSync. A repeat put of the same hash touches the mtime. <code>list()</code> also returns leftover .tmp files.</td></tr>
+<tr><td>gc trigger</td><td>Only the CLI <code>studio gc --data &lt;dir&gt;</code>; no timer is built. Exit 2 when there is no <code>&lt;data&gt;/studio.db</code>.</td></tr>
+<tr><td>gc deletes</td><td>Renders with no snapshot_frames row; frame_text rows (FTS5, no foreign key) of gone renders; comparisons with an unrendered side; webhook deliveries older than 7 days; finished jobs older than 7 days; store files no row references (png, png1x, thumb, snapshot, review frames) and older than the 1 hour grace (GRACE_MS). The 90-day renders rule is not built.</td></tr>
+<tr><td>PlantUML jar</td><td>Version 1.2026.10, SHA-256 pinned. <code>STUDIO_PLANTUML_JAR</code> names a jar (not hash-checked; an error if missing); otherwise <code>$XDG_CACHE_HOME</code> or <code>~/.cache</code> plus <code>/artifact-studio/plantuml-mit-1.2026.10.jar</code>, downloaded to a .part file then renamed.</td></tr>
+<tr><td>PlantUML run</td><td><code>java -DPLANTUML_SECURITY_PROFILE=SANDBOX -Djava.awt.headless=true -jar … --svg --pipe --no-error-image</code>, 10 s timeout. The Java version is not pinned in code; CI installs the distro's default-jre-headless.</td></tr>
+</table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2070}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2656}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

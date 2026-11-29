@@ -76,7 +76,7 @@ const envList = [...env].sort();
 const usage = read("src/cli/index.ts").match(/const usage = "([^"]+)"/)[1].split("\\n").map((s) => s.trim());
 // Constants
 const consts = [];
-for (const f of ["src/core/db/jobs.ts", "src/core/db/gc.ts", "src/core/format/validate.ts", "src/core/format/scan.ts", "src/core/render/render.ts", "src/core/render/plantuml.ts", "src/core/render/snapshot.ts", "src/core/compare/compare.ts", "src/server/github/app.ts", "src/mcp/server.ts", "src/web/Canvas.tsx", "src/web/App.tsx"])
+for (const f of ["src/core/db/jobs.ts", "src/core/db/gc.ts", "src/core/format/validate.ts", "src/core/format/scan.ts", "src/core/render/render.ts", "src/core/render/plantuml.ts", "src/core/render/snapshot.ts", "src/core/compare/compare.ts", "src/server/github/app.ts", "src/mcp/server.ts", "src/web/Canvas.tsx", "src/web/App.tsx", "src/web/inspect.tsx", "src/web/compare.tsx", "src/core/store/store.ts", "src/core/db/db.ts", "src/server/github/tokens.ts", "src/server/github/webhook.ts", "src/server/app.ts"])
   lines(f).forEach((l, i) => { const m = l.match(/^(?:export )?const ([A-Z][A-Z0-9_]+) = ([^;]+);/); if (m && !m[2].startsWith("`") && m[2].length < 90) consts.push([m[1], m[2], `${f}:${i + 1}`]); });
 // MCP tools
 const tools = [...read("src/mcp/server.ts").matchAll(/tool\("([a-z_]+)", "([^"]+)"/g)].map((m) => [m[1], m[2]]);
@@ -89,6 +89,29 @@ const ci = read(".github/workflows/ci.yml").match(/STUDIO_ENGINE: (\S+)/)[1];
 const runs = [...read(".github/workflows/ci.yml").matchAll(/- run: (.+)/g)].map((m) => m[1]);
 const manifest = read("deploy/app-manifest.json");
 
+// Lines of a file matching a regex, with file:line, for sections where the value is an expression, not a const.
+const grepLines = (files, re, max = 170) => {
+  const out = [];
+  for (const f of files) lines(f).forEach((l, i) => { if (re.test(l)) out.push([`${f}:${i + 1}`, l.trim().slice(0, max)]); });
+  return out;
+};
+const defaults = grepLines(["src/core/db/jobs.ts", "src/server/github/config.ts", "src/cli/index.ts", "src/server/app.ts", "src/server/github/app.ts", "src/core/render/render.ts", "src/core/render/plantuml.ts", "src/mcp/server.ts"], /\?\? ("[^"]*"|\d|process\.env|join\()/);
+const exits = [];
+{
+  const L = lines("src/cli/index.ts");
+  L.forEach((l, i) => {
+    const m = l.match(/process\.exit\((.+?)\);/);
+    if (!m || /stop\b|=> void/.test(l)) return;
+    let ctx = "";
+    for (let j = i - 1; j >= Math.max(0, i - 4); j--) { const c = L[j].match(/console\.error\((.*)\);?\s*$/); if (c) { ctx = c[1]; break; } }
+    exits.push([`src/cli/index.ts:${i + 1}`, m[1], ctx || "end of the command"]);
+  });
+}
+const sqlite = grepLines(["src/core/db/db.ts", "src/core/db/jobs.ts"], /PRAGMA|timeout|BEGIN IMMEDIATE|KEEP_FINISHED|MAX_ATTEMPTS|<< attempts|setTimeout/);
+const keyRows = (() => { const t = read("src/web/inspect.tsx"); const s = t.indexOf("export const KEYS"); const b = t.slice(s, t.indexOf("];", s)); return [...b.matchAll(/\["([^"]+)", "([^"]+)"\]/g)].map((m) => ["help dialog (inspect.tsx KEYS)", m[1], m[2]]); })();
+const keyHandlers = grepLines(["src/web/Canvas.tsx", "src/web/App.tsx", "src/web/compare.tsx"], /e\.key ===|k === "|"iIsShH"|key\.toLowerCase/);
+const security = grepLines(["src/server/app.ts", "src/server/github/app.ts"], /Set-Cookie|Referrer-Policy|nosniff|trustProxy|bodyLimit|Content-Security|x-studio-csrf|lastSeenAt >|SameSite|421|Cache-Control/);
+const storeLines = grepLines(["src/core/store/store.ts"], /join\(|\.tmp|renameSync|slice\(0, 2\)|unlinkSync/);
 const head = read("docs/blueprint/project/v2-Errors.dc.html").split("<div data-page")[0].replace(/<title>[^<]*<\/title>/, "<title>Appendix from the repo</title>");
 const tail = (h) => `<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":${h}}}'>
 class Component extends DCLogic {
@@ -100,7 +123,7 @@ return {};
 </body>
 </html>
 `;
-const HEIGHT1 = 3850, HEIGHT2 = 7100;
+const HEIGHT1 = 3850, HEIGHT2 = 7100 + (defaults.length + exits.length + sqlite.length + keyRows.length + keyHandlers.length + security.length + storeLines.length) * 27 + 7 * 110;
 const open = (title, kicker) => `${head.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)}<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">${kicker} · v2 · created 2026-11-28 · updated 2026-11-28 · generated from commit ${sha} by docs/blueprint/gen-appendix.mjs</p>`;
 const html1 = `${open("Appendix from the repo", "Appendix part 1")}
@@ -140,7 +163,29 @@ ${rows(["Name", "Value", "Defined at"], consts.map((c) => [c[0], esc(c[1]), c[2]
 <h2>9 · Database schema (migrations)</h2>
 <pre>${esc(sql)}</pre>
 
-<h2>10 · Build, test and CI</h2>
+<h2>10 · Defaults written in code (the ?? operator)</h2>
+${rows(["Defined at", "Line"], defaults.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>11 · CLI exit codes, every process.exit in the command line</h2>
+<p>0 is success; 1 is a failed check (an error finding, a failed frame, or nothing found); 2 is a bad invocation or missing input (no such directory, bad port, bad config, non-empty fixture folder, no studio.db).</p>
+${rows(["Defined at", "Exit", "Message or context"], exits.map((d) => [d[0], esc(d[1]), `<code>${esc(d[2])}</code>`]))}
+
+<h2>12 · SQLite setup, migrations and job retry</h2>
+${rows(["Defined at", "Line"], sqlite.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>13 · Key map as built</h2>
+<p>The help dialog lists these keys; the handlers below bind them. A key in the dialog with no handler (M) is not built.</p>
+${rows(["Source", "Keys", "Action"], keyRows.map((d) => [d[0], esc(d[1]), esc(d[2])]))}
+${rows(["Handler at", "Line"], keyHandlers.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>14 · Headers, cookies and session rules in code</h2>
+${rows(["Defined at", "Line"], security.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>15 · Content store paths</h2>
+${rows(["Defined at", "Line"], storeLines.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>16 · Build, test and CI</h2>
+
 <p>Pinned render engine (CI image digest, also <code>STUDIO_ENGINE</code>): <code>${esc(ci)}</code>. CI steps in order: ${runs.map((r) => `<code>${esc(r)}</code>`).join(", ")}.</p>
 ${rows(["npm script", "Command"], scripts.map((s) => [s[0], esc(s[1])]))}
 ${rows(["Package", "Version"], deps.map((d) => [d[0], esc(d[1])]))}
