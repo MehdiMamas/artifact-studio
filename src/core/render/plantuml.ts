@@ -1,4 +1,5 @@
 // .puml -> SVG with the pinned PlantUML jar, SANDBOX security profile (no includes outside, no URLs).
+import { childEnv } from "../child-env.ts";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -40,7 +41,7 @@ export async function compilePuml(source: string): Promise<PumlResult> {
     const p = spawn(
       "java",
       ["-DPLANTUML_SECURITY_PROFILE=SANDBOX", "-Djava.awt.headless=true", "-jar", jar, "--svg", "--pipe", "--no-error-image"],
-      { stdio: ["pipe", "pipe", "pipe"] },
+      { stdio: ["pipe", "pipe", "pipe"], env: childEnv() },
     );
     const out: Buffer[] = [];
     const err: Buffer[] = [];

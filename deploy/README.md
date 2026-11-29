@@ -1,8 +1,108 @@
-# Server mode: your own GitHub App
+# Self-hosting
+
+Blueprint: https://claude.ai/artifact/6fwudhCLQKLUKiv2hqcKYv (boards Deploy, Deployment, Security). Two ways to run it; neither costs a hosting bill.
+
+## Docker (compose)
+
+Needs a Linux x86-64 host (the image is built for x86-64 only: the pinned render engine is an amd64 image) with Docker and Compose 2.24 or newer (`docker compose version`). The image is about 4 GB on disk; it carries the pinned render engine (the same Playwright image CI renders in), Node 24, git and the PlantUML jar. It runs as a non-root user (uid 1000) on a read-only filesystem with no capabilities, 2 GB of memory and a process cap, and keeps all data in the `studio-data` volume at `/data`.
+
+The four secrets are files in `./secrets`, mounted into the container at `/run/secrets` and read through the `*_FILE` variables. `.env` holds only the plain values. (For a quick try on your own machine you can put everything in `.env` instead; see the end of step 5.)
+
+1. Decide the public address first: `http://127.0.0.1:7420` for your own machine, or `https://<your name>` for friends (it must be https, and its DNS must point at this machine). The GitHub App is registered for that exact address, so changing it later means registering again.
+2. Get the code and build the image:
+
+   ```sh
+   git clone https://github.com/MehdiMamas/artifact-studio.git && cd artifact-studio
+   GITHUB_APP_ID=0 GITHUB_APP_CLIENT_ID=0 docker compose build
+   ```
+
+   (The two placeholder values only satisfy compose's required-variable check; the real ones come in step 4.)
+3. Register the GitHub App. Open `deploy/register-app.html` in any browser (it is a plain file, no Node needed), type your address from step 1 and press the button. If the address is on the internet, tick the webhooks box. On GitHub's page press **Create GitHub App**; GitHub then sends the browser to `<address>/github-app-created?code=XXXX`, which is a 404: copy `XXXX` from the address bar (it works once, for one hour).
+4. Turn that code into the secret files (the image already has Node; this writes `./secrets/*` and `.env`):
+
+   ```sh
+   mkdir -m 700 secrets
+   set -o pipefail   # bash or zsh: a failed curl must stop the line below, not leave an empty .env
+   curl -fsS -X POST -H "Accept: application/vnd.github+json" https://api.github.com/app-manifests/XXXX/conversions \
+     | docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD/secrets:/out" -v "$PWD/deploy/convert-app.mjs:/convert.mjs:ro" \
+         --entrypoint node artifact-studio:local /convert.mjs /out > .env.new && mv .env.new .env
+   openssl rand -hex 32 > secrets/token-key
+   chmod 644 secrets/*
+   echo "STUDIO_PUBLIC_URL=<your address from step 1>" >> .env
+   ```
+
+   You should now see `private-key.pem`, `client-secret`, `webhook-secret` and `token-key` in `secrets/`, and the App id in `.env`. The files are 0644 inside a 0700 folder so the container user can read them whoever owns them on the host; keep `./secrets` out of backups that others can read, and keep a private copy of `token-key` (stored tokens cannot be read without it).
+5. Start it and wait until it is healthy:
+
+   ```sh
+   docker compose up -d --wait
+   ```
+
+   Then `curl http://127.0.0.1:7420/healthz` answers `{"ok":true}`, and `docker compose ps` shows `healthy`. The port is published on `127.0.0.1` only (`STUDIO_BIND`); do not set it to `0.0.0.0` over plain http, because the sign-in cookie is Secure and the browser drops it. Use the Caddy example below for a public address.
+
+   Quick local route instead of secret files: put `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_PRIVATE_KEY` (PEM with newlines as `\n`) and `STUDIO_TOKEN_KEY` in `.env` and start with `docker compose -f compose.yaml -f compose.env.yaml up -d --build`. Values in the environment can be read by anyone who can run `docker inspect`, so use the files for anything shared.
+
+Logs are JSON files kept by Docker with rotation (50 MB x 5), and the container restarts unless you stop it. `docker compose down` keeps your data; **never add `-v`**, it deletes the `studio-data` volume with the database.
+
+### Public HTTPS and webhooks (optional)
+
+Friends opening your install, and push webhooks, need a public https address. Caddy is the example: point a DNS name at the machine, open ports 80 and 443, set `STUDIO_DOMAIN`, `STUDIO_PUBLIC_URL=https://<that name>` and `STUDIO_WEBHOOKS=1` in `.env`, then:
+
+```sh
+docker compose -f compose.yaml -f compose.caddy.yaml up -d --wait
+```
+
+Caddy fetches its own certificate (config in `deploy/Caddyfile`, which also limits webhook bodies to 1 MB). Any other proxy or tunnel works the same way: forward to port 7420.
+
+### Updating
+
+```sh
+git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build --wait
+```
+
+When the new version has pending migrations, or its version differs from the last one that started, the server first copies `studio.db` to `studio.db.pre-v<version>` in the data volume, then migrates; the marker moves on only after the migrations succeeded, so a failed upgrade is retried. The newest 3 copies are kept and an existing copy is never overwritten, so no manual backup is needed for an update. The version is `package.json`'s `version`, so bump it when you tag.
+
+**Roll back** after a bad update. A copy is named for the version being started and holds the data from before that version ran. So if you updated from 1.2.0 to 1.3.0 and 1.3.0 broke, the copy to restore is `studio.db.pre-v1.3.0` (the version that broke), and you then go back to the 1.2.0 code. Stop the server first; the restore runs as the container user, so the file stays owned by it:
+
+```sh
+docker compose stop studio
+docker compose run --rm --no-deps studio ls -l /data          # find studio.db.pre-v1.3.0
+docker compose run --rm --no-deps studio sh -c "rm -f /data/studio.db-wal /data/studio.db-shm && cp -a /data/studio.db.pre-v1.3.0 /data/studio.db"
+git checkout v1.2.0 && docker compose up -d --build --wait
+```
+
+Anything written after the update started is lost by this restore. The `-wal` and `-shm` files belong to the database being replaced; removing them is what keeps the old file from being mixed with newer writes.
+
+### Backup
+
+Everything worth keeping is `studio.db` in the volume (reviews, comments, sign-ins). Clones (`repos/`) and renders (`store/`) are rebuilt from Git on demand and need no backup. Take a consistent copy while it runs (it replaces an older `studio.db.bak`), then copy it to the host:
+
+```sh
+docker compose exec -T studio node dist/cli/index.js backup /data/studio.db.bak
+mkdir -p backups && docker compose cp studio:/data/studio.db.bak ./backups/studio.db.bak
+```
+
+`docker compose cp` writes the file as root on the host; that is fine for a backup. Keep `./secrets` (or `.env`) somewhere private and separate: the stored tokens cannot be read without `STUDIO_TOKEN_KEY`.
+
+**Restore** on this or a new machine (start it once so the volume exists, then): the restore container writes as the container user, so ownership is right and `docker compose cp` into the volume, which would make a root-owned file, is not used.
+
+```sh
+docker compose stop studio
+docker compose run --rm --no-deps -v "$PWD/backups:/in:ro" studio sh -c "cp /in/studio.db.bak /data/studio.db && rm -f /data/studio.db-wal /data/studio.db-shm"
+docker compose up -d --wait
+```
+
+### Without Docker (after npm publish)
+
+Not available yet: the package is not published. Once it is, `npx artifact-studio serve [folder]` runs the local viewer on `127.0.0.1` with no GitHub App.
+
+---
+
+## Server mode: your own GitHub App
 
 Each install creates its own GitHub App (there is no shared one). The App asks for read access to Contents and Metadata, and sends push events.
 
-## One-time registration (about 5 minutes)
+### One-time registration (about 5 minutes)
 
 1. Open `deploy/register-app.html` in a browser. Type your public address (`http://127.0.0.1:7420` on your own machine) and press the button. If the address is on the internet, tick the webhooks box.
 2. GitHub shows its confirmation page. Press **Create GitHub App**. GitHub then sends your browser to `<address>/github-app-created?code=XXXX`. That page is a 404; copy `XXXX` from the address bar. It works once, for one hour.

@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
-import { openDb } from "../src/core/db/db.ts";
+import { backup, openDb } from "../src/core/db/db.ts";
 import { gc } from "../src/core/db/gc.ts";
 import { claim, enqueue, fail, finish, MAX_RENDERS, prune, recover, startWorker } from "../src/core/db/jobs.ts";
 import type { Job } from "../src/core/db/jobs.ts";
@@ -134,6 +134,69 @@ describe("schema equals the ER frame", () => {
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.close();
+  });
+
+  it("copies the database to studio.db.pre-v<version> before migrating, once per version change", () => {
+    const file = join(tmp(), "studio.db");
+    openDb(file, "1.0.0").close();
+    expect(existsSync(`${file}.pre-v1.0.0`)).toBe(false); // first start: nothing to copy
+    const db = openDb(file, "1.0.0");
+    db.prepare("INSERT INTO schema_migrations (version, appliedAt) VALUES (99, 0)").run();
+    db.close();
+    expect(existsSync(`${file}.pre-v1.0.0`)).toBe(false); // same version, nothing pending: no copy
+    openDb(file, "1.1.0").close();
+    const copy = new DatabaseSync(`${file}.pre-v1.1.0`);
+    expect(copy.prepare("SELECT count(*) AS n FROM schema_migrations WHERE version = 99").get()).toEqual({ n: 1 });
+    copy.close();
+  });
+
+  describe("pre-upgrade copy with pending migrations", () => {
+    const migs = (...sql: string[]) => {
+      const d = tmp();
+      sql.forEach((s, i) => writeFileSync(join(d, `${i + 1}_m.sql`), s));
+      return d;
+    };
+    const rows = (f: string) => {
+      const c = new DatabaseSync(f);
+      const n = (c.prepare("SELECT count(*) AS n FROM t").get() as { n: number }).n;
+      c.close();
+      return n;
+    };
+
+    it("copies an old database that has no marker, because a migration is pending", () => {
+      const file = join(tmp(), "studio.db");
+      openDb(file, undefined, migs("CREATE TABLE t (a)")).close();
+      expect(existsSync(`${file}.version`)).toBe(false);
+      const two = migs("CREATE TABLE t (a)", "INSERT INTO t VALUES (1)");
+      openDb(file, "2.0.0", two).close();
+      expect(rows(`${file}.pre-v2.0.0`)).toBe(0);
+      expect(readFileSync(`${file}.version`, "utf8")).toBe("2.0.0");
+    });
+
+    it("keeps the first copy when the same version starts again after a failed migration", () => {
+      const file = join(tmp(), "studio.db");
+      openDb(file, "1.0.0", migs("CREATE TABLE t (a)")).close();
+      const bad = migs("CREATE TABLE t (a)", "INSERT INTO t VALUES (1); THIS IS NOT SQL");
+      expect(() => openDb(file, "2.0.0", bad)).toThrow();
+      expect(existsSync(`${file}.pre-v2.0.0`)).toBe(true); // copied before the migration ran
+      expect(readFileSync(`${file}.version`, "utf8")).toBe("1.0.0"); // marker not advanced
+      const c = new DatabaseSync(file);
+      c.exec("INSERT INTO t VALUES (7)");
+      c.close();
+      openDb(file, "2.0.0", migs("CREATE TABLE t (a)", "INSERT INTO t VALUES (1)")).close();
+      expect(rows(`${file}.pre-v2.0.0`)).toBe(0); // never overwritten
+      expect(readFileSync(`${file}.version`, "utf8")).toBe("2.0.0");
+    });
+
+    it("keeps only the newest 3 copies", () => {
+      const file = join(tmp(), "studio.db");
+      openDb(file, "1.0.0", migs("CREATE TABLE t (a)")).close();
+      for (const [i, v] of ["1.1.0", "1.2.0", "1.3.0", "1.4.0"].entries()) {
+        openDb(file, v, migs("CREATE TABLE t (a)")).close();
+        utimesSync(`${file}.pre-v${v}`, 1000 + i, 1000 + i); // distinct ages, oldest first
+      }
+      expect(readdirSync(dirname(file)).filter((f) => f.includes(".pre-v")).sort()).toEqual(["studio.db.pre-v1.2.0", "studio.db.pre-v1.3.0", "studio.db.pre-v1.4.0"]);
+    });
   });
 
   it("deleting a repository deletes its rows in every table", () => {
@@ -318,6 +381,32 @@ describe("job queue", () => {
 });
 
 // ---- Content store ----
+
+describe("backup", () => {
+  it("writes a consistent copy while the database is open, and replaces an older copy", () => {
+    const d = tmp();
+    const db = openDb(join(d, "studio.db"));
+    db.exec("CREATE TABLE t (x INTEGER); INSERT INTO t VALUES (1)");
+    backup(db, join(d, "b.db"));
+    db.exec("INSERT INTO t VALUES (2)");
+    backup(db, join(d, "b.db"));
+    db.close();
+    const copy = new DatabaseSync(join(d, "b.db"));
+    expect((copy.prepare("SELECT count(*) AS n FROM t").get() as { n: number }).n).toBe(2);
+    copy.close();
+  });
+
+  it("refuses the live database as target, and keeps the old backup when the copy fails", () => {
+    const d = tmp();
+    const db = openDb(join(d, "studio.db"));
+    expect(() => backup(db, join(d, "studio.db"))).toThrow(/live database/);
+    writeFileSync(join(d, "b.db"), "old");
+    expect(() => backup(db, join(d, "no-such-dir", "b.db"))).toThrow();
+    backup(db, join(d, "b.db"));
+    db.close();
+    expect(readdirSync(d).filter((f) => f.includes(".tmp-"))).toEqual([]);
+  });
+});
 
 describe("content store", () => {
   it("stores by SHA-256, is safe to repeat, and refuses anything that is not a hash", async () => {

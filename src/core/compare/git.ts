@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { childEnv } from "../child-env.ts";
 
 const run = promisify(execFile);
 export const WORKTREE = "WORKTREE";
@@ -20,7 +21,7 @@ export interface Commit {
 }
 
 // No user or system config: autocrlf or a pager must not change what a checkout or a diff contains.
-const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" };
+const ENV = childEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" });
 const git = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = ENV) => (await run("git", args, { cwd, env, maxBuffer: 64 * 1024 * 1024, encoding: "utf8" })).stdout;
 
 /** The top of the repository that holds dir, or undefined when dir is not in one. */
