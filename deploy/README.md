@@ -11,7 +11,7 @@ Each install creates its own GitHub App (there is no shared one). The App asks f
    ```sh
    umask 077; mkdir -p ~/.artifact-studio/secrets && cd ~/.artifact-studio/secrets
    curl -fsS -X POST -H "Accept: application/vnd.github+json" https://api.github.com/app-manifests/XXXX/conversions > app.json
-   node -e 'const a=require("./app.json"),w=require("fs").writeFileSync;w("private-key.pem",a.pem);w("client-secret",a.client_secret);w("webhook-secret",a.webhook_secret);console.log("GITHUB_APP_ID="+a.id,"GITHUB_APP_CLIENT_ID="+a.client_id)'
+   node -e 'const a=require("./app.json"),w=require("fs").writeFileSync;w("private-key.pem",a.pem);w("client-secret",a.client_secret);w("webhook-secret",a.webhook_secret||require("crypto").randomBytes(32).toString("hex"));console.log("GITHUB_APP_ID="+a.id,"GITHUB_APP_CLIENT_ID="+a.client_id)'
    node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))' > token-key
    rm app.json
    ```

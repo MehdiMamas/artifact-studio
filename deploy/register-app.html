@@ -12,12 +12,14 @@
 <script>
 const manifest = {
   name: "Artifact Studio", url: "https://github.com/MehdiMamas/artifact-studio", public: false, request_oauth_on_install: false,
-  default_permissions: { contents: "read", metadata: "read" }, default_events: ["push"],
+  default_permissions: { contents: "read", metadata: "read" },
 };
 document.getElementById("f").addEventListener("submit", () => {
   const base = document.getElementById("base").value.replace(/\/$/, "");
   const org = document.getElementById("org").value.trim();
-  const m = { ...manifest, redirect_url: base + "/github-app-created", callback_urls: [base + "/auth/github/callback"], hook_attributes: { url: base + "/webhooks/github", active: document.getElementById("hooks").checked } };
+  const m = { ...manifest, redirect_url: base + "/github-app-created", callback_urls: [base + "/auth/github/callback"] };
+  // GitHub rejects any non-public hook URL, even inactive, so a local App gets no hook block at all.
+  if (document.getElementById("hooks").checked) Object.assign(m, { default_events: ["push"], hook_attributes: { url: base + "/webhooks/github", active: true } });
   document.getElementById("m").value = JSON.stringify(m);
   document.getElementById("f").action = (org ? "https://github.com/organizations/" + encodeURIComponent(org) : "https://github.com") + "/settings/apps/new";
 });
