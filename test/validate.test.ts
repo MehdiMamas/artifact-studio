@@ -255,6 +255,8 @@ describe("hardening", () => {
     ["reference definition, remote", "[a][id]\n\n[id]: https://e.com/x\n", "V013"],
     ["reference definition, outside", "[a][id]\n\n[id]: ../../../../x.png\n", "V014"],
     ["autolink", "see <https://e.com/x>\n", "V013"],
+    ["broken link", "[gone](nope.html)\n", "V016"],
+    ["link to a file that is not a frame", "[css](../../../shared/base.css)\n", "V016"],
   ])("markdown %s gives %s", (_n, md, code) => {
     const s = sample();
     s.addFrame("frames/a.md", md);
