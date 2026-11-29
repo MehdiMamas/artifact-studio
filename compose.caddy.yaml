@@ -5,7 +5,8 @@ services:
     ports: !reset [] # only Caddy is reachable from outside
   caddy:
     image: caddy:2
-    env_file: .env
+    environment:
+      STUDIO_DOMAIN: ${STUDIO_DOMAIN:?set STUDIO_DOMAIN in .env}
     ports:
       - "80:80"
       - "443:443"
