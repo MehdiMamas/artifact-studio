@@ -150,6 +150,13 @@ describe("schema equals the ER frame", () => {
     copy.close();
   });
 
+  it("refuses two migration files with the same number instead of skipping one", () => {
+    const d = tmp();
+    writeFileSync(join(d, "002_a.sql"), "CREATE TABLE a (x)");
+    writeFileSync(join(d, "002_b.sql"), "CREATE TABLE b (x)");
+    expect(() => openDb(join(tmp(), "studio.db"), undefined, d)).toThrow(/share number 2/);
+  });
+
   describe("pre-upgrade copy with pending migrations", () => {
     const migs = (...sql: string[]) => {
       const d = tmp();

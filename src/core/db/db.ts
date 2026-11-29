@@ -87,10 +87,15 @@ function copyBeforeUpgrade(db: DatabaseSync, file: string, version: string, dir:
   for (const c of copies.slice(3)) rmSync(join(dirname(file), c.f));
 }
 
-const migrationFiles = (dir: string) =>
-  readdirSync(dir)
+const migrationFiles = (dir: string) => {
+  const files = readdirSync(dir)
     .filter((f) => /^\d+_.*\.sql$/.test(f))
     .sort((a, b) => parseInt(a) - parseInt(b));
+  // Two files with one number would apply only the first and skip the other silently (a stale build copy did that once).
+  const dup = files.find((f, i) => i > 0 && parseInt(f) === parseInt(files[i - 1] ?? ""));
+  if (dup) throw new Error(`two migrations share number ${parseInt(dup)} in ${dir}; remove the stale one (rebuild clears dist)`);
+  return files;
+};
 
 export function migrate(db: DatabaseSync, dir = MIGRATIONS): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, appliedAt INTEGER NOT NULL)");
