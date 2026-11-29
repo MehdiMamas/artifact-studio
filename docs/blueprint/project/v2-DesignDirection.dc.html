@@ -22,8 +22,8 @@ th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-
 td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
 </style>
 </helmet>
-<div data-page="v2" data-section="design" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1280px;min-height:920px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
-<p class="k">C · Design direction · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<div data-page="v2" data-section="design" data-created="2026-11-28" data-updated="2026-11-29" data-status="in-progress" style="width:1280px;min-height:920px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">C · Design direction · v2 · created 2026-11-28 · updated 2026-11-29</p>
 <h1>The chrome stays quiet so the blueprint is the loudest thing on screen</h1>
 <p data-palette-source="docs/blueprint/tokens.css">Palette and type from: <b>docs/blueprint/tokens.css (until M8; then artifact-studio-blueprint/shared/tokens.css)</b>. The product has no code yet, so this file is created with the blueprint and becomes the token file the web app imports unchanged (<code style="font-family:var(--font-mono)">packages/web/src/tokens.css</code>). This is a new look chosen for this product, not the look of any other app.</p>
 
@@ -49,7 +49,7 @@ td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top
 <tr><td>Gradients, glass, coloured panel backgrounds</td><td>They compete with frame content and age quickly.</td></tr>
 <tr><td>Big numbers and hero cards on the dashboard</td><td>The dashboard is a list of repositories; nothing there needs a headline figure.</td></tr>
 <tr><td>Icon-only toolbars</td><td>Rarely used actions (Compare, Play) carry a text label; icons alone are used only for zoom and close, with a tooltip and accessible name.</td></tr>
-<tr><td>Animation as decoration</td><td>Motion is used for three things: panel open and close (120 ms), zoom to selection (200 ms), toast in and out. All off under reduced motion. The divider itself never animates.</td></tr>
+<tr><td>Animation as decoration</td><td>Motion <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span> is used for three things: panel open and close (120 ms), zoom to selection (200 ms), toast in and out. All off under reduced motion. The divider itself never animates.</td></tr>
 <tr><td>Dark theme in version 1</td><td>One theme halves the states to design and test. The dark tokens exist for the compare stage, code and diagrams, so a later dark theme reuses them.</td></tr>
 </table>
 <h2>Voice of the interface text</h2>
