@@ -1,0 +1,206 @@
+{
+ "set": 6,
+ "sha": "69a753f",
+ "canvas": "7a97d77",
+ "results": [
+  {
+   "id": "u6-01",
+   "grade": "full"
+  },
+  {
+   "id": "u6-02",
+   "grade": "partial",
+   "kind": "canvas error",
+   "frame": "v2-CoverageBuilt",
+   "note": "Canvas says a changed pair or filter re-requests after 300 ms. Code: compare.tsx:80-97 refetches at once on a pair change (deps client, artifact, page, pair, tick; no debounce); only the server compare event is debounced 300 ms (:100-106). The 1000 ms pending retry and the \"Rendering done of total frames\" chip (:205) are right. Fix: say a pair change refetches at once and only the event is debounced 300 ms."
+  },
+  {
+   "id": "u6-03",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Diffing / v2-UiComponents",
+   "note": "Divider only for modified or resized frames present on both sides (compare.tsx:281) is on the canvas; the answer said not in canvas."
+  },
+  {
+   "id": "u6-04",
+   "grade": "partial",
+   "kind": "canvas error",
+   "frame": "v2-Diffing (Comparison canvas row), v2-UiComponents",
+   "note": "Canvas says removed frames are drawn at 60% opacity and a moved frame has a dashed outline with an arrow. Code: Canvas.tsx:126-145 gives ghost and moved frames a dashed stroke, no opacity change for removed frames (0.35 is dim only) and no arrow; compare.tsx:124 sorts removed frames last and :131 makes the ghost \"(was here)\". The taker repeated the wrong fact. Fix both boards."
+  },
+  {
+   "id": "u6-05",
+   "grade": "full"
+  },
+  {
+   "id": "u6-06",
+   "grade": "full"
+  },
+  {
+   "id": "u6-07",
+   "grade": "full"
+  },
+  {
+   "id": "u6-08",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt (cli/index.ts row)",
+   "note": "One stderr line per frame and exit 1 on a failed frame, a stopped artifact or nothing rendered (cli/index.ts:90-101) are on the canvas; the answer gave exit codes but said the line was not there."
+  },
+  {
+   "id": "u6-09",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Mcp",
+   "note": "get_link refusals (mcp/server.ts:502-503): NOT_COMMITTED also when compareBase is the working tree, and INVALID_ARGUMENT for a comment link without a frame, are on the canvas; the answer gave only the first."
+  },
+  {
+   "id": "u6-10",
+   "grade": "full"
+  },
+  {
+   "id": "u6-11",
+   "grade": "full"
+  },
+  {
+   "id": "u6-12",
+   "grade": "full"
+  },
+  {
+   "id": "u6-13",
+   "grade": "miss",
+   "kind": "taker miss",
+   "frame": "v2-Endpoints / v2-CoverageBuilt (compare.ts row)",
+   "note": "No base means the git empty tree, so all frames show as added (server/compare.ts:68, 240); on the canvas, the answer said not in canvas."
+  },
+  {
+   "id": "u6-14",
+   "grade": "full"
+  },
+  {
+   "id": "u6-15",
+   "grade": "full"
+  },
+  {
+   "id": "u6-16",
+   "grade": "full"
+  },
+  {
+   "id": "u6-17",
+   "grade": "full"
+  },
+  {
+   "id": "u6-18",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-RenderSpec",
+   "note": "renderAll chunks of 200 frames with a browser restart, every 50th frame rendered twice and a differing PNG giving D014 (render.ts:27-30, 215-226) are on the canvas; the answer gave other limits and said nothing of D014."
+  },
+  {
+   "id": "u6-19",
+   "grade": "full"
+  },
+  {
+   "id": "u6-20",
+   "grade": "full"
+  },
+  {
+   "id": "u6-21",
+   "grade": "full"
+  },
+  {
+   "id": "u6-22",
+   "grade": "full"
+  },
+  {
+   "id": "u6-23",
+   "grade": "full"
+  },
+  {
+   "id": "u6-24",
+   "grade": "full"
+  },
+  {
+   "id": "u6-25",
+   "grade": "full"
+  },
+  {
+   "id": "u6-26",
+   "grade": "full"
+  },
+  {
+   "id": "u6-27",
+   "grade": "full"
+  },
+  {
+   "id": "u6-28",
+   "grade": "full"
+  },
+  {
+   "id": "u6-29",
+   "grade": "full"
+  },
+  {
+   "id": "u6-30",
+   "grade": "full"
+  },
+  {
+   "id": "u6-31",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Deployment (CI workflows row)",
+   "note": "Triggers (push to main and every PR), read-only permissions, container, STUDIO_ENGINE digest and Node 24 are on the canvas; the answer left out the triggers, permissions and Node 24."
+  },
+  {
+   "id": "u6-32",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Deployment (CI workflows row)",
+   "note": "Manual dispatch trigger and the two identical jobs a and b whose sha256 digests the compare job checks are on the canvas; the answer gave 12 frames, 20 renders and the paths only."
+  },
+  {
+   "id": "u6-33",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-CoverageBuilt / v2-Deploy",
+   "note": "Webhooks need a public https address is on the canvas; the answer omitted it."
+  },
+  {
+   "id": "u6-34",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "v2-Deploy",
+   "note": "Key: losing the token key signs everyone out and the stored GitHub tokens can no longer be read. The canvas has the sign-out; the unreadable stored tokens are not stated."
+  },
+  {
+   "id": "u6-35",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-Deploy / deploy/README.md:8",
+   "note": "The /github-app-created?code= redirect whose code is copied into setup (deploy/README.md:8-15) is on the canvas; the answer described the manifest and secrets but not that flow."
+  },
+  {
+   "id": "u6-36",
+   "grade": "full"
+  },
+  {
+   "id": "u6-37",
+   "grade": "full"
+  },
+  {
+   "id": "u6-38",
+   "grade": "full"
+  },
+  {
+   "id": "u6-39",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "v2-AppendixKeys / v2-Diffing",
+   "note": "The class list including pending and the rule that modified is by PNG hash with no tolerance are on the canvas; the answer gave pending only in brackets and no hash rule."
+  },
+  {
+   "id": "u6-40",
+   "grade": "full"
+  }
+ ]
+}
