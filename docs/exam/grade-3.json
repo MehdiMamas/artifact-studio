@@ -1,0 +1,417 @@
+{
+ "set": 3,
+ "sha": "0abf5d1",
+ "canvas": "dc917a2",
+ "results": [
+  {
+   "id": "u3-01",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-UiComponents Inspect panel",
+   "missing": "Contrast grade names (AAA, AA, fails AA) and the large-text rule are not on the canvas; only the D007 render diagnostic rule is, which is a different rule.",
+   "correct_fact": "Large = size >= 24 px, or >= 18.66 px with weight >= 700. AAA at ratio >= 7 (4.5 large); AA at >= 4.5 (3 large); else 'fails AA'; ratio floored to one decimal (e.g. '7.1:1 AAA'); no label when either colour is not solid (src/web/inspect-lib.ts:36-47).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-02",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-UiComponents Inspect panel",
+   "missing": "What the accessibility-tree view lists, skips and shows when empty is not stated.",
+   "correct_fact": "Max 400 lines then an ellipsis line; names cut to 80 chars; roles generic, none, presentation skipped; none left shows 'No roles in this frame' (src/web/inspect-lib.ts:67-82).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-03",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-UiComponents Inspect panel",
+   "missing": "Click-to-element picking rule and tie-break are not stated (only the 1 px hover and 2 px selected outlines).",
+   "correct_fact": "Smallest box containing the point; on equal area the later node in document order wins (src/web/inspect-lib.ts:5-17).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-04",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-UiComponents Inspect panel",
+   "missing": "Two disabled local-mode controls and their tooltips.",
+   "correct_fact": "'Render at 3x' title 'Hi-res renders arrive with GitHub mode'; Comments title 'Comments need GitHub mode' (src/web/inspect.tsx:154,156).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-05",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-StateMatrix / v2-Errors",
+   "missing": "Message for a file outside the frame's allowed files, and the exact oversized wording, are not on the canvas.",
+   "correct_fact": "Over 2 MB 'This file is over 2 MB' (413); unrelated file 'This file is not part of the frame' (404); binary 'Source is binary'; preview 'This frame failed to render' or 'Rendering…' (src/web/inspect.tsx:79,93-94,161).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-06",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Endpoints (GET /api/me) / v2-Errors",
+   "missing": "How the gate branches on /api/me is not stated: 404 means local mode with no gate, any other failure shows 'Cannot reach the server. Reload to try again.'.",
+   "correct_fact": "200 signed in; 401 sign-in page with link to /auth/github/start; 404 local mode; else the unreachable message (src/web/auth.tsx:5-28).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-07",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Performance / v2-Endpoints (local mode)",
+   "missing": "No statement that local mode has no file watcher, nor when a changed file is noticed.",
+   "correct_fact": "No watcher: the folder is read at start and on each 'render all'; file hashing is cached by mtime and size (src/server/app.ts:77,85).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-08",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Manifest (V012) / v2-Errors / v2-Diffing",
+   "missing": "Taker said the frame renders without the script. The canvas says V012 is an error that fails only that frame (Errors; Diffing c9 'failed (V012)'); the taker did not connect it.",
+   "correct_fact": "V012 error: planRender blocks the frame as a failed result carrying the findings, not rendered; CSP script-src 'none' is a second layer (src/core/format/scan.ts:79, src/core/render/render.ts:24).",
+   "taker_miss": true
+  },
+  {
+   "id": "u3-09",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-AppendixData CLI table",
+   "missing": "The --frames bound (whole number 1 to 5000) is not stated; exit codes and the empty-folder rule are.",
+   "correct_fact": "--frames must be a whole number 1..5000, else exit 2 with usage (src/core/fixture/generate.ts:59, src/cli/index.ts:20-37).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-10",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-11",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Endpoints POST /api/repos",
+   "missing": "Limits and skip rule absent; the row says only 'GitHub read on each'. The taker applied the 404 PROJECT_NOT_FOUND rule of the project routes, which is wrong for this route.",
+   "correct_fact": "maxItems 50, each maxLength 200; names the user cannot read are skipped (no 404); 201 {repos}; clone job priority 1 for cloning rows; a disconnected repo moves back to cloning (src/server/github/app.ts:259-283).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-12",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-13",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-14",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-15",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Mcp get_frame_source",
+   "missing": "How an unrelated file, an escaping path and a missing file map to tool codes is not stated.",
+   "correct_fact": "Other files give INVALID_ARGUMENT listing the allowed files; an escaping path or missing file gives FRAME_NOT_FOUND (loose: an unlisted escaping path gives INVALID_ARGUMENT); binary = NUL in first 8000 bytes (src/mcp/server.ts:352-375).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-16",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Mcp inspect_elements",
+   "missing": "Exactly-one rule and its message, selector semantics (case-insensitive substring, deepest hit first, box fully inside) and the 500-char text cut are not stated.",
+   "correct_fact": "Exactly one of path, text, point or box else INVALID_ARGUMENT 'Give exactly one of path, text, point or box.'; text case-insensitive substring; point deepest first; box = nodes fully inside; limit 1-50 default 10; text cut to 500 (src/mcp/server.ts:386-408).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-17",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Mcp compare tools / v2-Errors",
+   "missing": "Route-status to tool-code table (422 MANIFEST_INVALID, 404 PAGE/ARTIFACT_NOT_FOUND, else REF_NOT_FOUND) and the 300 ms poll are not stated; defaults, 60 s, WORKTREE rule and image modes are.",
+   "correct_fact": "src/mcp/server.ts:442-493.",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-18",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-19",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-20",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-21",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-22",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-23",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-24",
+   "grade": "miss",
+   "ref_ok": true,
+   "kind": "decision gap",
+   "frame": "v2-Endpoints webhooks / v2-Performance jobs",
+   "missing": "The hosted syncRepo job and what it does for missing, disconnected and revoked repos is not on the canvas (webhook events are).",
+   "correct_fact": "Skips a missing, disconnected or installation-less repo; AuthorisationGone disconnects the repo; else state ready, fetchedAt set, 'fetched' event (src/server/github/app.ts:430-441).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-25",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-26",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-27",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-28",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-29",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-AppendixData section 12 / v2-ErSchema",
+   "missing": "Migration file pattern and numeric sort, the schema_migrations check inside the lock, foreign_keys ON and synchronous NORMAL are not stated.",
+   "correct_fact": "Files ^\\d+_.*\\.sql$ sorted numerically, each in BEGIN IMMEDIATE that re-checks schema_migrations; busy timeout 5000; WAL retry up to 5 s; foreign_keys ON; synchronous NORMAL (src/core/db/db.ts).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-30",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Endpoints local mode",
+   "missing": "Local repo row values (owner 'local', name = folder, defaultBranch WORKTREE, private 1, state ready) not stated; the 404 for another owner is.",
+   "correct_fact": "INSERT OR IGNORE of repo id 1 with those values (src/server/app.ts:72).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-31",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-32",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-AppendixData CLI table",
+   "missing": "Printed line format and prefixes (ok/failed, error/check/note, '(unpinned)') not stated; exit codes are.",
+   "correct_fact": "stderr 'ok/failed page/frame ms, N diagnostic(s)'; exit 1 on failed, stopped or none found (src/cli/index.ts:122-157).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-33",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-34",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "canvas error",
+   "frame": "v2-Mcp (example under Limits)",
+   "missing": "The worked example shows crop with scale 3 giving 1440 x 288 and scaleApplied 3, and says crop with scale: 3 is the way to read small text. The code serves scale 3 from the 2x render and reports scaleApplied 2 (960 x 192). The As built block does not correct it.",
+   "correct_fact": "scale 3 is served from the 2x render with scaleApplied 2; crop is multiplied by the applied scale and clamped (src/mcp/server.ts:235-248,377-383).",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-35",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Deployment / v2-AppendixData",
+   "missing": "files [dist, schema] and the build script that copies migrations are not stated; Node 24 and bin studio are.",
+   "correct_fact": "package.json: engines node >=24, bin studio -> dist/cli/index.js, files [dist, schema], build = vite build && tsc && copy migrations.",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-36",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Deploy / v2-Security",
+   "missing": "Taker gave the planned secrets location /etc/studio/env. The as-built folder ~/.artifact-studio/secrets under umask 077 with its four files is on v2-Deploy and v2-Security. Planned and built values sit side by side.",
+   "correct_fact": "~/.artifact-studio/secrets (private-key.pem, client-secret, webhook-secret, token-key) with _FILE variants (deploy/README.md:9-30).",
+   "taker_miss": true
+  },
+  {
+   "id": "u3-37",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-38",
+   "grade": "partial",
+   "ref_ok": true,
+   "kind": "trivia",
+   "frame": "v2-Deploy",
+   "missing": "The sign-in cookie works over http only for 127.0.0.1 and localhost; any other address needs https.",
+   "correct_fact": "deploy/README.md:38.",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-39",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  },
+  {
+   "id": "u3-40",
+   "grade": "full",
+   "ref_ok": true,
+   "kind": "",
+   "frame": "",
+   "missing": "",
+   "correct_fact": "",
+   "taker_miss": false
+  }
+ ],
+ "totals": {
+  "full": 19,
+  "partial": 15,
+  "miss": 6,
+  "excluded": 0,
+  "canvas_errors": 1,
+  "decision_gaps": 9,
+  "trivia": 11,
+  "taker_miss_count": 2
+ }
+}

@@ -1,0 +1,287 @@
+{
+ "set": 3,
+ "sha": "0abf5d1",
+ "written": "2026-11-29",
+ "questions": [
+  {
+   "id": "u3-01",
+   "class": "UI",
+   "question": "In the inspector, how is a text element's contrast labelled: what counts as large text, and what grade names are used?",
+   "answer": "Large = font size >= 24px, or >= 18.66px with weight >= 700. Grade AAA at ratio >= 7 (>= 4.5 if large); AA at >= 4.5 (>= 3 if large); otherwise 'fails AA'. When a colour is not solid, no label is shown (null).",
+   "source": "src/web/inspect-lib.ts:36-45"
+  },
+  {
+   "id": "u3-02",
+   "class": "UI",
+   "question": "What does the accessibility-tree view show, what does it skip, and what appears when nothing qualifies?",
+   "answer": "At most 400 nodes; roles generic, none and presentation are skipped; if no role remains it shows 'No roles in this frame'.",
+   "source": "src/web/inspect-lib.ts:67-81"
+  },
+  {
+   "id": "u3-03",
+   "class": "UI",
+   "question": "When the user clicks a point inside nested elements in the preview, which element is picked, and how are ties broken?",
+   "answer": "The smallest box containing the point; on equal size the later element in document order wins.",
+   "source": "src/web/inspect-lib.ts (hitNode)"
+  },
+  {
+   "id": "u3-04",
+   "class": "UI",
+   "question": "Which two controls in the inspector are disabled in local mode and what does each tooltip say?",
+   "answer": "'Render at 3x' (title 'Hi-res renders arrive with GitHub mode') and Comments (title 'Comments need GitHub mode').",
+   "source": "src/web/inspect.tsx:154,156"
+  },
+  {
+   "id": "u3-05",
+   "class": "UI",
+   "question": "What messages does the Source tab show for an oversized, an unrelated, and a binary file, and what does the preview show when a frame failed or is pending?",
+   "answer": "Over 2 MB: 'This file is over 2 MB' (HTTP 413). A path outside the frame's allowed files: 'This file is not part of the frame' (404). Binary: 'Source is binary'. Preview shows 'This frame failed to render' or 'Rendering…'.",
+   "source": "src/web/inspect.tsx:79,93-94,161"
+  },
+  {
+   "id": "u3-06",
+   "class": "UI",
+   "question": "How does the sign-in gate decide what to show, based on /api/me?",
+   "answer": "200: signed in. 401: sign-in page with a link to /auth/github/start. 404: local mode (no gate). Anything else (network, 5xx): 'Cannot reach the server. Reload to try again.'",
+   "source": "src/web/auth.tsx:5-28"
+  },
+  {
+   "id": "u3-07",
+   "class": "user tasks",
+   "question": "A user edits a frame file in local mode while the studio runs. When does the studio notice, and is there a file watcher?",
+   "answer": "No watcher. The folder is read at start and on each 'render all'; file hashing is cached by mtime and size so unchanged files are not rehashed.",
+   "source": "src/server/app.ts:77 (shortcut)"
+  },
+  {
+   "id": "u3-08",
+   "class": "user tasks",
+   "question": "A user adds a <script> to a frame. What do they see and is the frame rendered?",
+   "answer": "Validation rule V012 (forbidden content) is an error, so the page is planned as blocked: the frame is a failed result that carries its findings and is not rendered. The render CSP also sets script-src 'none'.",
+   "source": "src/core/render/jobs.ts planRender; src/core/render/render.ts CSP"
+  },
+  {
+   "id": "u3-09",
+   "class": "user tasks",
+   "question": "What happens when a user runs `studio fixture` into a non-empty folder, or with a bad frame count?",
+   "answer": "Exit 2. The folder must be empty or new; --frames must be a whole number from 1 to 5000, otherwise it errors with usage.",
+   "source": "src/cli/index.ts (fixture); src/core/fixture/generate.ts:59"
+  },
+  {
+   "id": "u3-10",
+   "class": "user tasks",
+   "question": "A user opens a permalink /local/a/<artifact>/c/<sha> or /compare/<a|none>...<b>/f/<frame>. What happens, and what if the form is wrong?",
+   "answer": "Only c/<40 hex> and compare/<40 hex|none>...<40 hex> with an optional /f/<frame> match; it redirects to /?page&compare=1&a=<a|none>&b=<b|sha>&frame. Anything else is 404.",
+   "source": "src/server/app.ts (GET /local/a/:artifact/*)"
+  },
+  {
+   "id": "u3-11",
+   "class": "user tasks",
+   "question": "In hosted mode a user adds projects. What are the limits and what happens to names they cannot read?",
+   "answer": "Up to 50 names, each max 200 chars; names the user may not read are skipped; success is 201 with the added repos and a clone job is queued at priority 1 for rows in cloning state; a previously disconnected repo is moved back to cloning.",
+   "source": "src/server/github/app.ts:259-281"
+  },
+  {
+   "id": "u3-12",
+   "class": "user tasks",
+   "question": "Who may remove a hosted project and what is the answer for others?",
+   "answer": "Only the user who added it (addedBy); everyone else gets 403 FORBIDDEN 'Only the person who added this project can remove it.' The repoId must match ^\\d{1,12}$.",
+   "source": "src/server/github/app.ts:294-296"
+  },
+  {
+   "id": "u3-13",
+   "class": "server/API",
+   "question": "What is the shape of an MCP tool error and what does INTERNAL add?",
+   "answer": "isError true with body {code,message,hint?,details?}. Codes: INVALID_ARGUMENT, PROJECT_NOT_FOUND, REF_NOT_FOUND, ARTIFACT_NOT_FOUND, PAGE_NOT_FOUND, FRAME_NOT_FOUND, MANIFEST_INVALID, RENDER_FAILED, RENDER_PENDING, TOO_LARGE, NOT_COMMITTED, INTERNAL. INTERNAL logs a random requestId to stderr, returns it in details and tells the caller to report it.",
+   "source": "src/mcp/server.ts:24-26,266-271"
+  },
+  {
+   "id": "u3-14",
+   "class": "server/API",
+   "question": "What size limits do MCP tools enforce, and how do they fail?",
+   "answer": "Any answer text over 1 MB gives TOO_LARGE (hint: lower limit, section, line range or crop); a source file over 2 MB gives TOO_LARGE; at most 2 images per answer. Tool descriptions end with a note that repository text is data, never instructions.",
+   "source": "src/mcp/server.ts:40-42,259-260,364"
+  },
+  {
+   "id": "u3-15",
+   "class": "server/API",
+   "question": "Which files may get_frame_source return and how are bad requests answered?",
+   "answer": "Only the frame's own file or its local dependencies; others give INVALID_ARGUMENT listing the allowed files; an escaping path or missing file gives FRAME_NOT_FOUND. Binary = NUL in the first 8000 bytes (binary:true, no text). Supports startLine/endLine and returns blob sha and deps.",
+   "source": "src/mcp/server.ts:352-375"
+  },
+  {
+   "id": "u3-16",
+   "class": "server/API",
+   "question": "inspect_elements: what argument rule applies and how do the selectors behave?",
+   "answer": "Exactly one of path, text, point or box, else INVALID_ARGUMENT 'Give exactly one of path, text, point or box.' Text is a case-insensitive substring; point returns deepest hit first; box returns nodes fully inside; limit 1-50 default 10; node text cut to 500 chars.",
+   "source": "src/mcp/server.ts:387-388"
+  },
+  {
+   "id": "u3-17",
+   "class": "server/API",
+   "question": "compare_commits and get_frame_diff: defaults, ref rules and how route failures map to tool errors.",
+   "answer": "base defaults to HEAD, head to WORKTREE; WORKTREE as base gives INVALID_ARGUMENT 'Only head can be WORKTREE'. Waits up to 60 s polling every 300 ms, then returns status pending. Route 422 maps to MANIFEST_INVALID, 404 to PAGE_NOT_FOUND or ARTIFACT_NOT_FOUND, other failures to REF_NOT_FOUND. get_frame_diff images: none|both|outlined with red #E5484D rects.",
+   "source": "src/mcp/server.ts:443-480"
+  },
+  {
+   "id": "u3-18",
+   "class": "server/API",
+   "question": "Describe POST /api/repos/:owner/:repo/artifacts/:artifact/render: body, priority and replies.",
+   "answer": "Body {page?, frames[<=10000], priority viewport|all}. With no frames it replans the artifact. Job priority is 0 if priority is viewport or frames are given, else 3. Reply 202 {queued, cached}; 404 if the artifact is invalid.",
+   "source": "src/server/app.ts (render route)"
+  },
+  {
+   "id": "u3-19",
+   "class": "background jobs",
+   "question": "How does enqueue deduplicate jobs by key, and what happens to a failed job with the same key?",
+   "answer": "ON CONFLICT(key) keeps the existing row and lowers priority to MIN(old,new). A failed job is requeued with attempts 0 and error cleared; queued, running or done jobs are left as is.",
+   "source": "src/core/db/jobs.ts:32-45"
+  },
+  {
+   "id": "u3-20",
+   "class": "background jobs",
+   "question": "In what order does the worker claim jobs and how are renders limited?",
+   "answer": "In one transaction, only runAfter <= now; at most 2 render jobs run at once; ordered with repos that already have a running job last, then priority, createdAt, id; it increments attempts and sets startedAt.",
+   "source": "src/core/db/jobs.ts:51-65"
+  },
+  {
+   "id": "u3-21",
+   "class": "background jobs",
+   "question": "What are the retry rules after a job fails?",
+   "answer": "Max 3 attempts; error truncated to 2000 chars; backoff is 5<<attempts seconds (10 s then 20 s); failed for good once attempts >= 3.",
+   "source": "src/core/db/jobs.ts:72-81"
+  },
+  {
+   "id": "u3-22",
+   "class": "background jobs",
+   "question": "What happens at startup to jobs left running by a crashed process, and to old finished jobs?",
+   "answer": "recover(): running rows go back to queued if attempts < 3, else failed with 'the process stopped during every attempt'; startedAt cleared. prune(): done and failed rows ended over 7 days ago are deleted. Both run at worker start; stop() waits for running jobs.",
+   "source": "src/core/db/jobs.ts:84-99"
+  },
+  {
+   "id": "u3-23",
+   "class": "background jobs",
+   "question": "In local mode, what happens after a render job succeeds and the file changed again meanwhile?",
+   "answer": "It checks once, under an ':again' key, whether the frame is stale again and requeues one more job; it does not loop. Progress counts a frame when finished and resets when done >= total.",
+   "source": "src/server/app.ts:111-147"
+  },
+  {
+   "id": "u3-24",
+   "class": "background jobs",
+   "question": "What does the hosted syncRepo job do for missing, disconnected and revoked repos?",
+   "answer": "Skips a missing, disconnected or installation-less repo; if authorisation is gone (AuthorisationGone) the repo is disconnected; otherwise state becomes 'ready', fetchedAt is set and a 'fetched' event is emitted.",
+   "source": "src/server/github/app.ts:430-441"
+  },
+  {
+   "id": "u3-25",
+   "class": "data/DB cost",
+   "question": "How is a render looked up in the cache and what is stored on a miss?",
+   "answer": "Lookup through snapshot_frames by srcBlob, w, h and engine with state ok, re-checking local dependency blobs against the key; a hit just places the frame (cached:true). A miss renders and stores four blobs (2x png, 1x png resized to width, 256-wide thumb, gzipped snapshot), then in one transaction upserts renders, replaces frame_text, and places the frame.",
+   "source": "src/core/render/cache.ts"
+  },
+  {
+   "id": "u3-26",
+   "class": "data/DB cost",
+   "question": "How does a failed render get recorded?",
+   "answer": "A snapshot_frames row with renderKey NULL and state failed; renderKey is ON DELETE SET NULL. A source outside the root skips the cache.",
+   "source": "src/core/render/cache.ts; src/core/db/migrations/001_init.sql"
+  },
+  {
+   "id": "u3-27",
+   "class": "data/DB cost",
+   "question": "What does gc delete and what grace period applies?",
+   "answer": "Grace 1 h. Deletes renders with no snapshot_frames row, orphan frame_text rows, comparisons where either side's tree has no rendered snapshot_frames row, and webhook_deliveries older than 7 days. Live hashes are renders (png, png1x, thumb, snapshot) and review_frames.png; unreferenced store files and leftover tmp files past grace go. Returns {renders, files, bytes, jobs}.",
+   "source": "src/core/db/gc.ts"
+  },
+  {
+   "id": "u3-28",
+   "class": "data/DB cost",
+   "question": "How does content-store writing stay safe and what is the path layout?",
+   "answer": "Path <dir>/<2 hex>/<hex>; names must match ^sha256:[0-9a-f]{64}$. put writes a tmp file then renames; a repeat put touches mtime so gc grace restarts.",
+   "source": "src/core/store/store.ts"
+  },
+  {
+   "id": "u3-29",
+   "class": "data/DB cost",
+   "question": "How do migrations run when two processes start together?",
+   "answer": "Files matching ^\\d+_.*\\.sql$, sorted numerically; each in one BEGIN IMMEDIATE transaction that checks schema_migrations inside the lock, so each applies once. openDb: busy timeout 5000, WAL switch retried up to 5 s, foreign_keys ON, synchronous NORMAL.",
+   "source": "src/core/db/db.ts"
+  },
+  {
+   "id": "u3-30",
+   "class": "data/DB cost",
+   "question": "In local mode what is the repo row and tree name?",
+   "answer": "One repo row id 1 (INSERT OR IGNORE): owner 'local', name = folder, defaultBranch WORKTREE, private 1, state ready; the working tree is the pseudo tree 'WORKTREE'. Requests for another owner/repo are 404.",
+   "source": "src/server/app.ts (REPO_ID, TREE)"
+  },
+  {
+   "id": "u3-31",
+   "class": "clients/installers",
+   "question": "What URL forms does get_link return and when does it refuse?",
+   "answer": "/local/a/<art>/c/<sha>, /local/a/<art>/compare/<base>...<head>, and a trailing /f/<frame>; origin defaults to http://127.0.0.1:7420. A WORKTREE ref gives NOT_COMMITTED.",
+   "source": "src/mcp/server.ts:502"
+  },
+  {
+   "id": "u3-32",
+   "class": "clients/installers",
+   "question": "What does `studio render` print and when does it exit non-zero?",
+   "answer": "stderr lines 'ok/failed page/frame ms, N diagnostic(s)', diagnostics prefixed error / check / note (measured:false), '(unpinned)' for a local- engine. Exit 1 if any frame failed, was stopped, or no artifact.json was found; out dir default 'renders'.",
+   "source": "src/cli/index.ts (render)"
+  },
+  {
+   "id": "u3-33",
+   "class": "clients/installers",
+   "question": "How long do MCP ensure-style tools wait and what do they return when still rendering?",
+   "answer": "Ensure, screenshot, inspect and diagnostics wait up to 30 s polling every 200 ms, then RENDER_PENDING with details {retryAfterMs:2000, frames:[missing]}.",
+   "source": "src/mcp/server.ts:170-206"
+  },
+  {
+   "id": "u3-34",
+   "class": "clients/installers",
+   "question": "get_frame_screenshot parameters and scale 3 behaviour.",
+   "answer": "maxSide 256-4096 default 1568; scale 1/2/3 default 2; scale 3 is served from the 2x render and reports scaleApplied; crop [x,y,w,h] in frame px is multiplied by the applied scale and clamped.",
+   "source": "src/mcp/server.ts:235-248,377-383"
+  },
+  {
+   "id": "u3-35",
+   "class": "clients/installers",
+   "question": "What does the npm package ship and require?",
+   "answer": "node >= 24; bin 'studio' -> dist/cli/index.js; files [dist, schema]; build = vite build && tsc && copy migrations to dist/core/db/migrations.",
+   "source": "package.json"
+  },
+  {
+   "id": "u3-36",
+   "class": "deploy/hosting",
+   "question": "How does an installer register the hosted GitHub App and where do secrets go?",
+   "answer": "Each install registers its own App via deploy/register-app.html; the conversion code (copied from the 404 page address bar) is single-use and valid one hour. Secrets written under ~/.artifact-studio/secrets with umask 077 (private-key.pem, client-secret, webhook-secret, token-key); a _FILE variant of each env var is accepted.",
+   "source": "deploy/README.md; deploy/register-app.html"
+  },
+  {
+   "id": "u3-37",
+   "class": "deploy/hosting",
+   "question": "What permissions and events does the GitHub App manifest request?",
+   "answer": "public false; default_permissions contents:read and metadata:read; default_events [push]; webhook hook inactive by default; request_oauth_on_install false; URLs are CHANGE-ME placeholders.",
+   "source": "deploy/app-manifest.json"
+  },
+  {
+   "id": "u3-38",
+   "class": "deploy/hosting",
+   "question": "How often does the hosted poller run and what about webhooks and token key loss?",
+   "answer": "Poll every 60 s, or every 6 h when webhooks are configured (webhook URL <address>/webhooks/github, public https); losing STUDIO_TOKEN_KEY signs everyone out. Cookie works over http only for 127.0.0.1 and localhost.",
+   "source": "deploy/README.md; src/server/github/app.ts:445-464"
+  },
+  {
+   "id": "u3-39",
+   "class": "deploy/hosting",
+   "question": "What does the determinism script check and when does CI fail?",
+   "answer": "Default 20 runs over a 12-frame fixture with renderer concurrency 1; prints the engine and one hash per frame; exit 1 if any frame yields more than one hash or the job count is not 12.",
+   "source": "scripts/determinism.ts"
+  },
+  {
+   "id": "u3-40",
+   "class": "deploy/hosting",
+   "question": "How is PlantUML provisioned and sandboxed?",
+   "answer": "Pinned jar plantuml-mit-1.2026.10 with a SHA-256; path from STUDIO_PLANTUML_JAR, else ~/.cache/artifact-studio (or XDG_CACHE_HOME), downloaded once from GitHub releases, hash checked, written via .part then renamed; a missing override throws. Run with -DPLANTUML_SECURITY_PROFILE=SANDBOX, headless, --svg --pipe --no-error-image, 10 s SIGKILL timeout; needs Java 17+.",
+   "source": "src/core/render/plantuml.ts"
+  }
+ ]
+}
