@@ -1,0 +1,287 @@
+{
+  "set": 5,
+  "sha": "4309840",
+  "written": "2026-11-29",
+  "questions": [
+    {
+      "id": "u5-01",
+      "class": "UI",
+      "question": "In the viewer, what does Esc close first, second and third, and what does it do when nothing is open?",
+      "answer": "Order: the help dialog, then Play (back to Preview), then Preview (first clears a selected element if one is chosen, otherwise closes Preview). With nothing open the global handler does nothing (the canvas clears its own selection).",
+      "source": "src/web/App.tsx:180-187"
+    },
+    {
+      "id": "u5-02",
+      "class": "UI",
+      "question": "Which keys focus the search box, open the help dialog, and open the selected frame in Preview and in Play? When are these single-key shortcuts ignored?",
+      "answer": "Ctrl/Cmd+K and '/' focus search; '?' opens help; Enter opens the selected frame in Preview (not when a button has focus and not while a mode is open); P toggles Play/Preview. Single keys are ignored while typing in a field, with Ctrl/Cmd/Alt held, or while help is open. Ctrl/Cmd+K works even while typing.",
+      "source": "src/web/App.tsx:188-206"
+    },
+    {
+      "id": "u5-03",
+      "class": "UI",
+      "question": "Which keys switch the side panel to Inspect, Source and History, and what do they do besides switch the tab?",
+      "answer": "I, S and H (either case) select the Inspect, Source and History tabs and also open the side panel if it was collapsed. They need a selected frame.",
+      "source": "src/web/App.tsx:203-206"
+    },
+    {
+      "id": "u5-04",
+      "class": "UI",
+      "question": "On the canvas, how many frames can be real DOM elements, what size must a frame be on screen to qualify, and what is the maximum zoom? What does every other frame draw as?",
+      "answer": "At most 160 DOM frames (MAX_DOM), only frames at least 120 px wide on screen (MIN_DOM_PX), max zoom 8x. Every other visible frame is a coloured rectangle on one 2D canvas.",
+      "source": "src/web/Canvas.tsx:28-30"
+    },
+    {
+      "id": "u5-05",
+      "class": "UI",
+      "question": "Which keys control canvas zoom and fit, and by what factor does a +/- press zoom?",
+      "answer": "'f' fits, '+' or '=' zooms in by 1.25 about the viewport centre, '-' zooms out by 1/1.25, Escape clears the selection. Ctrl/Cmd+wheel zooms at the pointer with factor exp(-clamp(deltaY*k,-60,60)*0.01).",
+      "source": "src/web/Canvas.tsx:228-250"
+    },
+    {
+      "id": "u5-06",
+      "class": "user tasks",
+      "question": "A user in hosted mode signs in. List the steps the server takes, including the cookies it sets and clears.",
+      "answer": "GET /auth/github/start sets studio_state (random 16 bytes; Path=/auth; HttpOnly; SameSite=Lax; Secure; Max-Age=600) and redirects to GitHub. The callback checks code, state and the cookie match (constant-time) else redirects /?auth=denied; exchanges the code, upserts the user by githubId, stores the sealed tokens, inserts a session row keyed by sha256 of a random 32-byte id, sets __Host-studio (Max-Age 90 days) and clears studio_state, redirects to /.",
+      "source": "src/server/github/app.ts:192-216"
+    },
+    {
+      "id": "u5-07",
+      "class": "user tasks",
+      "question": "What happens when sign-in fails because GitHub is down, or because GitHub no longer accepts the authorisation?",
+      "answer": "GitHub down (GithubUnavailable): redirect to /?auth=unavailable. Authorisation gone: redirect to /?auth=denied. Any other error is rethrown (500).",
+      "source": "src/server/github/app.ts:216-220"
+    },
+    {
+      "id": "u5-08",
+      "class": "user tasks",
+      "question": "A user adds repositories to the studio. What limits does POST /api/repos enforce on the request body?",
+      "answer": "Body must have fullNames: an array of at most 50 strings, each at most 200 characters; otherwise Fastify's schema validation rejects it.",
+      "source": "src/server/github/app.ts:259"
+    },
+    {
+      "id": "u5-09",
+      "class": "user tasks",
+      "question": "A user creates an agent token. What are the input limits, what do they get back, what is stored, and when does it expire?",
+      "answer": "name 1-80 chars; repoIds 1-100 integers; every repo must be connected and readable by the user (else 404). Response 201 {id, token}; token is 'ast_' + 32 random bytes, shown once; only its sha256 is stored. Expires after 90 days (TOKEN_DAYS).",
+      "source": "src/server/github/app.ts:330-346"
+    },
+    {
+      "id": "u5-10",
+      "class": "user tasks",
+      "question": "A user revokes an agent token they do not own, or one already revoked. What do they see, and does the row get deleted?",
+      "answer": "404 TOKEN_NOT_FOUND ('No such token.'); revoke only sets revokedAt WHERE id and userId match and revokedAt IS NULL, so the row stays and a second revoke is also a 404.",
+      "source": "src/server/github/app.ts:348-353"
+    },
+    {
+      "id": "u5-11",
+      "class": "server/API",
+      "question": "What does a hosted-mode request get when the Host header is not the configured public host, 127.0.0.1 or localhost?",
+      "answer": "421 with error code BAD_HOST 'Unknown host.' from an onRequest hook, which also sets CSP (default-src 'self', frame-ancestors 'none', object-src 'none', base-uri 'none'), X-Content-Type-Options nosniff and Referrer-Policy same-origin on every response.",
+      "source": "src/server/github/app.ts:93-101"
+    },
+    {
+      "id": "u5-12",
+      "class": "server/API",
+      "question": "How does hosted mode protect state-changing requests against CSRF, and what does /api/me expose for it?",
+      "answer": "Non-GET/HEAD requests need header x-studio-csrf equal to csrfOf(tokenKey, session idHash) (constant-time compare), else 403 CSRF. /api/me returns the csrf value along with login, name and avatarInitials (first letters of up to two name words, upper-case).",
+      "source": "src/server/github/app.ts:123-129,227-232"
+    },
+    {
+      "id": "u5-13",
+      "class": "server/API",
+      "question": "What does POST /mcp do in hosted mode today?",
+      "answer": "It checks a Bearer token of the form ast_[A-Za-z0-9_-]{20,100}: a bad or missing one gets 401 UNAUTHENTICATED; a valid one gets 501 NOT_IMPLEMENTED 'Hosted MCP tools are not wired yet.' (a known shortcut).",
+      "source": "src/server/github/app.ts:355-371"
+    },
+    {
+      "id": "u5-14",
+      "class": "server/API",
+      "question": "How is an agent token validated, and which repos does it grant?",
+      "answer": "Looked up by sha256; rejected if missing, revoked or expired. Each listed repo counts only while connected and the creating user can still read it on GitHub (canRead, errors treated as no). If no repo survives the token is rejected; otherwise lastUsedAt is updated.",
+      "source": "src/server/github/app.ts:355-370"
+    },
+    {
+      "id": "u5-15",
+      "class": "server/API",
+      "question": "How long is a user's repo-read permission cached, and what happens when the check says no?",
+      "answer": "60 s (ACCESS_TTL_MS), per user and repo; a clock that moved backwards counts as expired. On no, a 'revoked' event is emitted for that repo and user so open event streams get access.revoked and end.",
+      "source": "src/server/github/app.ts:22,163-173"
+    },
+    {
+      "id": "u5-16",
+      "class": "server/API",
+      "question": "What does GET /api/repos/:owner/:repo/events send and when does it close?",
+      "answer": "A text/event-stream (Cache-Control no-cache, keep-alive) beginning with ': ok'. It emits 'event: access.revoked' with {type, repoId} when that repo is revoked for this user (or repo-wide on uninstall) and then ends the stream.",
+      "source": "src/server/github/app.ts:302-314"
+    },
+    {
+      "id": "u5-17",
+      "class": "server/API",
+      "question": "How does /img/:repoId/:hash serve images and how does it validate them?",
+      "answer": "repoId must match ^\\d{1,12}$ and hash ^[0-9a-f]{64}$; the repo must be readable by the user; the PNG must belong to a render row of that repo and exist in the store, else the generic 404. Served image/png with Cache-Control private, max-age=31536000, immutable.",
+      "source": "src/server/github/app.ts:316-323"
+    },
+    {
+      "id": "u5-18",
+      "class": "background jobs",
+      "question": "How does enqueue treat a job whose key already exists, per state?",
+      "answer": "Queued, running or done: kept (a waiting one's priority becomes the smaller number). Failed: reset to queued with attempts 0, runAfter now and error and endedAt cleared.",
+      "source": "src/core/db/jobs.ts:32-43"
+    },
+    {
+      "id": "u5-19",
+      "class": "background jobs",
+      "question": "In what order does claim pick jobs, and what limits apply?",
+      "answer": "Only queued jobs with runAfter <= now; render jobs only while fewer than 2 render jobs run (MAX_RENDERS). Ordered by: repos that already have a running job last, then priority number, createdAt, id. Done in one transaction that sets running and attempts+1.",
+      "source": "src/core/db/jobs.ts:49-66"
+    },
+    {
+      "id": "u5-20",
+      "class": "background jobs",
+      "question": "How many attempts does a job get and what are the retry delays?",
+      "answer": "3 attempts (MAX_ATTEMPTS). After a failed run with attempts below 3 it is queued again with runAfter = now + (5 << attempts): 10 s after the first failure, 20 s after the second; the third failure marks it failed. Errors are cut to 2000 characters.",
+      "source": "src/core/db/jobs.ts:24,71-82"
+    },
+    {
+      "id": "u5-21",
+      "class": "background jobs",
+      "question": "If the database fails while recording a job's end, is the job run again?",
+      "answer": "No. The recording is outside the handler's try; the error is logged ('could not record the end of job') and the row stays running until recover() runs at the next worker start.",
+      "source": "src/core/db/jobs.ts:109-128"
+    },
+    {
+      "id": "u5-22",
+      "class": "background jobs",
+      "question": "How does hosted mode poll for new commits, and does that change with webhooks?",
+      "answer": "tick() runs every 60 s; it enqueues a priority-3 fetch for each ready non-local repo with key poll:<id>:<floor(now/every)>, where every is 60 s without webhooks and 6 h with STUDIO_WEBHOOKS. The key makes repeats inside the window join one job.",
+      "source": "src/server/github/app.ts:443-454"
+    },
+    {
+      "id": "u5-23",
+      "class": "background jobs",
+      "question": "When are disconnected repos purged and what else does the tick clean?",
+      "answer": "Repos disconnected more than 30 days ago (KEEP_DISCONNECTED_S) are purged: mirror files removed first, then the row (a failure is logged and retried next tick). It also deletes webhook_deliveries older than 7 days.",
+      "source": "src/server/github/app.ts:21,455-465"
+    },
+    {
+      "id": "u5-24",
+      "class": "background jobs",
+      "question": "What does a push webhook cause, and what do installation suspend/delete and unsuspend/created cause?",
+      "answer": "Push (repo is connected): a priority-1 fetch job keyed by the delivery id. installation deleted or suspend: sets deletedAt/suspendedAt, disconnects the installation's repos (event 'revoked'), forgets the cached token. unsuspend or created: clears both dates and reconnects (state ready plus a priority-1 fetch). installation_repositories removed: disconnect those repos.",
+      "source": "src/server/github/app.ts:374-420"
+    },
+    {
+      "id": "u5-25",
+      "class": "background jobs",
+      "question": "What does the gc command protect and what does it delete?",
+      "answer": "Deletes renders no snapshot frame points to, orphaned frame_text rows, comparisons whose side has no rendered frames, webhook deliveries over 7 days; then store files not referenced by renders (png, png1x, thumb, snapshot) or review_frames unless younger than 1 hour (GRACE_MS); also prunes finished jobs older than 7 days.",
+      "source": "src/core/db/gc.ts:7-45"
+    },
+    {
+      "id": "u5-26",
+      "class": "data/DB cost",
+      "question": "Where does a stored blob live and what protects against path traversal and torn writes?",
+      "answer": "<store>/<first 2 hex>/<64 hex>, address 'sha256:<hex>'. path() throws on anything not matching the hash pattern; put() writes a random-suffixed .tmp file then renames, and a repeat put touches the file mtime so gc grace keeps it.",
+      "source": "src/core/store/store.ts:11-37"
+    },
+    {
+      "id": "u5-27",
+      "class": "data/DB cost",
+      "question": "How is the schema versioned and what happens when two processes start on a fresh data folder?",
+      "answer": "Files NNN_name.sql in src/core/db/migrations, applied in numeric order, each in a transaction that first checks schema_migrations inside the write lock, so each runs once. The build copies the .sql files into dist/core/db/migrations.",
+      "source": "src/core/db/db.ts:46-60; package.json:18"
+    },
+    {
+      "id": "u5-28",
+      "class": "data/DB cost",
+      "question": "What SQLite settings does openDb apply and what is the lock-wait behaviour?",
+      "answer": "Busy timeout 5000 ms; journal_mode WAL (retried up to 5 s with 20 ms waits when 'locked/busy'), foreign_keys ON, synchronous NORMAL; then migrate.",
+      "source": "src/core/db/db.ts:25-41"
+    },
+    {
+      "id": "u5-29",
+      "class": "data/DB cost",
+      "question": "What is stored for a user's GitHub token and sessions, and what is the cost of deleting a repo?",
+      "answer": "Tokens: sealed JSON {access, refresh, expiresAt} in users.tokenEnc with the server tokenKey; sessions store only sha256 of the cookie id; agent tokens only sha256. Deleting a repo cascades to its rows in all tables with repoId (renders, snapshots, comments, reviews, jobs, comparisons).",
+      "source": "src/core/db/migrations/001_init.sql:1-60; src/server/github/app.ts:127-128"
+    },
+    {
+      "id": "u5-30",
+      "class": "data/DB cost",
+      "question": "What are the session lifetimes and when is lastSeenAt written?",
+      "answer": "Idle limit 30 days since lastSeenAt, absolute limit 90 days since createdAt; either expiry deletes the row and counts as signed out. lastSeenAt is only updated when more than 1 hour old, to avoid a write per request.",
+      "source": "src/server/github/app.ts:19-20,108-121"
+    },
+    {
+      "id": "u5-31",
+      "class": "clients/installers",
+      "question": "List the CLI commands and their flags.",
+      "answer": "validate [path] [--json] [--base <rev>]; render [path] [--out <dir>] [--json]; fixture --frames <N> [out-dir]; gc [--data <dir>] [--json]; serve [path] [--port N] [--data dir]; mcp [path] [--port N] [--data dir]; server [--port N] [--host addr] [--data dir].",
+      "source": "src/cli/index.ts:17"
+    },
+    {
+      "id": "u5-32",
+      "class": "clients/installers",
+      "question": "Where does studio serve/mcp keep its data by default, and why is the folder name hashed?",
+      "answer": "~/.artifact-studio/<basename>-<first 8 hex of sha1(absolute dir)> so two projects never share one database. Default port 7420; bad directory or port gives exit code 2 with usage.",
+      "source": "src/cli/index.ts:84-91"
+    },
+    {
+      "id": "u5-33",
+      "class": "clients/installers",
+      "question": "How does `studio mcp` keep the protocol clean and what is its known limit?",
+      "answer": "MCP runs over stdio so stdout carries only the protocol; everything else goes to stderr. It also starts the HTTP app on 127.0.0.1 for the links get_link returns. Limit: running serve and mcp on the same folder gives two writers on one database, so run only one.",
+      "source": "src/cli/index.ts:94-100"
+    },
+    {
+      "id": "u5-34",
+      "class": "clients/installers",
+      "question": "What does `studio gc` do when the data folder has no database and what does it print?",
+      "answer": "Exit code 2 with 'studio: no <data>/studio.db; give the data folder with --data.' (default folder 'data'). On success prints 'removed N render(s), N store file(s) (X.X MB), N finished job(s)' or a JSON object with --json.",
+      "source": "src/cli/index.ts:39-55"
+    },
+    {
+      "id": "u5-35",
+      "class": "clients/installers",
+      "question": "Which defaults does `studio server` use for port, host and data folder, and what stops it at start?",
+      "answer": "Port 7420, host 127.0.0.1, data folder from --data, else STUDIO_DATA, else ~/.artifact-studio/server. If loadConfig throws (missing settings) it prints the message and exits 2. SIGINT/SIGTERM close the app, worker and database then exit 0.",
+      "source": "src/cli/index.ts:58-82"
+    },
+    {
+      "id": "u5-36",
+      "class": "deploy/hosting",
+      "question": "What does the GitHub App manifest in deploy/ request?",
+      "answer": "Name Artifact Studio, public false, permissions contents read and metadata read, default event push only, request_oauth_on_install false, webhook hook inactive by default, placeholder CHANGE-ME URLs for redirect, callback (/auth/github/callback) and webhook (/webhooks/github).",
+      "source": "deploy/app-manifest.json:1-10"
+    },
+    {
+      "id": "u5-37",
+      "class": "deploy/hosting",
+      "question": "Which settings must be set to run server mode, and how are secrets supplied?",
+      "answer": "GITHUB_APP_ID, GITHUB_APP_CLIENT_ID, STUDIO_PUBLIC_URL, and the secrets private key, client secret, webhook secret and STUDIO_TOKEN_KEY, each either directly or from a file via a _FILE variable (files in ~/.artifact-studio/secrets, umask 077). STUDIO_WEBHOOKS=1 only when webhooks are ticked.",
+      "source": "deploy/README.md:5-30"
+    },
+    {
+      "id": "u5-38",
+      "class": "deploy/hosting",
+      "question": "What does CI run and in what environment?",
+      "answer": "On push to main and on PRs, read-only token, 15 min timeout, in the pinned Playwright v1.65.1 noble amd64 image (by sha256), Node 24, default-jre-headless for PlantUML, a cache keyed plantuml-1.2026.10; steps: npm ci, typecheck, test, build, then E3 (compare divider on two 2880x1800 images), E4 (viewer at 5,000 frames, stubbed renders) and E8 (pixelmatch on 100 pairs of 2880x1800 PNGs).",
+      "source": ".github/workflows/ci.yml:1-45"
+    },
+    {
+      "id": "u5-39",
+      "class": "deploy/hosting",
+      "question": "How does the determinism workflow prove renders are reproducible, and when does it run?",
+      "answer": "Two separate runners each render the same 12 frames 20 times; a frame whose hash varies fails the step; each job outputs the sha256 of its hash list and a compare job requires both digests to be non-empty and equal. Runs on manual dispatch and on push/PR touching src/core/render/**, scripts/determinism.ts, the workflow or package-lock.json.",
+      "source": ".github/workflows/determinism.yml:1-45"
+    },
+    {
+      "id": "u5-40",
+      "class": "deploy/hosting",
+      "question": "Which npm scripts exist, what does build do, and what Node version does the project need?",
+      "answer": "studio, build (vite build, tsc, copy migrations into dist), typecheck (tsc for server and for src/web), test (vitest run), fixture:repo, e3, e4, e8, screens. TypeScript is run directly by Node 24 (node src/cli/index.ts), no transpile step for the CLI.",
+      "source": "package.json:16-26"
+    }
+  ]
+}
