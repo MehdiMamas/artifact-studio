@@ -9,7 +9,8 @@ const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTE
 /** GitHub names: letters, digits, dot, dash, underscore; never starts with a dash. */
 export const NAME = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}$/;
 
-const auth = (token: string) => ["-c", `http.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`];
+/** git arguments that send the installation token with every request. */
+export const auth = (token: string) => ["-c", `http.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`];
 
 /** Clones the repository on first use, otherwise fetches every branch into it. */
 export async function sync(o: { gitBase: string; owner: string; name: string; dir: string; token: string }): Promise<void> {

@@ -13,6 +13,7 @@ import { AuthorisationGone, GithubClient, GithubUnavailable } from "./client.ts"
 import type { Fetch } from "./client.ts";
 import type { GithubConfig } from "./config.ts";
 import { csrfOf, open, random, same, seal, sha256 } from "./tokens.ts";
+import { viewers } from "./viewer.ts";
 import { verifySignature } from "./webhook.ts";
 
 export const COOKIE = "__Host-studio";
@@ -227,7 +228,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   app.get("/api/me", async (req, reply) => {
     const s = needSession(req, reply);
     if (!s) return reply;
-    return { login: s.user.login, name: s.user.name, avatarInitials: initials(s.user), csrf: csrfOf(cfg.tokenKey, s.idHash) };
+    return { login: s.user.login, name: s.user.name, avatarInitials: initials(s.user), csrf: csrfOf(cfg.tokenKey, s.idHash), installUrl: cfg.appSlug ? `${cfg.webBase}/apps/${cfg.appSlug}/installations/new` : `${cfg.webBase}/settings/installations` };
   });
 
   // ---- repositories ---------------------------------------------------------------------------------------------------------------
@@ -299,11 +300,28 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       return reply.code(204).send();
     }),
   );
+  // The viewer routes (artifacts, snapshots, renders, compare) are the local-mode ones: after the access check the request goes to the repo's own Studio.
+  const view = viewers({ data: opts.data, mirror: mirrorDir });
+  /** The repo's viewer, or undefined when the repo is not ready or has no tree on its default branch yet. */
+  const viewerOf = async (r: RepoRow) => (r.state === "ready" && r.installationId !== null ? view.get(r, await gh.installationToken(r.installationId)) : undefined);
+  const forward = (req: Req, reply: FastifyReply) =>
+    withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo), async (_s, r) => {
+      const studio = await viewerOf(r);
+      if (!studio) return err(reply, 409, "NOT_READY", "This project is still being copied from GitHub.");
+      const hasBody = req.method === "POST" && req.body !== undefined;
+      const res = await studio.app.inject({ method: req.method as "GET" | "POST", url: req.url, headers: { host: "127.0.0.1", ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(req.body) : undefined });
+      for (const h of ["content-type", "cache-control", "server-timing"]) if (res.headers[h]) reply.header(h, res.headers[h] as string);
+      return reply.code(res.statusCode).send(res.rawPayload);
+    });
+  for (const method of ["GET", "POST"] as const) for (const path of ["/api/repos/:owner/:repo/artifacts", "/api/repos/:owner/:repo/artifacts/*"]) app.route({ method, url: path, handler: forward });
   app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo/events", (req, reply) =>
-    withRepo(req, reply, () => byName(req.params.owner, req.params.repo), (s, r) => {
+    withRepo(req, reply, () => byName(req.params.owner, req.params.repo), async (s, r) => {
+      const studio = await viewerOf(r).catch(() => undefined); // a repo still cloning keeps the stream open for access.revoked only
       reply.hijack();
       reply.raw.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
       reply.raw.write(": ok\n\n");
+      const stop = studio?.subscribe((e) => reply.raw.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`));
+      req.raw.on("close", () => stop?.());
       const onRevoked = (id: number, userId?: number) => {
         if (id !== r.id || (userId !== undefined && userId !== s.user.id)) return; // a repo-wide revoke (uninstall) has no user id
         reply.raw.write(`event: access.revoked\ndata: ${JSON.stringify({ type: "access.revoked", repoId: id })}\n\n`);
@@ -314,7 +332,12 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     }),
   );
   app.get<{ Params: { repoId: string; hash: string } }>("/img/:repoId/:hash", { schema: { params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,12}$" }, hash: { type: "string", pattern: "^[0-9a-f]{64}$" } } } } }, (req, reply) =>
-    withRepo(req, reply, () => connected(Number(req.params.repoId)), (_s, r) => {
+    withRepo(req, reply, () => connected(Number(req.params.repoId)), async (_s, r) => {
+      const inner = await viewerOf(r).catch(() => undefined); // the viewer's own renders live in its store
+      if (inner) {
+        const res = await inner.app.inject({ method: "GET", url: req.url, headers: { host: "127.0.0.1" } });
+        if (res.statusCode === 200) return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(res.rawPayload);
+      }
       const row = db.prepare("SELECT png FROM renders WHERE repoId = ? AND png = ?").get(r.id, `sha256:${req.params.hash}`) as { png: string } | undefined;
       if (!row || !cs.has(row.png)) return notFound(reply);
       return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(cs.get(row.png));
@@ -467,7 +490,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   if (opts.webDir) {
     const { default: fastifyStatic } = await import("@fastify/static");
     await app.register(fastifyStatic, { root: opts.webDir, wildcard: false });
-    app.setNotFoundHandler((req, reply) => (req.method === "GET" && !req.url.startsWith("/api/") ? reply.sendFile("index.html") : err(reply, 404, "NOT_FOUND", "Not found.")));
+    app.setNotFoundHandler((req, reply) => ((req.method === "GET" || req.method === "HEAD") && !req.url.startsWith("/api/") ? reply.sendFile("index.html") : err(reply, 404, "NOT_FOUND", "Not found.")));
   }
   await app.ready();
   return {
@@ -480,6 +503,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       clearInterval(timer);
       await worker?.stop();
       await app.close();
+      await view.close();
       db.close();
     },
   };

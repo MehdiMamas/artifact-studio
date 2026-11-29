@@ -1,8 +1,12 @@
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { ArtifactRow, BranchesResponse, CommitsResponse, CompareResponse, FrameDetail, SearchResponse, ServerEvent, SnapshotResponse, SourceDiffResponse, SourceResponse } from "../server/types.ts";
 
-async function json<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+/** Hosted mode: the token /api/me gave this session; every write sends it back (local mode has none). */
+let csrf = "";
+export const setCsrf = (t: string) => (csrf = t);
+
+export async function json<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init?.method && init.method !== "GET" && csrf ? { ...init, headers: { ...init.headers, "x-studio-csrf": csrf } } : init);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error((body as { message?: string }).message ?? `${res.status}`), { status: res.status, body });
   return body as T;

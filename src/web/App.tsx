@@ -24,7 +24,8 @@ const setQuery = (o: Record<string, string | null | undefined>) => {
 };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable);
 
-export function App() {
+/** `repo` is set in hosted mode (the chosen project); local mode asks the server which folder it serves. */
+export function App({ repo }: { repo?: Local }) {
   const q0 = useMemo(query, []);
   const [local, setLocal] = useState<Local>();
   const [artifacts, setArtifacts] = useState<ArtifactRow[]>();
@@ -54,7 +55,7 @@ export function App() {
   const want = useRef<{ id: string; mode: Mode | null } | null>(q0.get("sel") ? { id: q0.get("sel")!, mode: (q0.get("mode") as Mode) || null } : null);
 
   useEffect(() => {
-    getLocal()
+    (repo ? Promise.resolve(repo) : getLocal())
       .then(async (l) => {
         setLocal(l);
         const { artifacts } = await api(l).artifacts();

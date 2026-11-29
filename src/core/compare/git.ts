@@ -118,8 +118,9 @@ export async function treeAt(root: string, sha: string, rel: string): Promise<st
   }
 }
 
-/** Writes a tree into <dir>/<tree> once; the same tree is the same folder for every commit that has it. Returns the folder. */
-export async function checkout(root: string, tree: string, dir: string): Promise<string> {
+/** Writes a tree into <dir>/<tree> once; the same tree is the same folder for every commit that has it. Returns the folder.
+ * `extra` goes before the git subcommand (a blob-less mirror needs `-c http.extraheader=…` to fetch the blobs it lacks). */
+export async function checkout(root: string, tree: string, dir: string, extra: string[] = []): Promise<string> {
   if (!/^[0-9a-f]{40,64}$/.test(tree)) throw new Error("not a tree SHA");
   const dest = join(dir, tree);
   if (existsSync(dest)) return dest;
@@ -128,9 +129,9 @@ export async function checkout(root: string, tree: string, dir: string): Promise
   const out = `${dest}.${process.pid}.tmp`;
   try {
     // A scratch index keeps the user's own index and working tree untouched.
-    const env = { ...ENV, GIT_INDEX_FILE: join(tmp, "index") };
-    await git(root, ["read-tree", tree], env);
-    await git(root, ["-c", "core.autocrlf=false", "checkout-index", "-a", `--prefix=${out.replaceAll("\\", "/")}/`], env);
+    const env = { ...ENV, GIT_INDEX_FILE: join(tmp, "index"), GIT_WORK_TREE: tmp }; // checkout-index refuses a bare repo without a work tree
+    await git(root, [...extra, "read-tree", tree], env);
+    await git(root, [...extra, "-c", "core.autocrlf=false", "checkout-index", "-a", `--prefix=${out.replaceAll("\\", "/")}/`], env);
     mkdirSync(out, { recursive: true }); // a tree with no files still gets a folder
     renameSync(out, dest);
   } catch (e) {

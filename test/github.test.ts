@@ -1,7 +1,7 @@
 // Issue #8 "done when": two-account test, bad-signature test, uninstall test. GitHub is a fake fetch; the App key is generated here; the "remote" is a local bare repo.
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -59,6 +59,7 @@ beforeAll(async () => {
   mkdirSync(work);
   git(work, "init", "-b", "main");
   writeFileSync(join(work, "a.txt"), "one");
+  cpSync("test/fixtures/valid", work, { recursive: true }); // an artifact for the hosted viewer
   git(work, "add", ".");
   git(work, "commit", "-m", "one");
   origin = slash(join(tmp, "remote/alice/art.git"));
@@ -195,6 +196,25 @@ describe("two accounts (Security frame)", () => {
     expect((await send("GET", "/api/repos/alice/art", { cookie: A.cookie })).statusCode).toBe(404);
     expect((await send("GET", "/api/me", { cookie: A.cookie })).statusCode).toBe(401); // sessions were deleted
     A = await signIn("codeA"); // sign in again for the tests below
+  });
+});
+
+describe("hosted viewer (#29)", () => {
+  const R = "/api/repos/alice/art/artifacts";
+  it("serves the artifact list and snapshot from the clone to a user who can read the repo", async () => {
+    const list = await send("GET", R, { cookie: A.cookie });
+    expect(list.statusCode).toBe(200);
+    expect(list.json<{ artifacts: { id: string; frameCount: number; valid: boolean }[] }>().artifacts[0]).toMatchObject({ id: "shop-blueprint", frameCount: 6, valid: true });
+    const snap = await send("GET", `${R}/shop-blueprint/snapshot`, { cookie: A.cookie });
+    expect(snap.statusCode).toBe(200);
+    expect(snap.json<{ repo: { id: number } }>().repo.id).toBe(100);
+  });
+  it("answers B and a signed-out request like a repo that does not exist", async () => {
+    const r = await send("GET", R, { cookie: B.cookie });
+    expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([404, "PROJECT_NOT_FOUND"]);
+    expect((await send("GET", `${R}/shop-blueprint/snapshot`, { cookie: B.cookie })).statusCode).toBe(404);
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: B.cookie, csrf: B.csrf, body: {} })).statusCode).toBe(404);
+    expect((await send("GET", R)).statusCode).toBe(401);
   });
 });
 

@@ -19,6 +19,8 @@ export interface GithubConfig {
   gitBase: string;
   /** True when the operator has set the App's webhook URL (a public HTTPS address); polling then slows to every 6 hours. */
   webhooks: boolean;
+  /** The App's URL name (github.com/apps/<slug>), for the "Install the App" link; without it the link opens the person's installations page. */
+  appSlug?: string;
 }
 
 const need = (env: NodeJS.ProcessEnv, k: string) => {
@@ -46,5 +48,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GithubConfig {
     webBase: env.GITHUB_WEB_URL ?? "https://github.com",
     gitBase: env.GITHUB_GIT_URL ?? "https://github.com",
     webhooks: env.STUDIO_WEBHOOKS === "1",
+    appSlug: env.GITHUB_APP_SLUG,
   };
 }
