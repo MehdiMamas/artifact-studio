@@ -26,7 +26,7 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 pre b{font-weight:400;color:var(--dg-muted)}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2330px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2330px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
 <p class="k">F · MCP contracts · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>MCP: how any agent reads, renders and checks its own work</h1>
 <p style="max-width:1180px">Thirteen tools, all read or render. None writes a file, commits, comments or approves: the agent edits with its own file and Git tools, then asks Artifact Studio what the result looks like. The same tool code runs in two places. <b>Local</b>: <code>studio mcp</code> over stdio, started in a repository, sees uncommitted files through the ref <code>WORKTREE</code>. <b>Server mode</b>: <code>POST /mcp</code> (Streamable HTTP) with an agent token, sees pushed commits only. Decision record: <a href="v2-Decisions2.dc.html">D8</a>.</p>
@@ -144,6 +144,11 @@ pre b{font-weight:400;color:var(--dg-muted)}
 <tr><td>Transports</td><td><code>studio mcp [dir] [--port N] [--data D]</code> speaks MCP over stdio and also starts the local viewer server on 127.0.0.1 (default port 7420; a free port if that is busy) so links from <code>get_link</code> open; stdout carries only the protocol, logs go to stderr. Server mode <code>POST /mcp</code> answers 501 until the hosted tools are wired.</td></tr>
 <tr><td>Tool error codes</td><td><code>ARTIFACT_NOT_FOUND</code>, <code>FRAME_NOT_FOUND</code>, <code>PAGE_NOT_FOUND</code>, <code>PROJECT_NOT_FOUND</code>, <code>REF_NOT_FOUND</code>, <code>MANIFEST_INVALID</code>, <code>INVALID_ARGUMENT</code>, <code>NOT_COMMITTED</code>, <code>RENDER_FAILED</code>, <code>RENDER_PENDING</code>, <code>TOO_LARGE</code>, <code>INTERNAL</code>. There is no <code>RATE_LIMITED</code> yet.</td></tr>
 <tr><td>Agent tokens</td><td>Prefix <code>ast_</code>, valid 90 days, created and revoked through <code>/api/tokens</code> (server mode).</td></tr></table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · exact messages</h2><p>Read from src/mcp and src/server/compare.ts. The full list of errors is on the Errors frame.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Refs</td><td>REF_NOT_FOUND: “This folder is not inside a git repository, so it has no commits.” (hint “Use ref WORKTREE, or commit the folder.”); “No such branch, tag or commit: X.” (hint “list_commits lists the commits.”).</td></tr>
+<tr><td>Arguments</td><td>INVALID_ARGUMENT: “Only head can be WORKTREE.”; “This folder has more than one artifact; say which.” (hint lists the artifact ids).</td></tr>
+<tr><td>Lookups</td><td>ARTIFACT_NOT_FOUND “No such artifact: X.”; PROJECT_NOT_FOUND “No such project: X.” (hint: the local studio has one project, “local”); “This folder has no artifact.” (hint “validate_artifact shows why.”).</td></tr></table>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2660}}'>

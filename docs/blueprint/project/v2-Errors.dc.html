@@ -25,14 +25,14 @@ td:first-child{font:12px/1.5 var(--font-mono);white-space:nowrap}
 pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1870px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1870px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
 <p class="k">F · Error model · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Errors: one shape, one code list, one screen each</h1>
 <p style="max-width:1180px">Three rules. A failure is as small as it can be: one bad frame never hides the other 111, one bad page never hides the artifact. Every failure the user can meet has a designed screen or banner with a next step. Nothing is retried silently for ever: each retry has a count, and the last failure is shown with the exact reason.</p>
 
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
 <div>
-<h2>HTTP error body</h2>
+<h2>HTTP error body<span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span></h2>
 <pre>HTTP/1.1 422
 Content-Type: application/json
 
@@ -61,7 +61,7 @@ Content-Type: application/json
 </div>
 </div>
 
-<h2>Code list</h2>
+<h2>Code list<span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span></h2>
 <table>
 <tr><th>Code</th><th>HTTP</th><th>Cause</th><th>What the user sees</th><th>Retry</th></tr>
 <tr><td>UNAUTHENTICATED</td><td>401</td><td>No session, session expired (30 days idle), or the GitHub authorisation was revoked</td><td><a href="v2-ScreenSessionExpired.dc.html">Session expired</a>: "Sign in again" returns to the same URL</td><td>After sign-in, the failed request is repeated once</td></tr>
@@ -86,20 +86,20 @@ Content-Type: application/json
 
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
 <div>
-<h2>Background work that fails</h2>
+<h2>Background work that fails<span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span> <span style="font:400 12px var(--font-body)">retries as built: 10 s then 20 s, 3 attempts, see the As built block</span></h2>
 <table>
 <tr><th>Job</th><th>Attempts</th><th>After the last failure</th></tr>
-<tr><td>clone, fetch</td><td>3, backoff 1 s, 4 s, 16 s</td><td>Project <code>syncState: "error"</code> with the Git message; retried on the next push or by "Retry"</td></tr>
-<tr><td>render</td><td>2 (second only after a timeout, D013, or an engine crash, D016)</td><td>Render row <code>failed</code> with diagnostics; never retried on its own again for that render key</td></tr>
-<tr><td>compare</td><td>2</td><td>Comparison shows "Could not compare" with the reason; frames are still listed by source change</td></tr>
+<tr><td>clone, fetch</td><td>Planned: 3, backoff 1 s, 4 s, 16 s. As built: 3 attempts, wait 10 s then 20 s for every job kind</td><td>Project <code>syncState: "error"</code> with the Git message; retried on the next push or by "Retry"</td></tr>
+<tr><td>render</td><td>Planned: 2 (second only after a timeout, D013, or an engine crash, D016). As built: 3 attempts, 10 s then 20 s</td><td>Render row <code>failed</code> with diagnostics; never retried on its own again for that render key</td></tr>
+<tr><td>compare</td><td>Planned: 2. As built: no compare job runs; the comparison is computed in the request and a missing render shows as pending</td><td>Comparison shows "Could not compare" with the reason; frames are still listed by source change</td></tr>
 <tr><td>webhook</td><td>GitHub redelivers; deliveries are deduplicated by <code>X-GitHub-Delivery</code></td><td>A missed push is healed by the next push, and by a fetch of every connected repository every 6 hours</td></tr>
 </table>
 <p style="margin-top:8px">Jobs that were running when the process stopped are put back to queued at start-up. The job table and its states are on <a href="v2-Performance.dc.html">Performance, cache and jobs</a>.</p>
 </div>
 <div>
-<h2>In the browser</h2>
+<h2>In the browser<span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span></h2>
 <p>A lost connection shows a thin top banner "Offline. Showing what is loaded." Images and snapshots already loaded keep working (they are immutable and cached); actions that write are disabled, not queued. A comment being typed is kept in <code>sessionStorage</code> under the frame and SHA and restored after sign-in or reload. A React error boundary around each panel shows "This panel failed to load" with "Reload panel", so a bug in the inspector never takes the canvas down.</p>
-<h2>Logging</h2>
+<h2>Logging<span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span></h2>
 <p>One JSON line per request and per job to standard output: time, level, <code>requestId</code>, route, status, duration, user id, repository id, error code. Never logged: tokens, cookies, webhook bodies, frame source, comment text. Logs rotate at 50 MB, 14 days kept. Errors with code INTERNAL also write the stack. No third-party error service in v1.</p>
 </div>
 </div>
@@ -108,6 +108,16 @@ Content-Type: application/json
 <tr><td>Validator and render codes</td><td>39 V-code messages and 22 D-code messages with their exact templates: appendix sections 3 and 4.</td></tr>
 <tr><td>Job retries</td><td>A failed job goes back to the queue after 10 s, then after 20 s; the third failed attempt (<code>MAX_ATTEMPTS = 3</code>) ends it as <code>failed</code>. A job found running at start-up counts as a failed attempt ("the process stopped during every attempt" when all three are used). Error text is cut at 2,000 characters.</td></tr>
 <tr><td>Logging</td><td>None: Fastify starts with <code>logger: false</code>. Structured logs and request ids are planned, not built.</td></tr></table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · more error facts</h2><p>Read from the code. The tables above are the design; these rows are what runs today.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Invalid manifest (screen)</td><td>The server answers 422 <code>{ error: "invalid_artifact", message: "The manifest is invalid.", findings }</code> where <code>findings</code> holds only the error-severity findings. The viewer (src/web/App.tsx:95) shows a plain error page titled <b>This artifact is not valid</b> (any other failure: <b>Could not open the artifact</b>) with the message and at most 8 lines, each <code>code file message</code>. There is no findings table, no last-valid link and no per-commit marker.</td></tr>
+<tr><td>Job retry</td><td>Every job kind: 3 attempts (<code>MAX_ATTEMPTS = 3</code>). After a failed attempt the job returns to <code>queued</code> with <code>runAfter = now + (5 &lt;&lt; attempts)</code> seconds, so 10 s after the first failure and 20 s after the second; the third failure ends it as <code>failed</code>. Error text is cut to 2,000 characters. The 1 s, 4 s, 16 s backoff above is a design and is not built.</td></tr>
+<tr><td>Cut-short run</td><td>At start-up every <code>running</code> row goes back to <code>queued</code> if attempts &lt; 3, else to <code>failed</code> with the error “the process stopped during every attempt”. The run that was cut short counts as an attempt (jobs.ts:77-85).</td></tr>
+<tr><td>Compare errors (local)</td><td>409 <code>not_a_repository</code> “This folder is not inside a git repository, so there is nothing to compare.”; 400 <code>bad_ref</code> “Only the newer side can be the working tree.”; 404 <code>not_found</code> “No such commit: &lt;ref&gt;” (404 as well when the page exists on neither side). A page missing on one side is not an error: the banner reads “This page does not exist at &lt;short&gt;”. <code>GET /commits</code> outside git answers <code>{ git:false, dirty:false, commits:[] }</code>.</td></tr>
+<tr><td>MCP error messages</td><td>REF_NOT_FOUND “This folder is not inside a git repository, so it has no commits.” (hint “Use ref WORKTREE, or commit the folder.”) and “No such branch, tag or commit: X.” (hint “list_commits lists the commits.”); INVALID_ARGUMENT “Only head can be WORKTREE.” and “This folder has more than one artifact; say which.” (hint lists the artifact ids); ARTIFACT_NOT_FOUND “No such artifact: X.”; PROJECT_NOT_FOUND “No such project: X.” (hint: the local studio has one project, “local”); “This folder has no artifact.” (hint “validate_artifact shows why.”).</td></tr>
+<tr><td>Source and file errors</td><td>413 <code>too_large</code> “This file is over 2 MB and is not shown.”; a binary file (a NUL in the first 8,000 bytes) answers <code>binary: true</code>; only the frame file and its render’s local dependencies can be read, else 404.</td></tr>
+<tr><td>Failed render rows</td><td>A failed frame is a <code>snapshot_frames</code> row with state <code>failed</code> and a null render key; no <code>renders</code> row is written. The compare class is <code>failed</code>; the other frames are unaffected.</td></tr>
+<tr><td>Server-mode error body</td><td><code>{ error: &lt;CODE&gt;, code: &lt;CODE&gt;, message }</code>; a missing CSRF header answers 403 <code>CSRF</code> “Missing or wrong CSRF header.” (header <code>X-Studio-Csrf</code>). A GitHub 403 with <code>retry-after</code>, <code>x-ratelimit-remaining: 0</code> or “rate limit” in the body is treated as GitHub being unavailable (503), not as no access; any other 403 and any 404 on the read check mean no access.</td></tr></table>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2200}}'>

@@ -28,7 +28,7 @@ td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top
 .z.u b{color:var(--dg-error)}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2590px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2590px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
 <p class="k">F · Security and GitHub access · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Security: repository content is hostile until rendered to pixels</h1>
 <p style="max-width:1180px">Two things are worth stealing: private repository content (source, rendered images, comments) and the credentials that reach it (the App private key, installation tokens, user tokens, sessions, agent tokens). The design removes whole classes of attack rather than filtering them: frame HTML is never sent to a person's browser, frames run with JavaScript off and no network, and the App can only read. Decision records: <a href="v2-Decisions.dc.html">D4</a>, <a href="v2-Decisions2.dc.html">D10</a>.</p>
@@ -103,6 +103,11 @@ td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top
 <tr><td>Local mode guards</td><td>Host must be loopback (403); a POST with a foreign Origin is 403; the owner is always <code>local</code>.</td></tr>
 <tr><td>Secrets at rest</td><td>Files in <code>~/.artifact-studio/secrets</code> written under umask 077.</td></tr>
 </table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · git and CI</h2><p>Read from src/core/git/mirror.ts and .github/workflows.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Git token</td><td>Sent only as <code>-c http.extraheader=Authorization: Basic base64(x-access-token:&lt;token&gt;)</code>, never in the URL. Git runs with <code>GIT_CONFIG_GLOBAL=/dev/null</code>, <code>GIT_CONFIG_NOSYSTEM=1</code>, <code>GIT_TERMINAL_PROMPT=0</code>, through <code>execFile</code> with an argument list, never a shell.</td></tr>
+<tr><td>Git commands</td><td>Clone: <code>clone --bare --filter=blob:none --quiet</code>, timeout 600 s. Fetch: <code>fetch --prune --quiet &lt;url&gt; +refs/heads/*:refs/heads/*</code>, timeout 600 s. A failed clone removes the half clone and throws “git clone failed: …” with the token replaced by <code>***</code>. Mirror names must match <code>^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}$</code>.</td></tr>
+<tr><td>Rate-limit rule</td><td>A GitHub 403 with retry-after, <code>x-ratelimit-remaining: 0</code> or “rate limit” text is GitHub being unavailable (503), not a lost permission.</td></tr></table>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2920}}'>

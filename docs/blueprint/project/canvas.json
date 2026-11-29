@@ -1047,7 +1047,7 @@
    "x": 2840,
    "y": 4330,
    "w": 1280,
-   "h": 940,
+   "h": 1240,
    "title": "E · UML deployment diagram",
    "page": "v2"
   },
@@ -1071,7 +1071,7 @@
    "x": 7040,
    "y": 4330,
    "w": 1400,
-   "h": 1394,
+   "h": 1654,
    "title": "F · Database schema (ER)",
    "page": "v2"
   },
@@ -1135,7 +1135,7 @@
    "x": 4440,
    "y": 5844,
    "w": 1400,
-   "h": 2248,
+   "h": 2768,
    "title": "F · Change classification and diagnostics",
    "page": "v2"
   },
@@ -1143,7 +1143,7 @@
    "x": 5920,
    "y": 5844,
    "w": 1400,
-   "h": 3382,
+   "h": 4262,
    "title": "F · HTTP API contracts",
    "page": "v2"
   },
@@ -1151,7 +1151,7 @@
    "x": 7400,
    "y": 5844,
    "w": 1400,
-   "h": 2660,
+   "h": 2940,
    "title": "F · MCP tool contracts",
    "page": "v2"
   },
@@ -1159,7 +1159,7 @@
    "x": 8880,
    "y": 5844,
    "w": 1400,
-   "h": 2200,
+   "h": 2760,
    "title": "F · Errors, events and observability",
    "page": "v2"
   },
@@ -1167,7 +1167,7 @@
    "x": 10360,
    "y": 5844,
    "w": 1400,
-   "h": 2920,
+   "h": 3250,
    "title": "E · Security and threat model",
    "page": "v2"
   },
@@ -1175,7 +1175,7 @@
    "x": 11840,
    "y": 5844,
    "w": 1400,
-   "h": 1450,
+   "h": 2090,
    "title": "F · Performance targets and measurement",
    "page": "v2"
   },
@@ -1207,7 +1207,7 @@
    "x": 4080,
    "y": 9346,
    "w": 1400,
-   "h": 2636,
+   "h": 3116,
    "title": "C · Components and interaction states",
    "page": "v2"
   },
@@ -1255,7 +1255,7 @@
    "x": 7280,
    "y": 12102,
    "w": 1280,
-   "h": 2400,
+   "h": 2700,
    "title": "G · Deploy, operations, cost",
    "page": "v2"
   },

@@ -37,7 +37,7 @@ kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--b
 .li{display:flex;gap:8px;align-items:center;height:32px;padding:0 10px;border-radius:6px;font-size:13px;width:300px;box-sizing:border-box}
 </style>
 </helmet>
-<div data-page="v2" data-section="design" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2636px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="design" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2636px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is the design; the as-built numbers are in the block at the bottom, and the design is planned where it differs, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
 <p class="k">C · Components and states · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Components and their states</h1>
 <p style="max-width:1000px">Nineteen components build every screen. Each is shown in every state it can take. The web package keeps one file per component under <code style="font-family:var(--font-mono)">packages/web/src/ui/</code>; no component library is installed (reason on <a href="v2-Decisions.dc.html">Decisions 1 to 6</a>, decision 6).</p>
@@ -171,6 +171,15 @@ kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--b
 <tr><td>Canvas marks</td><td>Hits are marked "hit"; every non-matching frame is dimmed (mark "dim").</td></tr>
 <tr><td>Footer and empty text</td><td>"N of total frames · Enter opens · Esc closes". Nothing found: "No frame matches “q”".</td></tr>
 </table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · viewer numbers</h2><p>Read from src/web/Canvas.tsx, App.tsx and compare.tsx.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Frame states drawn</td><td>Before its image loads a frame is a rectangle: <b>ok</b> alpha 0.4 on the muted fill; <b>failed</b> alpha 0.5 with the error colour; <b>queued</b> alpha 1 with the line colour (Canvas.tsx:133-135).</td></tr>
+<tr><td>Image tiers</td><td>Chosen by pixel width = frame width × zoom × device pixel ratio: up to 256 px tier 0 (thumbnail); up to the frame width tier 1; larger tier 2.</td></tr>
+<tr><td>Long pages</td><td>Sections start collapsed when the page has more than 300 frames (<code>COLLAPSE_ABOVE</code>); the section list uses 32 px rows (<code>ROW</code>) and renders 8 extra rows beyond the view (<code>OVERSCAN</code>).</td></tr>
+<tr><td>Search</td><td>Debounced 150 ms; the previous request is aborted; the query is trimmed and cut to 100 characters; the input has <code>maxLength</code> 100.</td></tr>
+<tr><td>Events and renders</td><td>Server events are batched every 100 ms. The viewer asks for a render 150 ms after a frame comes into view, once per frame id, only for frames whose render is queued.</td></tr>
+<tr><td>Error page</td><td>Title “This artifact is not valid” on a 422, else “Could not open the artifact”; the body is the message plus at most 8 lines of <code>code file message</code>.</td></tr>
+<tr><td>Phone layout</td><td>Built with <code>@media (max-width: 760px)</code> in app.css: changes, frames and slider screens. Commenting on a phone is planned.</td></tr></table>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2636}}'>

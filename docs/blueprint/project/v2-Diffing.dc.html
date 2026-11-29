@@ -25,7 +25,7 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 .c{display:inline-block;font:500 12px/18px var(--font-mono);padding:0 6px;border-radius:4px;white-space:nowrap}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2248px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2248px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is the design; the as-built algorithm is in the block at the bottom, and the design is planned where it differs, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
 <p class="k">F · History and comparison · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Git history, change classes and the divider</h1>
 <p style="max-width:1080px">A comparison is always: one artifact, one page id, a base commit (older, "A") and a head commit (newer, "B"). Any two commits may be chosen, on any branches. Reasons: <a href="v2-Decisions2.dc.html">Decisions 7 to 12</a> (7). Working model: <a href="v2-SliderPrototype.dc.html">divider prototype</a>. Screens: <a href="v2-ScreenCompare.dc.html">comparison</a>, <a href="v2-ScreenSlider.dc.html">divider</a>.</p>
@@ -145,6 +145,14 @@ pixelStats(pa, pb):          // same dimensions guaranteed
 <tr><td>Toggles</td><td>"Dim unchanged" checkbox and "Outline changes".</td></tr>
 <tr><td>Messages</td><td>modified: <code>X.X% of pixels differ in N region(s)</code>; resized: <code>A → B</code>; added: <code>Added in &lt;short&gt; · nothing to compare</code> or <code>First version: nothing to compare</code>; removed: <code>Removed in &lt;short&gt; · last seen &lt;base&gt;</code>; moved: <code>Moved … · pixels identical</code>; source only: <code>Pixels identical · the source changed</code>; failed: <code>The frame did not render</code>.</td></tr>
 </table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · comparison algorithm</h2><p>Read from src/core/compare/compare.ts and src/server/compare.ts.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Classes, in order</td><td><b>failed</b> (either side failed to render) → <b>added</b> (no frame on side a) → <b>removed</b> (none on b) → <b>resized</b> (w or h differ) → <b>pending</b> (either side not rendered yet) → <b>modified</b> (the PNG hashes differ; decided by hash only, never by a tolerance) → <b>moved</b> (x or y differ) → <b>source-only</b> (the frame key, title, section, state or note differs) → <b>unchanged</b>. Nine classes.</td></tr>
+<tr><td>Pixel statistics</td><td>Only when both sides are ok, the same size, both have an image and the hashes differ. Decoded with sharp to raw RGBA and compared with pixelmatch, <code>threshold 0</code>, anti-aliasing counted as change. If the decoded sizes differ the whole frame counts as changed (ratio 1, one region).</td></tr>
+<tr><td>Regions</td><td>The frame is cut into cells of 16 frame pixels (16 × scale); changed cells touching in 8 directions are merged and each region is the tight bounding box of its cells. If more than 20 regions remain the cell size doubles until 20 or fewer remain; the list is cut to 20 (<code>MAX_REGIONS</code>).</td></tr>
+<tr><td>Caches</td><td>Pixel statistics: 500 pairs in memory, keyed <code>hashA:hashB:WxH</code>, oldest dropped. Whole comparisons: table <code>comparisons</code>, written only when neither side is the working tree and no render is missing.</td></tr>
+<tr><td>Working tree</td><td>The working-tree plan is rebuilt at most every 2 s; plans of the last 50 commits are kept in memory; commit checkouts are kept under <code>&lt;data&gt;/checkouts</code>. Only the newer side may be the working tree (else 400 <code>bad_ref</code>).</td></tr>
+<tr><td>Viewer timings</td><td>A pending comparison is polled again after 1,000 ms; a <code>compare</code> event refreshes it after 300 ms (src/web/compare.tsx:90, 105).</td></tr></table>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2248}}'>

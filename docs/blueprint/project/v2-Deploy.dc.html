@@ -31,7 +31,7 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 .dk th{border-bottom:1px solid var(--dg-line)}
 </style>
 </helmet>
-<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="deploy"  style="width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1880px;padding:48px 56px;background:var(--bg);color:var(--ink)">
+<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" data-section="deploy"  style="width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1880px;padding:48px 56px;background:var(--bg);color:var(--ink)"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
 <p class="k">G · Deploy, operations, cost · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Deploy: self-hosted on the operator's own machine, no hosting bill</h1>
 
@@ -89,6 +89,12 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <tr><td>Cookie over http</td><td>The session cookie is Secure, which browsers accept over http only on 127.0.0.1 and localhost; any other address needs https.</td></tr>
 <tr><td>CLI exit codes</td><td>0 success. 1: validate found errors or no artifact, render had a failed frame or found nothing. 2: missing folder, bad port (not an integer 0 to 65535), config error, a non-empty fixture output folder, or no studio.db for gc. Defaults: port 7420, host 127.0.0.1, render out folder <code>renders</code>, server data <code>~/.artifact-studio/server</code>, local data <code>~/.artifact-studio/&lt;folder name&gt;-&lt;first 8 hex of sha1(path)&gt;</code>. Full list: Appendix section 11.</td></tr>
 </table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · GitHub events and polling</h2><p>Read from src/server/github/app.ts.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Webhook order</td><td>BAD_SIGNATURE 401, NO_DELIVERY 400, duplicate 200, BAD_JSON 400, then the event; success 202.</td></tr>
+<tr><td>Events</td><td>push → fetch at priority 1; installation deleted or suspend → mark and disconnect that installation’s repositories; unsuspend or created → clear and reconnect; installation_repositories → disconnect only the removed repositories.</td></tr>
+<tr><td>Polling</td><td>A fetch of every connected repository every 60 s, or every 6 h when webhooks are on.</td></tr>
+<tr><td>Hosted viewer</td><td>Not built: server mode serves sign-in, the repository list, webhooks and images, but the hosted viewer UI is open issue #29.</td></tr></table>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2400}}'>
