@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkout, validRef } from "../src/core/compare/git.ts";
 import { auth, redact } from "../src/core/git/mirror.ts";
+import { buildApp } from "../src/server/app.ts";
 import { viewers } from "../src/server/github/viewer.ts";
 import type { ServerEvent } from "../src/server/types.ts";
 
@@ -155,5 +156,16 @@ describe("viewer", () => {
     const link = join(data, "view", "1", "tree", treeDirs(data)[0]!, "evil-link");
     expect(!existsSync(link) || !lstatSync(link).isSymbolicLink()).toBe(true);
     await v.close();
+  });
+});
+
+describe("repo rename", () => {
+  it("updates owner and name in the inner repos row when the same repo id comes back under a new name", async () => {
+    const data = fresh();
+    const a = await buildApp({ dir: work, data, repo: { id: 7, owner: "alice", name: "art" } });
+    await a.close();
+    const b = await buildApp({ dir: work, data, repo: { id: 7, owner: "alice", name: "renamed" } });
+    expect(b.db.prepare("SELECT owner, name FROM repos WHERE id = 7").get()).toMatchObject({ owner: "alice", name: "renamed" });
+    await b.close();
   });
 });

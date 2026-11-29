@@ -41,3 +41,5 @@ jobs:
         run: npm run e8
       - name: E9, hosted mode end to end
         run: npm run e9
+      - name: E10, hosted chooser in a browser
+        run: npm run e10

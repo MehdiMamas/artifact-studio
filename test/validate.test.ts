@@ -10,6 +10,18 @@ const CLI = resolve(import.meta.dirname, "../src/cli/index.ts");
 const tmps: string[] = [];
 afterAll(() => tmps.forEach((t) => rmSync(t, { recursive: true, force: true })));
 
+// Wall-clock budget made robust on a loaded machine: the fastest of 3 runs must stay under the limit. A quadratic scan takes many seconds on every run, so the intent holds; one slow scheduler slice no longer fails the test.
+const bestMs = <T>(fn: () => T): { ms: number; out: T } => {
+  let ms = Infinity;
+  let out!: T;
+  for (let i = 0; i < 3; i++) {
+    const t = performance.now();
+    out = fn();
+    ms = Math.min(ms, performance.now() - t);
+  }
+  return { ms, out };
+};
+
 // A copy of the valid sample in <tmp>/art, so ../ can leave the artifact root.
 function sample() {
   const tmp = mkdtempSync(join(tmpdir(), "studio-"));
@@ -155,9 +167,7 @@ describe("hardening", () => {
   it("scans 50k unterminated quoted values in under 1 s", () => {
     const s = sample();
     s.addFrame("frames/a.html", `<a title="`.repeat(50000));
-    const t = Date.now();
-    validate(s.art);
-    expect(Date.now() - t).toBeLessThan(1000);
+    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000);
   });
 
   it.each([
@@ -168,25 +178,20 @@ describe("hardening", () => {
   ])("scans 40k unclosed CSS/Markdown refs in %s in under 1 s", (path, frame) => {
     const s = sample();
     s.addFrame(path, frame);
-    const t = Date.now();
-    validate(s.art);
-    expect(Date.now() - t).toBeLessThan(1000);
+    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000);
   });
 
   it("scans a 60k unterminated-tag frame in under 1 s", () => {
     const s = sample();
     s.addFrame("frames/a.html", "<a ".repeat(60000)); // no ">" anywhere, or the first tag matches to the end
-    const t = Date.now();
-    validate(s.art);
-    expect(Date.now() - t).toBeLessThan(1000);
+    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000);
   });
 
   it("reports 40k findings in a big frame in under 1 s, with right line numbers", () => {
     const s = sample();
     s.addFrame("frames/a.html", "<p>x</p>\n" + "<script></script>\n".repeat(40000));
-    const t = Date.now();
-    const lines = validate(s.art).findings.filter((f) => f.code === "V012").map((f) => f.line);
-    expect(Date.now() - t).toBeLessThan(1000);
+    const { ms, out: lines } = bestMs(() => validate(s.art).findings.filter((f) => f.code === "V012").map((f) => f.line));
+    expect(ms).toBeLessThan(1000);
     expect(lines.length).toBe(40000);
     expect(lines[0]).toBe(2);
     expect(lines.at(-1)).toBe(40001);
