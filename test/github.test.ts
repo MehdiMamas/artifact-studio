@@ -209,6 +209,10 @@ describe("hosted viewer (#29)", () => {
     expect(snap.statusCode).toBe(200);
     expect(snap.json<{ repo: { id: number } }>().repo.id).toBe(100);
   });
+  it("answers the history tab's branches call with the canvas not_a_repository message (the tab shows it in an alert)", async () => {
+    const r = await send("GET", `${R}/shop-blueprint/branches`, { cookie: A.cookie });
+    expect([r.statusCode, r.body]).toEqual([409, expect.stringContaining("not inside a git repository")]);
+  });
   it("answers B and a signed-out request like a repo that does not exist", async () => {
     const r = await send("GET", R, { cookie: B.cookie });
     expect([r.statusCode, r.json<{ code: string }>().code]).toEqual([404, "PROJECT_NOT_FOUND"]);
