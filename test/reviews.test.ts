@@ -78,6 +78,17 @@ describe("approvals", () => {
     expect(events.some((e) => e.type === "review" && e.status === "changes_requested")).toBe(true);
   }, 120_000);
 
+  it("a frame that turns from rendered to failed is a change; an older approval's stored null equals failed", async () => {
+    expect((await review(tags.c8!)).statusCode).toBe(201);
+    const s9 = await status(tags.c9!); // c9 adds a script to f1, so f1 fails
+    expect([s9.status, s9.changedFrames]).toEqual(["stale", ["p1/f1"]]);
+    const r = await review(tags.c9!);
+    expect(r.statusCode, r.body).toBe(201);
+    expect((await status(tags.c9!)).status).toBe("approved"); // failed now, failed then
+    srv.db.prepare("UPDATE review_frames SET png = NULL WHERE reviewId = ? AND png = 'failed'").run(r.json().review.id);
+    expect((await status(tags.c9!)).status).toBe("approved"); // approvals made before failed frames were recorded stored null
+  }, 120_000);
+
   it("the export lists reviews with frame hashes and comments", async () => {
     const j = (await send("GET", `${A}/reviews.json`)).json();
     expect(j.reviews.length).toBeGreaterThanOrEqual(3);

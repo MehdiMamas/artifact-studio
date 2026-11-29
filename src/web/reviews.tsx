@@ -134,7 +134,7 @@ export function CommentsTab({ client, artifact, page, frame, elementPath, sha, b
         <div className="cform">
           <p className="small muted">{elementPath ? `On element ${elementPath}` : pin ? `On the point x ${pin.x}, y ${pin.y}` : "Click the frame to place a pin, or pick an element in the preview"} · commit <span className="mono">{(sha ?? l?.ref.sha ?? "").slice(0, 7)}</span></p>
           <textarea className="inp" aria-label="Comment" rows={3} value={draft} maxLength={4000} onChange={(e) => keep(e.target.value)} />
-          <div className="row"><button className="btn p" disabled={!draft.trim() || !pinned} onClick={post}>Post comment</button><button className="btn" onClick={() => keep(null)}>Cancel</button></div>
+          <div className="row"><button className="btn p" disabled={!draft.trim() || !pinned || !(sha || l)} onClick={post}>Post comment</button><button className="btn" onClick={() => keep(null)}>Cancel</button></div>
         </div>
       )}
     </div>

@@ -56,7 +56,7 @@ try {
   const cv = (await p.locator("[data-testid=canvas]").boundingBox())!;
   await p.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2);
   await p.locator('[data-testid=pin]').waitFor();
-  must(await p.getByRole("button", { name: "Post comment" }).isEnabled(), "a click on the frame pins the comment");
+  await p.locator("button:has-text(\"Post comment\"):enabled").waitFor(); // enabled once pinned and the comment list (its sha) has loaded
   await shot(p, "pin");
   await p.getByRole("button", { name: "Post comment" }).click();
   await p.locator(".cmt").getByText("Spacing is off").waitFor();
@@ -115,6 +115,6 @@ try {
 } finally {
   await browser.close();
   await close();
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
 }
 process.exit(failed ? 1 : 0);

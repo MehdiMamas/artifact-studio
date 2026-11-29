@@ -5,6 +5,7 @@ import { statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { resolveCommit } from "../../core/compare/git.ts";
 import { openDb, now } from "../../core/db/db.ts";
 import { gc } from "../../core/db/gc.ts";
 import { enqueue, startWorker } from "../../core/db/jobs.ts";
@@ -369,9 +370,12 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   const forward = (req: Req, reply: FastifyReply) =>
     withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo, true), async (s, r) => {
       const hasBody = req.method !== "GET" && req.body !== undefined;
+      // A resolved comment records where the work is now: the default branch of the mirror (the repository Studio has no git of its own).
+      let body = req.body as { state?: string; sha?: string } | undefined;
+      if (req.method === "PATCH" && body?.state === "resolved" && !body.sha) body = { ...body, sha: (await resolveCommit(mirrorDir(r.id), `refs/heads/${r.defaultBranch}`))?.sha };
       // The signed-in user goes to the repo's Studio as the author of a comment or review; the headers are built here, so nothing a browser sends reaches it.
       const user = JSON.stringify({ githubId: s.user.githubId, login: s.user.login, name: s.user.name });
-      const res = await viewerOf(r, (studio) => studio.app.inject({ method: req.method as "GET" | "POST" | "PATCH", url: req.url, headers: { host: "127.0.0.1", "x-request-id": req.id, "x-studio-user": user, ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(req.body) : undefined }));
+      const res = await viewerOf(r, (studio) => studio.app.inject({ method: req.method as "GET" | "POST" | "PATCH", url: req.url, headers: { host: "127.0.0.1", "x-request-id": req.id, "x-studio-user": user, ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(body) : undefined }));
       if (!res) return err(reply, "REPO_SYNCING", "This project is still being copied from GitHub.");
       // The viewer's own cache-control (a year, immutable) belongs to snapshot URLs that are not content-addressed here: a new tree under the same URL must show.
       for (const h of ["content-type", "server-timing"]) if (res.headers[h]) reply.header(h, res.headers[h] as string);

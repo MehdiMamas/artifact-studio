@@ -339,6 +339,7 @@ describe("hosted viewer review fixes (PR #31)", () => {
       expect((await send("PATCH", url, { cookie: B.cookie, csrf: B.csrf, body: { state: "resolved" } })).statusCode).toBe(404); // not a reader
       const r = await send("PATCH", url, { cookie: A.cookie, csrf: A.csrf, body: { state: "resolved", expectedState: "open" } });
       expect([r.statusCode, r.json<{ state: string }>().state]).toEqual([200, "resolved"]);
+      expect(r.json<{ resolvedSha: string }>().resolvedSha).toBe(git(mirrorDir(), "rev-parse", "main")); // HEAD of the mirror, not the comment's own sha
       const row = db.prepare("SELECT u.login, u.githubId FROM comments c JOIN users u ON u.id = c.resolvedBy WHERE c.id = ?").get(id) as { login: string; githubId: number };
       expect({ ...row }).toEqual({ login: "alice", githubId: 1 });
       const again = await send("PATCH", url, { cookie: A.cookie, csrf: A.csrf, body: { state: "resolved", expectedState: "open" } });

@@ -2,7 +2,7 @@
 // stale rule: an approval stays current while every frame still has the image it had when approved, so a push that changes no pixel keeps it.
 import { firstParentLine, gitRoot, resolveCommit } from "../core/compare/git.ts";
 import { now, tx } from "../core/db/db.ts";
-import { guard, stop } from "./compare.ts";
+import { FAILED, guard, stop } from "./compare.ts";
 import type { Ctx } from "./compare.ts";
 import { sendError } from "./errors.ts";
 import type { ReviewStatus, ServerEvent } from "./types.ts";
@@ -101,7 +101,7 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
     );
     const now_ = await h.hashesAt(spec.info.sha, artifact);
     const changed: string[] = [];
-    for (const [k, v] of now_.hashes) if (v !== null && (!was.has(k) || was.get(k) !== v)) changed.push(k); // null: still rendering, counted as pending
+    for (const [k, v] of now_.hashes) if (v !== null && (!was.has(k) || (was.get(k) ?? FAILED) !== v)) changed.push(k); // null: still rendering, counted as pending; a stored null is an older approval of a failed frame
     for (const k of was.keys()) if (!now_.hashes.has(k)) changed.push(k);
     return { ...base, status: (changed.length ? "stale" : "approved") as ReviewStatus, review: last, ...(changed.length ? { changedFrames: changed } : {}), ...(now_.queued ? { pending: now_.queued } : {}), past: reviewsOf(artifact) };
   };
