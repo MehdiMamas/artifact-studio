@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B · Information architecture</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:20px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td code,p code{font:12px var(--font-mono)}
+.lv{display:flex;gap:10px;align-items:stretch;margin:0 0 10px}
+.b{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:13px;line-height:1.35}
+.b b{display:block;font-size:14px}
+.b span{color:var(--muted)}
+.ar{font:500 18px/1 var(--font-mono);color:var(--border);align-self:center}
+</style>
+</head>
+<body>
+<div data-page="v2" data-section="cover" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="position:relative;width:1280px;min-height:900px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Mixed: local viewer pages built; hosted pages (dashboard, repos, settings, review) planned</div>
+<p class="k">B · Information architecture · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Five levels, one URL shape</h1>
+<p style="max-width:980px">Everything a person sees is addressed by where it is in Git. There is no separate "document" concept: a project is a repository, a version is a commit.</p>
+
+<div class="lv">
+<div class="b"><b>Account</b><span>GitHub user. Sees the repositories the GitHub App was installed on and they can read.</span></div><span class="ar">›</span>
+<div class="b"><b>Project</b><span>One repository. <code style="font-family:var(--font-mono)">owner/repo</code></span></div><span class="ar">›</span>
+<div class="b"><b>Artifact</b><span>One folder holding <code style="font-family:var(--font-mono)">artifact.json</code>. A repository can hold several.</span></div><span class="ar">›</span>
+<div class="b"><b>Ref</b><span>Branch tip or a commit. Everything below is read at this commit.</span></div><span class="ar">›</span>
+<div class="b"><b>Page</b><span>A blueprint version (v1, v2). One canvas.</span></div><span class="ar">›</span>
+<div class="b"><b>Frame</b><span>One fixed box. Belongs to a section. May link to other frames.</span></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1.15fr 1fr;gap:40px">
+<div>
+<h2>Routes</h2>
+<table>
+<tr><th style="width:52%">URL</th><th>Screen</th></tr>
+<tr><td><code>/signin</code></td><td><a href="screen-sign-in.html">Sign in</a></td></tr>
+<tr><td><code>/welcome</code>, <code>/connect</code>, <code>/connect/repos</code></td><td><a href="screen-welcome.html">Welcome</a>, <a href="screen-connect.html">Connect</a>, <a href="screen-repos.html">Repositories</a></td></tr>
+<tr><td><code>/</code></td><td><a href="screen-dashboard.html">Projects</a></td></tr>
+<tr><td><code>/p/:owner/:repo</code></td><td><a href="screen-artifacts.html">Artifacts in a project</a></td></tr>
+<tr><td><code>/p/:owner/:repo/a/:artifact/c/:ref</code></td><td><a href="screen-canvas.html">Canvas</a>. Query: <code>page</code>, <code>frame</code>, <code>x,y,z</code> (viewport), <code>panel</code> = inspect | source | history | comments</td></tr>
+<tr><td><code>…/c/:ref/f/:frameId</code></td><td><a href="screen-preview.html">Frame preview</a>; <code>?play=1</code> is <a href="screen-play.html">Play</a></td></tr>
+<tr><td><code>…/a/:artifact/compare/:base...:head</code></td><td><a href="screen-compare.html">Comparison</a>. Query: <code>filter</code></td></tr>
+<tr><td><code>…/compare/:base...:head/f/:frameId</code></td><td><a href="screen-slider.html">Divider</a>. Query: <code>view</code> = divider | source, <code>at</code> = 0–100</td></tr>
+<tr><td><code>…/c/:sha/f/:frameId?comment=:id</code></td><td><a href="screen-comments.html">A comment</a>, always at the commit it was written on</td></tr>
+<tr><td><code>/settings</code>, <code>/settings/access</code></td><td><a href="screen-settings.html">Settings</a>, <a href="screen-settings-access.html">GitHub access</a></td></tr>
+</table>
+<p style="margin-top:10px"><code>:ref</code> may be a branch name or a full SHA. A branch URL follows the branch; the "Copy permanent link" button exists in the viewer but is disabled (title "Permanent links need GitHub mode"); the MCP tool <code>get_link</code> is built and always writes the 40-character SHA so the link never changes meaning. In the local product the viewer is one page at <code>/</code> with <code>?page=&amp;section=&amp;q=&amp;sel=&amp;mode=</code>; the path routes above are <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>.</p>
+</div>
+<div>
+<h2>Workspace layout (desktop)</h2>
+<table>
+<tr><th style="width:30%">Region</th><th>Holds</th></tr>
+<tr><td><b>Top bar</b> 48 px</td><td>Project and artifact breadcrumb · branch and commit picker · Compare · search · review status · account</td></tr>
+<tr><td><b>Left rail</b> 264 px</td><td>Pages (blueprint versions) · sections · frames of the open section. Collapsible.</td></tr>
+<tr><td><b>Canvas</b></td><td>Frames at their manifest positions. Zoom control bottom left, minimap bottom right (a click jumps the view). The frame count is in the top bar.</td></tr>
+<tr><td><b>Right panel</b> 360 px</td><td>One of: Inspect · Source · History · Comments. Closed until a frame is selected or a tab is chosen.</td></tr>
+</table>
+<h2>Navigation rules</h2>
+<p>As built, viewer state is kept in the query string (page, section, q, sel, mode; compare adds a, b, frame, view, at, filter) and written with <code>replaceState</code>, so selecting a frame or opening a panel adds no history entry and Back leaves the viewer. Back stepping through every panel, selection and comparison <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>. <b>Esc</b> closes the innermost thing (dialog, preview, panel, selection). On widths of 760 px and under, as built, the canvas stays, the rail, count and minimap are hidden and the panel is a bottom sheet (app.css:73-80). The frame list and full-screen sheets <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span> (<a href="screen-mobile-frames.html">phone screens</a>). Keyboard map is on <a href="ui-components.html">Components</a>.</p>
+</div>
+</div>
+</div>
+</body>
+</html>

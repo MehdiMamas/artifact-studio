@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C · Components and interaction states</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:22px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 6px}
+.cap{font:11px var(--font-mono);color:var(--muted);display:block;margin-top:4px}
+.btn{display:inline-block;font:500 14px/20px var(--font-body);padding:6px 14px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--ink)}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.d{color:var(--error);border-color:var(--error)}
+.btn.f{outline:2px solid var(--accent);outline-offset:2px}
+.btn.x{color:var(--muted);background:var(--bg);border-color:var(--line)}
+.chip{display:inline-block;font:500 12px/16px var(--font-mono);padding:2px 8px;border-radius:4px}
+.inp{display:inline-block;width:220px;font:14px/20px var(--font-body);padding:6px 10px;border-radius:4px;border:1px solid var(--border);background:var(--surface);box-sizing:border-box}
+.fr{width:132px;height:84px;background:var(--surface);border:1px solid var(--border);box-sizing:border-box;position:relative}
+.fr b{position:absolute;left:0;top:-20px;font:500 11px/16px var(--font-mono);white-space:nowrap}
+kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--border);border-radius:4px;background:var(--surface);white-space:nowrap}
+.tab{display:inline-block;font:500 13px/20px var(--font-body);padding:8px 12px;color:var(--muted);border-bottom:2px solid var(--line)}
+.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.li{display:flex;gap:8px;align-items:center;height:32px;padding:0 10px;border-radius:6px;font-size:13px;width:300px;box-sizing:border-box}
+</style>
+</head>
+<body>
+<div data-page="v2" data-section="design" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" style="width:1400px;min-height:2636px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is the design; the as-built numbers are in the block at the bottom, and the design is planned where it differs, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
+<p class="k">C · Components and states · v2 · created 2026-11-28 · updated 2026-11-29</p>
+<h1>Components and their states</h1>
+<p style="max-width:1000px">Nineteen components build every screen. Each is shown in every state it can take. The web app is <code style="font-family:var(--font-mono)">src/web/</code> (a few large files); one file per component under a <code style="font-family:var(--font-mono)">ui/</code> folder <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>; no component library is installed (reason on <a href="decisions.html">Decisions 1 to 6</a>, decision 6).</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:48px">
+<div>
+<h2>Button</h2>
+<div class="row">
+<span><span class="btn p">Compare</span><span class="cap">primary</span></span>
+<span><span class="btn">Copy permanent link</span><span class="cap">secondary</span></span>
+<span><span class="btn d">Disconnect</span><span class="cap">destructive</span></span>
+<span><span class="btn f">Approve</span><span class="cap">focus ring 2 px</span></span>
+<span><span class="btn x">Approve</span><span class="cap">disabled + reason</span></span>
+</div>
+<p>One primary button per view. A disabled button always has visible helper text beside it saying why ("Rendering 38 of 112 frames"). Height 32 px. Hover and pressed styles, and 44 px on phone <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>.</p>
+
+<h2>Change chip and review chip</h2>
+<div class="row">
+<span class="chip" style="background:var(--ok-bg);color:var(--ok)">＋ Added</span>
+<span class="chip" style="background:var(--error-bg);color:var(--error)">− Removed</span>
+<span class="chip" style="background:var(--warn-bg);color:var(--warn)">~ Modified</span>
+<span class="chip" style="background:var(--warn-bg);color:var(--warn)">~ Resized</span>
+<span class="chip" style="background:var(--accent-bg);color:var(--accent)">→ Moved</span>
+<span class="chip" style="background:var(--surface);color:var(--muted);border:1px solid var(--line)">= Source only</span>
+<span class="chip" style="background:var(--error-bg);color:var(--error)">! Render failed</span>
+</div>
+<div class="row">
+<span class="chip" style="background:var(--surface);color:var(--muted);border:1px solid var(--line)">Not reviewed</span>
+<span class="chip" style="background:var(--warn-bg);color:var(--warn)">Changes requested</span>
+<span class="chip" style="background:var(--ok-bg);color:var(--ok)">✓ Approved at a3f9c21</span>
+<span class="chip" style="background:var(--warn-bg);color:var(--warn)">Stale: 3 frames changed since</span>
+</div>
+<p>A frame can carry two change chips (Moved and Modified). Symbol, word and colour always travel together.</p>
+
+<h2>Frame on the canvas</h2>
+<div class="row" style="gap:28px;padding-top:24px">
+<div class="fr"><b>Cart · 1440×900</b></div>
+<div class="fr" style="outline:1px solid var(--accent)"><b style="color:var(--accent)">hover</b></div>
+<div class="fr" style="outline:2px solid var(--accent)"><b style="color:var(--accent)">selected</b></div>
+<div class="fr" style="background:var(--line)"><b style="color:var(--muted)">loading</b></div>
+<div class="fr" style="border:1px dashed var(--error);background:var(--error-bg)"><b style="color:var(--error)">! render failed</b></div>
+</div>
+<div class="row" style="gap:28px;padding-top:28px">
+<div class="fr" style="outline:2px solid var(--ok)"><b style="color:var(--ok)">＋ added</b></div>
+<div class="fr" style="outline:2px solid var(--error);opacity:.6"><b style="color:var(--error)">− removed</b></div>
+<div class="fr" style="outline:2px solid var(--warn)"><b style="color:var(--warn)">~ modified</b></div>
+<div class="fr" style="outline:2px dashed var(--accent)"><b style="color:var(--accent)">→ moved</b></div>
+<div class="fr" style="outline:2px solid var(--warn)"><b style="color:var(--warn)">▲ 2 diagnostics</b></div>
+</div>
+<p style="margin-top:10px">The label above a frame is its title and size in mono; it keeps 11 px on screen at every zoom level. The section-name replacement under 40 px wide <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>; frames under 120 px wide have no DOM label. A removed frame is drawn at its old position, at 60% opacity on DOM frames only (app.css:99). A failed frame keeps its box so the layout does not jump.</p>
+
+<h2>Inputs</h2>
+<div class="row">
+<span><span class="inp" style="color:var(--muted)">Search frames</span><span class="cap">empty</span></span>
+<span><span class="inp" style="outline:2px solid var(--accent);outline-offset:1px">checkout</span><span class="cap">focus</span></span>
+<span><span class="inp" style="border-color:var(--error)">main..</span><span class="cap" style="color:var(--error)">"main.." is not a branch or commit</span></span>
+</div>
+<p>Five inputs exist in the whole product: search, the ref picker filter, the comment box, the review note, the access-token name. Errors appear under the field, in words, on blur or submit.</p>
+
+<h2>List row and panel tabs</h2>
+<div class="li" style="background:var(--surface)"><span style="font:12px var(--font-mono);color:var(--warn)">~</span> Cart, empty state <span style="margin-left:auto;font:12px var(--font-mono);color:var(--muted)">1440×900</span></div>
+<div class="li" style="background:var(--accent-bg)"><span style="font:12px var(--font-mono);color:var(--ok)">＋</span> <b style="font-weight:500">Cart, promo applied</b> <span style="margin-left:auto;font:12px var(--font-mono);color:var(--muted)">1440×900</span></div>
+<div style="margin-top:10px"><span class="tab on">Inspect</span><span class="tab">Source</span><span class="tab">History</span><span class="tab">Comments 4</span></div>
+<p style="margin-top:8px">Selected row: accent tint plus 500 weight. Tabs are buttons; the URL keeps page, sel, mode, section and q. Tabs as links with <code style="font-family:var(--font-mono)">?panel=</code> <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>.</p>
+</div>
+
+<div>
+<h2>Other components</h2>
+<table>
+<tr><th style="width:26%">Component</th><th>States and rule</th></tr>
+<tr><td>Top bar</td><td>Default · rendering (counted progress replaces review chip) · local mode (repo path instead of account)</td></tr>
+<tr><td>Ref picker</td><td>Closed · open with Branches and Commits lists · filtering · no match · loading older commits</td></tr>
+<tr><td>Commit row</td><td>Default · selected as base (A) · selected as head (B) · no artifact at this commit (dimmed, not selectable) · merge commit (two parents shown)</td></tr>
+<tr><td>Divider stage</td><td>Default 50% · dragging · keyboard focus · sizes differ · one side missing. Specified on <a href="slider-prototype.html">the working prototype</a></td></tr>
+<tr><td>Minimap</td><td>Default (as built): frames are neutral rectangles (border colour at 50% alpha), only the view rectangle is accent, and a click jumps the view. Dragging the viewport, collapsed and change colours during compare <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span></td></tr>
+<tr><td>Zoom control</td><td>− · percentage (opens presets 25, 50, 100, 200, Fit, Selection) · +. Range 2% to 400% (<b>planned</b>; as built the maximum is 800% and the minimum is the smaller of 0.1% and half the fit zoom, see the as-built tables at the end of this frame)</td></tr>
+<tr><td>Inspector box overlay</td><td>Hover outline 1 px accent · selected 2 px accent with size badge · margin and padding bands on demand</td></tr>
+<tr><td>Diagnostic row</td><td>Severity (error, warning) · rule id · message with numbers · "Show on frame"</td></tr>
+<tr><td>Comment pin</td><td>Open (accent, numbered) · resolved (muted, check) · on a changed frame (amber ring, "written on a3f9c21")</td></tr>
+<tr><td>Banner</td><td>Info · warning · error; inline at the top of the region it concerns, never global unless the session is affected</td></tr>
+<tr><td>Toast</td><td>Confirmation only ("Link copied"). Never carries an error <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span></td></tr>
+<tr><td>Dialog</td><td>Built: only the shortcuts help dialog. Approve and Disconnect repository dialogs <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span></td></tr>
+<tr><td>Empty state</td><td>One sentence of what is missing, one of how it gets there, at most one action</td></tr>
+<tr><td>Skeleton</td><td>Static grey blocks matching final layout; frame boxes are drawn at their manifest size before images arrive</td></tr>
+</table>
+
+<h2>Keyboard map (planned, mostly not built)</h2><p><b>Planned.</b> This table is the original design. Only the keys in "Keys as built" at the end of this frame exist in the code at 0abf5d1. Not built: Space-drag, 1 0 2, arrow selection, Tab, C, [ ], M and the Comments panel.</p>
+<table>
+<tr><th style="width:34%">Keys</th><th>Action</th></tr>
+<tr><td><kbd>Space</kbd> + drag, two-finger scroll</td><td>Pan</td></tr>
+<tr><td><kbd>Ctrl</kbd> + scroll, pinch, <kbd>+</kbd> <kbd>−</kbd></td><td>Zoom at pointer</td></tr>
+<tr><td><kbd>1</kbd> · <kbd>0</kbd> · <kbd>2</kbd></td><td>Zoom to fit · 100% · zoom to selection</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Select nearest frame in that direction</td></tr>
+<tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Frames in manifest order</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Open selected frame in preview</td></tr>
+<tr><td><kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Search frames</td></tr>
+<tr><td><kbd>I</kbd> <kbd>S</kbd> <kbd>H</kbd> <kbd>M</kbd></td><td>Inspect · Source · History · Comments panel</td></tr>
+<tr><td><kbd>C</kbd></td><td>Compare with previous commit that changed this artifact</td></tr>
+<tr><td><kbd>P</kbd></td><td>Play from selected frame</td></tr>
+<tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Previous / following changed frame (compare)</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd> on divider; <kbd>Shift</kbd> for 10%</td><td>Move divider 1%; <kbd>Home</kbd> 0%, <kbd>End</kbd> 100%</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Close innermost: dialog, preview, panel, selection</td></tr>
+<tr><td><kbd>?</kbd></td><td>Show this map</td></tr>
+</table>
+
+<h2>Accessibility requirements</h2>
+<p>WCAG 2.2 AA. Every action reachable by keyboard; visible 2 px focus ring; the frame list in the left rail is the non-visual equivalent of the canvas (same frames, same order, same change labels). Screenshots carry the frame title as alt text and the snapshot's accessibility tree is exposed as text in the Inspect panel. The divider is a <code style="font-family:var(--font-mono)">role="slider"</code> with <code style="font-family:var(--font-mono)">aria-valuetext</code> "42% newer commit shown". Targets 24 px minimum on desktop, 44 px on phone. Nothing depends on hover alone.</p>
+</div>
+</div>
+<h2 style="margin-top:36px">Canvas limits As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="appendix-data.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Real DOM frames</td><td>At most 160 frames get an element (MAX_DOM), and only frames at least 120 px wide on screen (MIN_DOM_PX). The nearest to the viewport centre win; the rest that are on screen are drawn as flat rectangles. The 300 on Decisions and Performance is the E4 test ceiling for all elements in the page; 160 is the cap on frame elements.</td></tr>
+<tr><td>Zoom range</td><td>Maximum 8 (800%). Minimum is Math.min(0.001, fit/2). The label shows one decimal below 1%, else a whole percent. The buttons zoom by 1.25; Ctrl or Cmd with the wheel zooms at the pointer.</td></tr>
+<tr><td>Image tier per frame</td><td>Thumb when the frame is at most 256 device pixels wide, 1x up to its own width, else 2x.</td></tr>
+</table>
+<h2 style="margin-top:36px">Keys as built</h2><p>Keys are ignored while typing in a field or with Ctrl, Meta or Alt held (Ctrl or Cmd with K is the exception).</p>
+<table><tr><th style="width:30%">Key</th><th>Action</th></tr>
+<tr><td>F</td><td>Fit all frames (canvas focused)</td></tr>
+<tr><td>+ or =  /  -</td><td>Zoom in / out by 1.25 around the canvas centre</td></tr>
+<tr><td>Esc</td><td>Closes the innermost layer: help dialog, then Play, then Preview (the selected element is cleared first); on the canvas it deselects</td></tr>
+<tr><td>/  or  Ctrl or Cmd + K</td><td>Focus the search box</td></tr>
+<tr><td>?</td><td>Open the shortcuts dialog (it lists M, which is not built)</td></tr>
+<tr><td>Enter</td><td>Open the selected frame in Preview</td></tr>
+<tr><td>P</td><td>Toggle Play and Preview</td></tr>
+<tr><td>I  S  H</td><td>Open the Inspect, Source or History tab. There is no M key</td></tr>
+</table>
+<h2 style="margin-top:36px">Search as built</h2>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Input</td><td>Max query length 100; results update 150 ms after typing stops; every matching frame is returned (no hit cap).</td></tr>
+<tr><td>Keys</td><td>ArrowDown and ArrowUp move the active hit and wrap at the ends. Enter picks it; Ctrl, Meta or Shift with Enter also opens it. Esc clears the box and blurs it.</td></tr>
+<tr><td>Canvas marks</td><td>Hits are marked "hit"; every non-matching frame is dimmed (mark "dim").</td></tr>
+<tr><td>Footer and empty text</td><td>"N of total frames · Enter opens · Esc closes". Nothing found: "No frame matches “q”".</td></tr>
+</table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · viewer numbers</h2><p>Read from src/web/Canvas.tsx, App.tsx and compare.tsx.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Frame states drawn</td><td>Before its image loads a frame is a rectangle: <b>ok</b> alpha 0.4 on the muted fill; <b>failed</b> alpha 0.5 with the error colour; <b>queued</b> alpha 1 with the line colour (Canvas.tsx:133-135).</td></tr>
+<tr><td>Image tiers</td><td>Chosen by pixel width = frame width × zoom × device pixel ratio: up to 256 px tier 0 (thumbnail); up to the frame width tier 1; larger tier 2.</td></tr>
+<tr><td>Long pages</td><td>Sections start collapsed when the page has more than 300 frames (<code>COLLAPSE_ABOVE</code>); the section list uses 32 px rows (<code>ROW</code>) and renders 8 extra rows beyond the view (<code>OVERSCAN</code>).</td></tr>
+<tr><td>Search</td><td>Debounced 150 ms; the previous request is aborted; the query is trimmed and cut to 100 characters; the input has <code>maxLength</code> 100.</td></tr>
+<tr><td>Events and renders</td><td>Server events are batched every 100 ms. The viewer asks for a render 150 ms after a frame comes into view, once per frame id, only for frames whose render is queued.</td></tr>
+<tr><td>Error page</td><td>Title “This artifact is not valid” on a 422, else “Could not open the artifact”; the body is the message plus at most 8 lines of <code>code file message</code>.</td></tr>
+<tr><td>Phone layout</td><td>Built with <code>@media (max-width: 760px)</code> in app.css: changes, frames and slider screens. Commenting on a phone is planned.</td></tr></table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · history and branch rows</h2><p>Read from src/web/history.tsx; the screens are <a href="screen-timeline.html">Timeline</a> and <a href="screen-branches.html">Branches</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Branch row text</td><td>"no artifact" when the branch has none; "checked out" when it is the base; otherwise "N ahead, M behind BASE". BASE is the checked-out branch, or the first branch when none is checked out.</td></tr>
+<tr><td>Compare button</td><td>"Compare PICK with BASE". Shown only when a row is picked and it is not the base; disabled when the picked branch has no artifact. It compares the base tip (A) with the picked tip (B).</td></tr>
+<tr><td>Commit row line</td><td>"! invalid manifest"; "merge · N parents"; "first version · N added"; otherwise "DAY · INITIALS · N frames changed" or "not compared yet". Rows off the first-parent line are dimmed; the open commit shows a "viewing" chip; "Compare with previous" needs a first parent, else "No previous commit".</td></tr>
+<tr><td>Requests</td><td>The commit list is asked for with the branch sha, not its name. The box "All commits (not only the first-parent line)" sets all=true. The branch picker starts on the checked-out branch.</td></tr>
+<tr><td>Empty and loading</td><td>"Loading history…", "No commit on this branch touches the artifact.", "Loading branches…", "No branch matches." The filter is case-insensitive on the branch name.</td></tr></table>
+</div>
+</body>
+</html>

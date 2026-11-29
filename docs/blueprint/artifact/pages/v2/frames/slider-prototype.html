@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Before / after divider · working prototype</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</head>
+<body>
+<div data-page="v2" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" data-section="play" style="position:relative;width:1280px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:870px;padding:32px 56px;background:var(--bg);color:var(--ink)"><div data-status-badge="built" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--ok-bg,#FFF4D6);color:var(--ok,#8A5A00);border:1px solid var(--ok,#8A5A00);white-space:nowrap">As built behaviour (compare slider)</div>
+<p class="k">B · Working prototype · not the product · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<h1 style="font-size:26px">Before / after divider: drag it</h1>
+<p style="max-width:1168px;margin-bottom:14px">Two pictures of the same frame sit in the same place and never move. The line only decides where the top picture is cut. Drag anywhere on the picture, or use the slider below with the arrow keys. This is a prototype drawn in this canvas with sample markup; in the product the two layers are the rendered PNG images of commits <code>a1b2c3d</code> and <code>a3f9c21</code>.</p>
+<div style="position:relative;width:1168px;height:500px;overflow:hidden;border:1px solid var(--border);border-radius:8px;cursor:ew-resize;touch-action:none;user-select:none">
+<div style="position:absolute;left:0;top:0;width:1168px;height:500px;background:var(--bg);color:var(--ink);font-size:14px">
+<div style="position:absolute;left:0;top:0;right:0;height:52px;background:var(--surface);border-bottom:1px solid var(--line)"><div style="position:absolute;left:32px;top:14px;font:600 17px var(--font-display)">Shop</div><div style="position:absolute;right:32px;top:17px;font-size:13px;color:var(--muted)">Catalogue · Orders · Ada Lund</div></div>
+<div style="position:absolute;left:32px;top:76px;font:600 24px var(--font-display)">Your cart</div>
+<div style="position:absolute;left:32px;top:112px;font-size:13px;color:var(--muted)">3 items · delivery in 2 days</div>
+<div style="position:absolute;left:32px;top:150px;width:680px;height:72px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px 16px"><div style="font-weight:600">Desk lamp</div><div style="font-size:12px;color:var(--muted)">Black · 1 piece</div><div style="position:absolute;right:16px;top:24px;font:500 15px var(--font-mono)">€39.00</div></div>
+<div style="position:absolute;left:32px;top:234px;width:680px;height:72px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px 16px"><div style="font-weight:600">Notebook, dotted</div><div style="font-size:12px;color:var(--muted)">A5 · 2 pieces</div><div style="position:absolute;right:16px;top:24px;font:500 15px var(--font-mono)">€24.00</div></div>
+<div style="position:absolute;left:32px;top:318px;width:680px;height:72px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px 16px"><div style="font-weight:600">Pen set</div><div style="font-size:12px;color:var(--muted)">Blue · 1 piece</div><div style="position:absolute;right:16px;top:24px;font:500 15px var(--font-mono)">€20.00</div></div>
+
+<div style="position:absolute;left:760px;top:150px;width:376px;height:240px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:20px">
+<div style="font-weight:600;margin-bottom:14px">Summary</div>
+<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px"><span>Items</span><span>€83.00</span></div>
+<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:14px"><span>Delivery</span><span>€4.00</span></div>
+<div style="display:flex;justify-content:space-between;font:600 20px var(--font-display);margin-bottom:18px"><span>Total</span><span>€87.00</span></div>
+<div style="height:44px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-weight:600;text-align:center;line-height:44px">Checkout</div>
+</div>
+</div>
+<div style="position:absolute;left:0;top:0;width:1168px;height:500px;clip-path:inset(0 0 0 50%)">
+<div style="position:absolute;left:0;top:0;width:1168px;height:500px;background:var(--bg);color:var(--ink);font-size:14px">
+<div style="position:absolute;left:0;top:0;right:0;height:52px;background:var(--surface);border-bottom:1px solid var(--line)"><div style="position:absolute;left:32px;top:14px;font:600 17px var(--font-display)">Shop</div><div style="position:absolute;right:32px;top:17px;font-size:13px;color:var(--muted)">Catalogue · Orders · Ada Lund</div></div>
+<div style="position:absolute;left:32px;top:76px;font:600 24px var(--font-display)">Your cart</div>
+<div style="position:absolute;left:32px;top:112px;font-size:13px;color:var(--muted)">3 items · delivery in 2 days</div>
+<div style="position:absolute;left:32px;top:150px;width:680px;height:72px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px 16px"><div style="font-weight:600">Desk lamp</div><div style="font-size:12px;color:var(--muted)">Black · 1 piece</div><div style="position:absolute;right:16px;top:24px;font:500 15px var(--font-mono)">€39.00</div></div>
+<div style="position:absolute;left:32px;top:234px;width:680px;height:72px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px 16px"><div style="font-weight:600">Notebook, dotted</div><div style="font-size:12px;color:var(--muted)">A5 · 2 pieces</div><div style="position:absolute;right:16px;top:24px;font:500 15px var(--font-mono)">€19.00</div><div style="position:absolute;right:92px;top:22px;padding:2px 8px;border-radius:10px;background:var(--ok-bg);color:var(--ok);font:500 12px var(--font-mono)">−20%</div></div>
+<div style="position:absolute;left:32px;top:318px;width:680px;height:72px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px 16px"><div style="font-weight:600">Pen set</div><div style="font-size:12px;color:var(--muted)">Blue · 1 piece</div><div style="position:absolute;right:16px;top:24px;font:500 15px var(--font-mono)">€20.00</div></div>
+<div style="position:absolute;left:32px;top:410px;width:680px;height:44px;box-sizing:border-box;border-radius:8px;background:var(--ok-bg);color:var(--ok);padding:11px 16px;font-size:13px;font-weight:500">Free delivery applied to this order</div>
+<div style="position:absolute;left:760px;top:150px;width:376px;height:240px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:20px">
+<div style="font-weight:600;margin-bottom:14px">Summary</div>
+<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px"><span>Items</span><span>€78.00</span></div>
+<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:14px"><span>Delivery</span><span>Free</span></div>
+<div style="display:flex;justify-content:space-between;font:600 20px var(--font-display);margin-bottom:18px"><span>Total</span><span>€78.00</span></div>
+<div style="height:44px;border-radius:8px;background:var(--ok);color:var(--on-accent);font-weight:600;text-align:center;line-height:44px">Pay €78.00</div>
+</div>
+</div>
+</div>
+<div style="position:absolute;left:12px;bottom:12px;padding:4px 10px;border-radius:6px;background:var(--dg-bg);color:var(--dg-ink);font:500 12px var(--font-mono);pointer-events:none">Before · a1b2c3d</div>
+<div style="position:absolute;right:12px;bottom:12px;padding:4px 10px;border-radius:6px;background:var(--dg-bg);color:var(--dg-ink);font:500 12px var(--font-mono);pointer-events:none">After · a3f9c21</div>
+<div style="position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:var(--accent);pointer-events:none"><div style="position:absolute;top:50%;left:-15px;width:32px;height:32px;margin-top:-16px;border-radius:16px;background:var(--accent);color:var(--on-accent);text-align:center;font:600 14px/32px var(--font-mono)">↔</div></div>
+</div>
+<div style="display:flex;align-items:center;gap:12px;width:1168px;margin:14px 0 16px">
+<label for="divider-pos" style="font-size:13px;font-weight:500">Divider position</label>
+<input id="divider-pos" type="range" min="0" max="100" step="1" value="50" style="flex:1;height:44px;accent-color:var(--accent)">
+<span style="width:150px;font:500 13px var(--font-mono)">50% before · 50% after</span>
+<button style="min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font:500 13px var(--font-body);cursor:pointer">All before</button><button style="min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font:500 13px var(--font-body);cursor:pointer">Half</button><button style="min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font:500 13px var(--font-body);cursor:pointer">All after</button>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px;width:1168px;font-size:13px;line-height:1.5">
+<div><b>What the product must do the same way</b><br>Both images are positioned once, at the same origin and scale. Dragging changes one value, <code>clip-path: inset(0 0 0 P%)</code> on the after image, and the line's <code>left</code>. No image is moved, stretched, slid or faded, and nothing animates.</div>
+<div><b>Keys in the product</b><br>Left and right move the line 1%, with Shift 10%. Home shows all of after, End all of before. The handle is a slider control with a spoken value ("42% newer commit shown").</div>
+<div><b>Where the rest is specified</b><br>Product screen: <a href="screen-slider.html">divider</a>, <a href="screen-slider-resized.html">size changed</a>, <a href="screen-mobile-slider.html">phone</a>. Rules and the no-layout test: <a href="diffing.html">Change classification</a>, <a href="performance.html">Performance</a>. Flow: <a href="flow-compare.html">history and compare</a>.</div>
+</div>
+</div>
+</body>
+</html>

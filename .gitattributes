@@ -1,0 +1,4 @@
+# The blueprint drift test compares bytes, so these stay LF on every checkout.
+docs/blueprint/** text eol=lf
+*.woff2 binary
+*.png binary

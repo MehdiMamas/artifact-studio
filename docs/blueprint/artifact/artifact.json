@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "artifact-studio-blueprint",
+  "title": "Artifact Studio Blueprint",
+  "pages": [
+    "v2",
+    "v1"
+  ]
+}

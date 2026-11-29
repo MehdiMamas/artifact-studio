@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Start here</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.grid{display:grid;gap:8px}
+.s{display:block;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:13px;line-height:1.3;color:var(--ink);text-decoration:none}
+.s b{display:block;font:500 11px/1.3 var(--font-mono);color:var(--muted)}
+.s.e{border-color:var(--error);background:var(--error-bg)}
+.g{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.g h3{margin:0 0 8px;font:600 15px/1.3 var(--font-display)}
+.g p{margin:0;font-size:14px;line-height:1.7}
+</style>
+</head>
+<body>
+<div data-page="v1" data-section="cover" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" data-profile="product" style="position:relative;width:1440px;min-height:1770px;box-sizing:border-box;padding:56px 64px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.55"><a data-banner="superseded" data-href="v2-Cover.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → cover</a>
+<p class="k">Blueprint · v1 · in progress · updated 2026-11-28</p>
+<h1 style="margin:0 0 12px;font:600 52px/1.1 var(--font-display);letter-spacing:-.02em">Artifact Studio</h1>
+<p style="margin:0 0 8px;font-size:20px;max-width:900px">A read-only canvas for blueprints that AI agents write and Git stores. Agents edit plain files in a repository; people open any commit, walk the frames, and drag one divider to see exactly what changed.</p>
+<p style="margin:0 0 32px;font-size:14px;color:var(--muted);max-width:900px">For: the owner (review and approval) and any coding agent that builds the product from this canvas alone. Nothing here is built yet: every screen is a design, and every number is a target until a milestone measures it. Build status: <a href="progress.html">progress frame</a>.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin:0 0 40px">
+<div class="g"><h3>How to read this canvas</h3><p>Each row is one section. Screens are static frames: one state each, real buttons link to the next frame, so Play walks the product. Explanations live on scenario and diagram frames, never on a screen.</p></div>
+<div class="g"><h3>Colour legend</h3><p><span style="color:var(--ok);font-weight:600">＋ Added</span> · <span style="color:var(--error);font-weight:600">− Removed</span> · <span style="color:var(--warn);font-weight:600">~ Modified</span> · <span style="color:var(--accent);font-weight:600">→ Moved</span> · <span style="color:var(--muted)">Unchanged</span>. Every change colour also carries a symbol and a word, so it never depends on colour alone. Red boxes below are error or edge states.</p></div>
+<div class="g"><h3>The one interaction in the original canvas</h3><p>Open the <a href="slider-prototype.html">before / after divider</a> frame: two stationary images and one vertical line, shown at its 50% start state because converted frames run no script. Dragging it works only in the original canvas.</p></div>
+</div>
+
+<p class="k">Start here · every screen, click a box to open it</p>
+<svg role="img" aria-label="Sitemap: sign in leads to projects, then the canvas, then history and compare, then review" width="1312" height="34" viewBox="0 0 1312 34" style="display:block;margin:0 0 8px"><g font-family="IBM Plex Mono, monospace" font-size="12" fill="#5C6066"><text x="0" y="14">1 GET IN</text><text x="270" y="14">2 PROJECTS</text><text x="540" y="14">3 CANVAS</text><text x="810" y="14">4 HISTORY AND COMPARE</text><text x="1080" y="14">5 REVIEW</text></g><path d="M0 26 H1312" stroke="#898C92" stroke-width="2"/><path d="M1304 21 L1312 26 L1304 31" fill="none" stroke="#898C92" stroke-width="2"/></svg>
+<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin:0 0 16px;align-items:start">
+<div class="grid">
+<a class="s" href="screen-sign-in.html"><b>auth</b>Sign in</a>
+<a class="s" href="screen-welcome.html"><b>onboarding</b>Welcome</a>
+<a class="s" href="screen-connect.html"><b>github</b>Connect GitHub</a>
+<a class="s" href="screen-repos.html"><b>github</b>Choose repository</a>
+<a class="s e" href="screen-repos-empty.html"><b>empty</b>No repositories granted</a>
+<a class="s e" href="screen-session-expired.html"><b>error</b>Session expired</a>
+<a class="s e" href="screen-denied.html"><b>error</b>Permission denied</a>
+</div>
+<div class="grid">
+<a class="s" href="screen-dashboard.html"><b>dashboard</b>Projects</a>
+<a class="s e" href="screen-dashboard-empty.html"><b>empty</b>Projects, empty</a>
+<a class="s" href="screen-artifacts.html"><b>project</b>Artifacts in a project</a>
+<a class="s e" href="screen-artifacts-missing.html"><b>missing</b>No artifact in repository</a>
+<a class="s e" href="screen-manifest-invalid.html"><b>error</b>Invalid manifest</a>
+<a class="s" href="screen-settings.html"><b>settings</b>Settings</a>
+<a class="s" href="screen-settings-access.html"><b>settings</b>GitHub access</a>
+</div>
+<div class="grid">
+<a class="s e" href="screen-canvas-loading.html"><b>loading</b>Canvas loading</a>
+<a class="s" href="screen-canvas.html"><b>workspace</b>Canvas workspace</a>
+<a class="s" href="screen-frame-selected.html"><b>workspace</b>Frame selected</a>
+<a class="s" href="screen-sections.html"><b>navigate</b>Section navigation</a>
+<a class="s" href="screen-search.html"><b>navigate</b>Search frames</a>
+<a class="s e" href="screen-canvas-long.html"><b>long content</b>Canvas, long content</a>
+<a class="s" href="screen-preview.html"><b>frame</b>Frame preview</a>
+<a class="s" href="screen-play.html"><b>frame</b>Play mode</a>
+<a class="s" href="screen-inspector.html"><b>inspect</b>Element inspector</a>
+<a class="s" href="screen-source.html"><b>inspect</b>Source inspector</a>
+</div>
+<div class="grid">
+<a class="s" href="screen-timeline.html"><b>history</b>Commit timeline</a>
+<a class="s" href="screen-branches.html"><b>history</b>Branch and version picker</a>
+<a class="s" href="screen-compare.html"><b>compare</b>Commit comparison</a>
+<a class="s" href="screen-slider.html"><b>compare</b>Before / after divider</a>
+<a class="s e" href="screen-slider-resized.html"><b>edge</b>Divider, frame size changed</a>
+<a class="s" href="screen-added.html"><b>compare</b>Added frame</a>
+<a class="s" href="screen-removed.html"><b>compare</b>Removed frame</a>
+<a class="s" href="screen-source-diff.html"><b>compare</b>Source diff</a>
+<a class="s e" href="screen-initial-commit.html"><b>edge</b>First commit, nothing before</a>
+<a class="s e" href="screen-render-progress.html"><b>loading</b>Render in progress</a>
+<a class="s e" href="screen-render-failed.html"><b>error</b>Render failed</a>
+</div>
+<div class="grid">
+<a class="s" href="screen-comments.html"><b>review</b>Review comments</a>
+<a class="s" href="screen-comment-new.html"><b>review</b>New comment on an element</a>
+<a class="s" href="screen-approve.html"><b>approval</b>Approve dialog</a>
+<a class="s" href="screen-approved.html"><b>approval</b>Approved</a>
+<a class="s e" href="screen-stale.html"><b>edge</b>Stale approval</a>
+<a class="s" href="screen-mobile-frames.html"><b>phone</b>Frames</a>
+<a class="s" href="screen-mobile-changes.html"><b>phone</b>Changed frames</a>
+<a class="s" href="screen-mobile-slider.html"><b>phone</b>Before / after divider</a>
+<a class="s" href="screen-mobile-comment.html"><b>phone</b>Comment and approve</a>
+</div>
+</div>
+
+<p class="k" style="margin-top:40px">Sections</p>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
+<div class="g"><h3>A · Product</h3><p><a href="product.html">Product definition</a> · <a href="requirements.html">Requirements and MVP scope</a></p></div>
+<div class="g"><h3>B · Experience</h3><p><a href="ia.html">Information architecture</a> · <a href="state-matrix.html">State matrix</a> · <a href="edge-cases.html">Edge cases</a></p></div>
+<div class="g"><h3>Play · scenarios</h3><p><a href="scenario-onboard.html">First run</a> · <a href="scenario-compare.html">Compare</a> · <a href="scenario-review.html">Review</a> · <a href="scenario-mobile.html">Phone</a> · <a href="scenario-render-fail.html">Render fails</a> · <a href="scenario-bad-manifest.html">Invalid artifact</a> · <a href="scenario-denied.html">Access lost</a> · <a href="scenario-stale.html">Stale approval</a></p></div>
+<div class="g"><h3>Flows and states</h3><p><a href="flow-onboard.html">First run</a> · <a href="flow-compare.html">History and compare</a> · <a href="flow-review.html">Review and approval</a> · <a href="state-render.html">Render job states</a> · <a href="state-approval.html">Approval states</a></p></div>
+<div class="g"><h3>C · Design system</h3><p><a href="design-direction.html">Direction</a> · <a href="design-tokens.html">Colour tokens</a> · <a href="design-type.html">Type, spacing, icons, motion</a> · <a href="ui-components.html">Components and states</a></p></div>
+<div class="g"><h3>D · Architecture</h3><p><a href="context.html">Context</a> · <a href="components.html">Components</a> · <a href="deployment.html">Deployment</a> · <a href="use-cases.html">Use cases</a> · <a href="class-model.html">Class model</a> · <a href="security.html">Security and threats</a></p></div>
+<div class="g"><h3>E · Sequences</h3><p><a href="seq-render.html">Render a commit</a> · <a href="seq-compare.html">Compare two commits</a> · <a href="seq-author.html">Agent authoring loop</a> · <a href="seq-git-hub.html">GitHub install and push</a></p></div>
+<div class="g"><h3>F · Engineering specs</h3><p><a href="format.html">Artifact format</a> · <a href="manifest.html">Manifest schema</a> · <a href="render-spec.html">Rendering and cache</a> · <a href="diffing.html">Change classification</a> · <a href="er-schema.html">Database</a> · <a href="endpoints.html">HTTP API</a> · <a href="mcp.html">MCP tools</a> · <a href="errors.html">Errors and events</a> · <a href="performance.html">Performance</a></p></div>
+<div class="g"><h3>G · Decide and build</h3><p><a href="decisions.html">Decisions 1 to 6</a> · <a href="decisions2.html">Decisions 7 to 12</a> · <a href="poc.html">Proof-of-concept experiments</a> · <a href="plan.html">Roadmap</a> · <a href="issues.html">Issue breakdown</a> · <a href="deploy.html">Deploy and cost</a> · <a href="questions.html">Questions and risks</a> · <a href="sources.html">Sources</a> · <a href="history.html">History</a></p></div>
+</div>
+<p style="margin:32px 0 0;font-size:13px;color:var(--muted)">Older versions: none, this is the first. Sections marked not applicable: none.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scenario · approval goes stale</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</head>
+<body>
+<div data-page="v1" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" data-section="play" data-scenario="ScenarioStale" data-kind="edge" data-story="As a reviewer, I want to know when an approval no longer matches what is in the repository, so that nothing ships on an outdated yes." style="position:relative;width:960px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:700px;padding:32px 36px;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45"><a data-banner="superseded" data-href="v2-ScenarioStale.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
+<p class="k">B · Scenario · edge · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1 style="font-size:24px">An approval goes stale after a later push</h1>
+<p style="font-size:14px"><b>Story.</b> As a reviewer, I want to know when an approval no longer matches what is in the repository, so that nothing ships on an outdated yes.</p>
+<div style="display:grid;grid-template-columns:1.55fr 1fr;gap:28px">
+<div><h2 style="margin-top:6px">Steps (each opens the screen that shows it)</h2>
+<ol>
+<li style="margin:0 0 7px"><a href="screen-approved.html" data-flow="v1-StateApproval:approved" data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/reviews">The artifact is approved at a3f9c21</a><br><span style="color:var(--muted);font-size:12px">System: returns the review and the frame hashes it recorded. <code>GET /api/repos/:owner/:repo/artifacts/:artifact/reviews</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-stale.html" data-flow="v1-FlowReview:stale" data-endpoint="POST /webhooks/github">The agent pushes e81f04b</a><br><span style="color:var(--muted);font-size:12px">System: fetches, indexes, renders the changed frames and compares hashes. <code>POST /webhooks/github</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-stale.html" data-flow="v1-StateApproval:stale" data-endpoint="GET /api/repos/:owner/:repo/events">The chip turns to "Stale: 3 frames changed since"</a><br><span style="color:var(--muted);font-size:12px">System: sends review.changed. <code>GET /api/repos/:owner/:repo/events</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-compare.html" data-flow="v1-FlowCompare:classify" data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/compare">Press the chip to see what changed since approval</a><br><span style="color:var(--muted);font-size:12px">System: compares a3f9c21 with e81f04b. <code>GET /api/repos/:owner/:repo/artifacts/:artifact/compare</code></span></li>
+<li style="margin:0 0 7px"><a href="screen-approve.html" data-flow="v1-FlowReview:approve" data-endpoint="POST /api/repos/:owner/:repo/artifacts/:artifact/reviews">Approve the new commit</a><br><span style="color:var(--muted);font-size:12px">System: stores a new review; the old one stays in history. <code>POST /api/repos/:owner/:repo/artifacts/:artifact/reviews</code></span></li>
+</ol></div>
+<div><h2 style="margin-top:6px">Accepted when</h2>
+<ul><li>The old approval is never deleted or edited.</li><li>A push that changes no pixel keeps the approval current.</li><li>The stale chip links the comparison from the approved commit to the head.</li></ul>
+<h2>Diagrams this walks</h2>
+<p><a href="state-approval.html">StateApproval</a> · <a href="flow-review.html">FlowReview</a> · <a href="flow-compare.html">FlowCompare</a></p></div>
+</div>
+</div>
+</body>
+</html>

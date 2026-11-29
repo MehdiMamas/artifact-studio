@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>G · Proposed issue breakdown</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</head>
+<body>
+<div data-page="v1" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" data-section="plan"  style="position:relative;width:1400px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:1900px;padding:48px 56px;background:var(--bg);color:var(--ink)"><a data-banner="superseded" data-href="v2-Issues.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
+<p class="k">G · Proposed issue breakdown · needs the owner's yes · v1 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Issue breakdown: 13 rewritten, 3 new</h1>
+
+<p style="max-width:1220px;background:var(--warn-bg);color:var(--warn);padding:8px 12px;border-radius:6px"><b>Proposal only.</b> Nothing in <code>MehdiMamas/artifact-studio</code> has been changed. The 13 open issues stay as they are until the owner approves this frame.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div><h2>What is wrong with the 13 existing issues</h2>
+<table><tr><th>Finding</th><th>Where</th><th>Correction</th></tr>
+<tr><td>Each body ends with a "Questions answered" block and dependency lines that are the same text pasted into every issue and do not match the issue.</td><td>all</td><td>Removed. Each issue lists only its own dependencies.</td></tr>
+<tr><td>Acceptance asks for "a per-commit Artifact Studio review" of the work: the product is needed to accept the product.</td><td>several</td><td>Acceptance is a command or test that exists at that milestone.</td></tr>
+<tr><td>Order puts GitHub sign-in before the local divider, so the main risk is tested last.</td><td>#8, #12</td><td>Local proof first (M2); GitHub in M5.</td></tr>
+<tr><td>The viewer shows live frame HTML in sandboxed iframes.</td><td>#1</td><td>Viewer shows rendered images plus a DOM snapshot (<a href="decisions.html">decision 2</a>).</td></tr>
+<tr><td>A five-app monorepo before any code.</td><td>#2, #12</td><td>One package, one command (<a href="decisions.html">decision 6</a>).</td></tr>
+<tr><td>History read through GitHub REST trees and blobs: rate limits and size caps.</td><td>#4</td><td>Local <code>git</code> on a partial clone (<a href="decisions.html">decision 5</a>).</td></tr>
+<tr><td>Side-by-side and difference-overlay modes added to the divider issue.</td><td>#5</td><td>The divider only; overlay is after v1.</td></tr>
+<tr><td>MCP includes patch and apply tools.</td><td>#6</td><td>Read and inspect tools only (<a href="decisions2.html">decision 8</a>).</td></tr>
+<tr><td>Performance sizes skip 500 frames; numbers stated as facts.</td><td>#7</td><td>Five sizes, each a target with its measurement.</td></tr>
+<tr><td>A rule to pick between Mermaid and PlantUML per diagram.</td><td>#11</td><td>PlantUML only in v1; Mermaid deferred.</td></tr>
+<tr><td>Broad scope and no checkable "done".</td><td>most</td><td>Each issue below has checks and links the frames it implements.</td></tr></table></div>
+<div><h2>Body every issue will have</h2>
+<pre>## Goal            one sentence, the user-visible result
+## Scope           in / out, as bullets
+## Blueprint       links to the frames below (artifact URL
+                   + #artboard-…), which are the spec
+## Done when       numbered checks: a command, a test name,
+                   or a number on the Performance frame
+## Tests           which layer (unit, render, contract, e2e)
+## Depends on      issue numbers only</pre>
+<h2>How the change is made, once approved</h2>
+<ol><li>Edit the 13 issues in place (title, body, labels <code>M0</code>…<code>M8</code>) so numbers and links survive.</li><li>Create the 3 new issues.</li><li>Turn #12 into the tracking issue: this canvas's link, the milestone order, a checklist of the 16.</li><li>Commit <code>docs/blueprint/</code> so the canvas source lives in the repository.</li></ol>
+<p>An issue is ready to pick up when everything in "Depends on" is closed. Issues inside one milestone can be built in the order listed.</p></div></div>
+<h2>The 16 issues</h2>
+<table><tr><th></th><th>Title · milestone · replaces</th><th>Delivers</th><th>Done when</th><th>Frames that specify it</th><th>Depends on</th></tr>
+<tr><td><b>A</b></td><td><b>Artifact format, schemas and <code>studio validate</code></b><br><span style="color:var(--muted)">M0 · rewrites #3</span></td><td>Types, loader, JSON Schemas, validator with V001–V020, CLI (V021 and its fixture come with issue C).</td><td>One failing fixture per code; sample passes; JSON output.</td><td><a href="format.html">Format</a>, <a href="manifest.html">Manifest</a></td><td>none</td></tr>
+<tr><td><b>B</b></td><td><b>Fixture generator and fixture repository</b><br><span style="color:var(--muted)">M0 · new</span></td><td><code>studio fixture --frames N</code>; script that builds commits c1–c10.</td><td>Running it twice gives the same commit SHAs; all later tests use it.</td><td><a href="diffing.html">Classification</a>, <a href="performance.html">Performance</a></td><td>A</td></tr>
+<tr><td><b>C</b></td><td><b>Deterministic render: images, snapshot, diagnostics</b><br><span style="color:var(--muted)">M1 · rewrites #2</span></td><td>Playwright render with script and network off; three sizes; snapshot; D001–D016; Markdown, SVG, PlantUML.</td><td>Experiments E1, E2, E6 pass or their fallback is taken and recorded.</td><td><a href="render-spec.html">Rendering</a>, <a href="seq-render.html">Sequence</a>, <a href="state-render.html">States</a></td><td>A, B</td></tr>
+<tr><td><b>D</b></td><td><b>Store, database and job queue</b><br><span style="color:var(--muted)">M1 · new (part of #13)</span></td><td>Content store, SQLite schema and migrations, job loop, <code>studio gc</code>.</td><td>Schema equals the ER frame; a killed process resumes its jobs; same render key is never rendered twice.</td><td><a href="er-schema.html">Database</a>, <a href="performance.html">Jobs and cache</a></td><td>A</td></tr>
+<tr><td><b>E</b></td><td><b>Local server and canvas viewer</b><br><span style="color:var(--muted)">M2 · rewrites #1</span></td><td><code>studio serve</code>; canvas with pan, zoom, fit, selection, culling, far-zoom rectangles.</td><td>E4 passes at 5,000 frames; canvas screens match their frames.</td><td><a href="screen-canvas.html">Canvas</a>, <a href="screen-frame-selected.html">Selected</a>, <a href="screen-canvas-loading.html">Loading</a>, <a href="ui-components.html">Components</a></td><td>C, D</td></tr>
+<tr><td><b>F</b></td><td><b>Compare two commits with the divider</b><br><span style="color:var(--muted)">M2 · rewrites #5</span></td><td>Commit pair picker, changed list, divider, added and removed views, size-changed case.</td><td>The proof on the Experiments frame passes; E3 passes.</td><td><a href="slider-prototype.html">Prototype</a>, <a href="screen-slider.html">Divider</a>, <a href="screen-slider-resized.html">Resized</a>, <a href="screen-compare.html">Compare</a>, <a href="seq-compare.html">Sequence</a></td><td>E</td></tr>
+<tr><td><b>G</b></td><td><b>History: timeline, branches, every change class</b><br><span style="color:var(--muted)">M3 · rewrites #4</span></td><td>Timeline, branch and version picker, eight classes, first and merge commits, missing and failed renders, source diff; E8 passes.</td><td>Every commit pair in the classification table gives its listed result.</td><td><a href="diffing.html">Classification</a>, <a href="screen-timeline.html">Timeline</a>, <a href="screen-branches.html">Branches</a>, <a href="screen-source-diff.html">Source diff</a>, <a href="screen-initial-commit.html">First commit</a>, <a href="flow-compare.html">Flow</a></td><td>F</td></tr>
+<tr><td><b>H</b></td><td><b>Inspect, search, sections, preview, Play, keyboard</b><br><span style="color:var(--muted)">M3 · rewrites #9</span></td><td>Element and source inspector, search, section list, minimap, full-screen preview, Play with linked screens.</td><td>Every action has a key; search under 100 ms server time at 1,000 frames.</td><td><a href="screen-inspector.html">Inspector</a>, <a href="screen-source.html">Source</a>, <a href="screen-search.html">Search</a>, <a href="screen-sections.html">Sections</a>, <a href="screen-play.html">Play</a>, <a href="screen-preview.html">Preview</a></td><td>E</td></tr>
+<tr><td><b>I</b></td><td><b>Links between frames; Markdown and diagram frames in the viewer</b><br><span style="color:var(--muted)">M3 · rewrites #11</span></td><td>Rendering of Markdown, SVG and PlantUML is issue C (M1). This issue shows them in the viewer and Play, and follows links between frames.</td><td>A broken link is V-coded; a Markdown frame that overflows is reported.</td><td><a href="format.html">Format</a>, <a href="render-spec.html">Rendering</a></td><td>C</td></tr>
+<tr><td><b>J</b></td><td><b>MCP read tools</b><br><span style="color:var(--muted)">M4 · rewrites #6</span></td><td>13 tools over stdio; working-tree renders.</td><td>Contract tests; the scripted agent session; E7 decided.</td><td><a href="mcp.html">MCP tools</a>, <a href="seq-author.html">Authoring loop</a></td><td>C, G</td></tr>
+<tr><td><b>K</b></td><td><b>GitHub App, sign-in, webhooks, access checks</b><br><span style="color:var(--muted)">M5 · rewrites #8</span></td><td>App with read-only permissions, OAuth sign-in, push and installation webhooks, clones, agent tokens, hosted MCP.</td><td>Two-account test; bad-signature test; uninstall test; E5 passes.</td><td><a href="security.html">Security</a>, <a href="seq-git-hub.html">Sequence</a>, <a href="flow-onboard.html">First run</a>, <a href="screen-connect.html">Connect</a>, <a href="screen-denied.html">Denied</a>, <a href="screen-settings-access.html">Access</a></td><td>G, J</td></tr>
+<tr><td><b>L</b></td><td><b>Deploy, backup, errors, events, logs</b><br><span style="color:var(--muted)">M5 · rewrites #13</span></td><td>Dockerfile, compose file, Caddy, backup and restore scripts, error model, SSE events, health check.</td><td>Clean-server deploy by the documented command; restore test; every error code has a test.</td><td><a href="deploy.html">Deploy</a>, <a href="deployment.html">Deployment</a>, <a href="errors.html">Errors</a></td><td>D</td></tr>
+<tr><td><b>M</b></td><td><b>Reviews, approvals and phone</b><br><span style="color:var(--muted)">M6 · rewrites #10</span></td><td>Comments, resolve, approve, stale state, pinned links, export, phone layouts.</td><td>Review, stale, phone and access-lost scenarios pass.</td><td><a href="flow-review.html">Flow</a>, <a href="state-approval.html">States</a>, <a href="screen-comments.html">Comments</a>, <a href="screen-approve.html">Approve</a>, <a href="screen-stale.html">Stale</a>, <a href="screen-mobile-comment.html">Phone</a></td><td>K, L</td></tr>
+<tr><td><b>N</b></td><td><b>Measure performance at five sizes</b><br><span style="color:var(--muted)">M7 · rewrites #7</span></td><td>Measurement scripts, the report, fixes or the canvas fallback.</td><td>Every row of the Performance frame has a measured number.</td><td><a href="performance.html">Performance</a></td><td>K, L</td></tr>
+<tr><td><b>O</b></td><td><b>Move this blueprint into Artifact Studio</b><br><span style="color:var(--muted)">M8 · new</span></td><td>Converter and the converted artifact.</td><td>97 frames, no error diagnostics, owner approves a commit of it in the product.</td><td><a href="format.html">Format</a>, <a href="cover.html">This canvas</a></td><td>M</td></tr>
+<tr><td><b>P</b></td><td><b>Tracking issue: roadmap and order</b><br><span style="color:var(--muted)">all · rewrites #12</span></td><td>The canvas link, milestone order, checklist of A to O.</td><td>Kept current as issues close.</td><td><a href="plan.html">Roadmap</a>, <a href="poc.html">Experiments</a></td><td>none</td></tr></table>
+<p style="margin-top:8px;color:var(--muted)">Letters are placeholders: rewritten issues keep their GitHub numbers, new ones get the next free numbers. Screens are listed where they are the main spec; every screen is reachable from <a href="cover.html">Start here</a>.</p>
+
+</div>
+</body>
+</html>

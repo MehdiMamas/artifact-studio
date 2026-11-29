@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Screen · No artifact in repository</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+.app{position:relative;width:1440px;height:900px;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/20px var(--font-body)}
+.app a{color:inherit;text-decoration:none}
+.top{position:absolute;left:0;top:0;width:1440px;height:48px;box-sizing:border-box;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 16px}
+.logo{width:20px;height:20px;border:2px solid var(--ink);box-sizing:border-box;position:relative}
+.logo i{position:absolute;left:8px;top:-2px;width:2px;height:20px;background:var(--accent)}
+.crumb{font-weight:500}
+.crumb span{color:var(--muted);font-weight:400;padding:0 6px}
+.pick{display:inline-flex;align-items:center;gap:6px;height:32px;box-sizing:border-box;padding:0 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);font:500 13px/20px var(--font-mono)}
+.btn{display:inline-flex;align-items:center;height:32px;box-sizing:border-box;padding:0 14px;border-radius:6px;border:1px solid var(--border);background:var(--surface);font:500 14px/20px var(--font-body)}
+.app a.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chip{display:inline-block;font:500 12px/16px var(--font-mono);padding:2px 8px;border-radius:4px}
+.av{width:28px;height:28px;border-radius:14px;background:var(--accent-bg);color:var(--accent);font:500 12px/28px var(--font-mono);text-align:center}
+.rail{position:absolute;left:0;top:48px;width:264px;height:852px;box-sizing:border-box;background:var(--surface);border-right:1px solid var(--line);padding:12px}
+.inp{display:block;height:32px;box-sizing:border-box;padding:5px 10px;border-radius:4px;border:1px solid var(--border);background:var(--surface);color:var(--muted)}
+.sec{display:block;margin:14px 0 4px;font:500 11px/16px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.li{display:flex;gap:8px;align-items:center;height:32px;padding:0 8px;border-radius:6px;font-size:13px}
+.li em{margin-left:auto;font:normal 12px var(--font-mono);color:var(--muted)}
+.cv{position:absolute;left:264px;top:48px;width:1176px;height:852px;overflow:hidden}
+.fr{position:absolute;background:var(--surface);border:1px solid var(--border);box-sizing:border-box}
+.fr b{position:absolute;left:0;top:-18px;font:500 11px/16px var(--font-mono);white-space:nowrap;color:var(--muted)}
+.fr i{position:absolute;background:var(--line)}
+.zoom{position:absolute;left:16px;bottom:16px;display:flex;border:1px solid var(--border);border-radius:6px;background:var(--surface);font:500 13px/30px var(--font-mono)}
+.zoom span{padding:0 10px;border-right:1px solid var(--line)}
+.mini{position:absolute;right:16px;bottom:16px;width:184px;height:120px;background:var(--surface);border:1px solid var(--border);border-radius:6px}
+.mini i{position:absolute;background:var(--line)}
+.mini u{position:absolute;border:1.5px solid var(--accent)}
+.app a.btn.p,.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.d{color:var(--error);border-color:var(--error)}
+.app .btn.x{color:var(--muted);background:var(--bg);border-color:var(--line)}
+.btn.f{outline:2px solid var(--accent);outline-offset:2px}
+.app .tab{display:inline-block;font:500 13px/20px var(--font-body);padding:10px 12px;color:var(--muted);border-bottom:2px solid var(--line)}
+.app .tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 4px}
+.panel{position:absolute;left:1080px;top:48px;width:360px;height:852px;box-sizing:border-box;background:var(--surface);border-left:1px solid var(--line);overflow:hidden}
+.pb{padding:16px}
+.kv{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:20px}
+.kv>span:first-child{width:84px;flex:none;color:var(--muted)}
+.mono{font-family:var(--font-mono);font-size:12px}
+.card{position:absolute;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:24px;box-sizing:border-box}
+.h1{font:600 28px/36px var(--font-display);margin:0 0 8px}
+.h2{font:600 18px/26px var(--font-display);margin:0 0 6px}
+.muted{color:var(--muted)}
+.small{font-size:13px;line-height:20px}
+table.t{border-collapse:collapse;width:100%;font-size:13px;line-height:20px}
+.t th{text-align:left;font:500 11px/16px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px 12px 8px 0;border-bottom:1px solid var(--border)}
+.t td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.cb{display:inline-block;width:16px;height:16px;border:1px solid var(--border);border-radius:4px;box-sizing:border-box;background:var(--surface);flex:none;color:var(--on-accent);font:500 12px/14px var(--font-body);text-align:center}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.rd{display:inline-block;width:16px;height:16px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;flex:none;position:relative}
+.rd.on{border-color:var(--accent)}
+.rd.on:after{content:"";position:absolute;left:3px;top:3px;width:8px;height:8px;border-radius:4px;background:var(--accent)}
+.bnr{position:absolute;display:flex;align-items:center;gap:12px;box-sizing:border-box;padding:0 16px;border-radius:6px;font-size:13px}
+.bnr.warn{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn)}
+.bnr.err{background:var(--error-bg);color:var(--error);border:1px solid var(--error)}
+.bnr.info{background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent)}
+.num{width:28px;height:28px;border-radius:14px;background:var(--accent-bg);color:var(--accent);font:500 13px/28px var(--font-mono);text-align:center;flex:none}
+.pin{position:absolute;width:24px;height:24px;border-radius:12px;box-sizing:border-box;background:var(--accent);color:var(--on-accent);font:500 12px/24px var(--font-mono);text-align:center}
+.pin.r{background:var(--surface);color:var(--muted);border:1px solid var(--border)}
+.pin.n{background:var(--surface);color:var(--accent);border:2px dashed var(--accent);line-height:20px}
+kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--border);border-radius:4px;background:var(--surface);white-space:nowrap}
+.dfr{position:absolute;background:var(--surface);box-sizing:border-box;border:1px solid var(--dg-line)}
+.dfr b{position:absolute;left:0;top:-18px;font:500 11px/16px var(--font-mono);white-space:nowrap;color:var(--dg-muted)}
+.dfr i{position:absolute;background:var(--line)}
+.dg{background:var(--dg-bg);color:var(--dg-ink)}
+.code{font:12px/20px var(--font-mono);white-space:pre;overflow:hidden;background:var(--dg-bg);color:var(--dg-ink)}
+.code .ln{display:inline-block;width:32px;text-align:right;padding-right:8px;color:var(--dg-line)}
+.hdr2{position:absolute;left:0;width:1440px;box-sizing:border-box;background:var(--surface);display:flex;align-items:center;gap:14px;padding:0 16px}
+.trunc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fld{display:block;box-sizing:border-box;border:1px solid var(--border);border-radius:4px;background:var(--surface);padding:6px 10px}
+[data-screen^="Phone"] .btn{height:44px;justify-content:center}
+[data-screen^="Phone"] .app .tab{padding:12px}
+</style>
+</head>
+<body>
+<div data-page="v1" data-section="screens" data-screen="No artifacts on this branch" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" data-state="empty" class="app"><a data-banner="superseded" data-href="v2-ScreenArtifactsMissing.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
+
+<div class="top"><a href="screen-dashboard.html" class="logo" aria-label="All projects"><i></i></a><span class="crumb"><a href="screen-dashboard.html">acme/shop</a></span><a href="screen-branches.html" class="pick">fix/cart-copy · 0c77d1e</a><span style="margin-left:auto"></span><a href="screen-settings.html" class="av" aria-label="Account and settings">AL</a></div><div class="card" style="left:440px;top:200px;width:560px"><h1 class="h2">No artifact.json on fix/cart-copy.</h1><p class="muted" style="margin:0 0 20px">An artifact is a folder that contains artifact.json.</p><a href="screen-branches.html" class="btn p">Choose another branch</a></div>
+
+</div>
+</body>
+</html>

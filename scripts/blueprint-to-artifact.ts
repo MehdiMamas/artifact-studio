@@ -1,0 +1,183 @@
+// Converts the product's own blueprint (docs/blueprint/project/*.dc.html, laid out by canvas.json) into an Artifact Studio artifact (docs/blueprint/artifact/).
+// Re-run after any blueprint edit: `node scripts/blueprint-to-artifact.ts`. The output folder is rebuilt from scratch, so never edit it by hand.
+// What a frame loses on the way (the format forbids it, frame "Artifact format"): the support.js and component scripts, on* handlers (the divider prototype is frozen at 50%),
+// the Google Fonts link (IBM Plex ships as WOFF2 under shared/fonts), and every non-frame link (kept as data-href so the target still reads; LINK_LOOK keeps its link look).
+// The four v2 .puml sources (ClassModel, Components, Deployment, UseCases) ARE converted: the format takes .puml frames (V015), so each becomes a frame beside the
+// board that shows its picture, at the same size. The Studio renders them with the pinned PlantUML (needs Java 17+); validation does not.
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseFragment } from "parse5";
+import type { DefaultTreeAdapterMap } from "parse5";
+
+type PNode = DefaultTreeAdapterMap["node"];
+interface Board { x: number; y: number; w: number; h: number; title: string; page: string }
+interface Canvas { title: string; pages: { id: string; name: string }[]; boards: Record<string, Board>; order?: string[] }
+
+/** "v2-ScreenSignIn.dc.html" -> "screen-sign-in" (page prefix and extension dropped, camel case split). */
+export const frameId = (file: string) =>
+  file.replace(/^v\d+-/, "").replace(/\.dc\.html$/, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2").toLowerCase();
+
+const MUSTACHE: Record<string, string> = { pos: "50", clip: "50%", posText: "50% before · 50% after" }; // the divider prototype at its start state
+// A link parked in data-href is no longer a:link, so the browser stops underlining it; :where() has no specificity, so any rule of the frame itself still wins.
+const LINK_LOOK = "<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>";
+// The divider prototype is inert here, so the two Cover sentences that invite you to try it say what is true.
+const REWORD: [RegExp, string][] = [
+  [/The one interaction to try/g, "The one interaction in the original canvas"],
+  [/working before \/ after divider<\/a>: two stationary images, one vertical line, dragging only moves the clip\. It is a prototype inside this canvas, not the product\./g,
+    "before / after divider</a> frame: two stationary images and one vertical line, shown at its 50% start state because converted frames run no script. Dragging it works only in the original canvas."],
+];
+const DATA_URI = /data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+/g;
+const DATA_MIN = 20_000; // validator V013 limit is 32 kB; smaller ones stay inline
+
+export interface Ctx {
+  page: string;
+  ids: Map<string, string>; // "v1-Cover.dc.html" -> "cover" for the frames of this page
+  saveAsset: (buf: Buffer, ext: string) => string; // returns the path as seen from a frame file
+  stats: { kept: number; dropped: number; handlers: number; images: number };
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+/** One .dc.html board -> a complete HTML frame document. Throws on a shape it does not know, never guesses. */
+export function convertFrame(src: string, title: string, ctx: Ctx): string {
+  const helmet = /<helmet>([\s\S]*?)<\/helmet>/.exec(src);
+  const end = src.lastIndexOf("</x-dc>");
+  if (!helmet || end < 0) throw new Error(`${title}: not an <x-dc><helmet> board`);
+  for (const l of helmet[1]!.matchAll(/<link[^>]*>/g)) if (!l[0].includes("fonts.googleapis.com")) throw new Error(`${title}: unexpected ${l[0]}`);
+  const styles = [...helmet[1]!.matchAll(/<style>[\s\S]*?<\/style>/g)].map((m) => m[0]).join("\n");
+  const inline = (s: string) =>
+    s.replace(DATA_URI, (m, ext: string) => {
+      if (m.length < DATA_MIN) return m;
+      ctx.stats.images++;
+      return ctx.saveAsset(Buffer.from(m.slice(m.indexOf(",") + 1), "base64"), ext === "jpeg" ? "jpg" : ext);
+    });
+  let body = inline(src.slice(helmet.index + helmet[0].length, end)).trim();
+  for (const [re, to] of REWORD) body = body.replace(re, to);
+
+  // Attribute edits by source offset, so everything else stays byte for byte.
+  const edits: { from: number; to: number; text: string }[] = [];
+  const stack: PNode[] = [parseFragment(body, { sourceCodeLocationInfo: true })];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if ("content" in n) stack.push(n.content);
+    if ("childNodes" in n) stack.push(...n.childNodes);
+    // Prose that shows code ("authoriseUrl(state)") would be read by the validator's CSS scan as a url() reference; a character reference prints the same and is not matched.
+    if (n.nodeName === "#text" && n.parentNode && "tagName" in n.parentNode && n.parentNode.tagName !== "style" && n.sourceCodeLocation) {
+      const { startOffset: from, endOffset: to } = n.sourceCodeLocation;
+      const raw = body.slice(from, to);
+      if (/url\(/i.test(raw)) edits.push({ from, to, text: raw.replace(/(url)\(/gi, "$1&#40;") });
+    }
+    if (!("tagName" in n)) continue;
+    for (const a of n.attrs) {
+      const name = a.prefix ? `${a.prefix}:${a.name}` : a.name;
+      const loc = n.sourceCodeLocation?.attrs?.[name.toLowerCase()] ?? n.sourceCodeLocation?.attrs?.[a.name];
+      if (!loc) throw new Error(`${title}: no source position for attribute ${name}`);
+      if (/^on/i.test(a.name)) {
+        let from = loc.startOffset;
+        while (/\s/.test(body[from - 1] ?? "")) from--;
+        edits.push({ from, to: loc.endOffset, text: "" });
+        ctx.stats.handlers++;
+      } else if (/(^|:)href$/i.test(name) && a.value.trim() !== "" && !a.value.trim().startsWith("#")) {
+        const raw = body.slice(loc.startOffset, loc.endOffset);
+        const m = /^(v\d+)-(\w+\.dc\.html)(#.*)?$/.exec(a.value.trim());
+        const target = m && m[1] === ctx.page ? ctx.ids.get(`${m[1]}-${m[2]}`) : undefined;
+        if (target) {
+          ctx.stats.kept++;
+          edits.push({ from: loc.startOffset, to: loc.endOffset, text: `${name}="${target}.html${esc(m![3] ?? "")}"` });
+        } else {
+          ctx.stats.dropped++;
+          edits.push({ from: loc.startOffset, to: loc.endOffset, text: raw.replace(/^[^=]*?href/i, "data-href") });
+        }
+      }
+    }
+  }
+  for (const e of edits.sort((p, q) => q.from - p.from)) body = body.slice(0, e.from) + e.text + body.slice(e.to);
+  body = body.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => {
+    if (!(k in MUSTACHE)) throw new Error(`${title}: unknown template value {{ ${k} }}`);
+    return MUSTACHE[k]!;
+  });
+
+  const safeTitle = title.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${safeTitle}</title>\n<link rel="stylesheet" href="../../../shared/fonts.css">\n${LINK_LOOK}\n${inline(styles)}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+}
+
+const FONTS = [
+  ["ibm-plex-sans", "IBM Plex Sans", [400, 500, 600]],
+  ["ibm-plex-mono", "IBM Plex Mono", [400, 500]],
+] as const;
+
+export function convert(srcDir: string, outDir: string): { frames: number; pages: Record<string, number>; pumls: number; stats: Ctx["stats"] } {
+  const canvas = JSON.parse(readFileSync(join(srcDir, "canvas.json"), "utf8")) as Canvas;
+  for (const [k, b] of Object.entries(canvas.boards))
+    if (![b.x, b.y, b.w, b.h].every(Number.isFinite) || typeof b.title !== "string" || typeof b.page !== "string") throw new Error(`canvas.json board ${k}: needs numeric x, y, w, h and string title, page`);
+  const fontFile = (pkg: string, w: number) => join(import.meta.dirname, "../node_modules/@fontsource", pkg, "files", `${pkg}-latin-${w}-normal.woff2`);
+  for (const [pkg, , weights] of FONTS) for (const w of weights) if (!existsSync(fontFile(pkg, w))) throw new Error(`missing ${fontFile(pkg, w)}; run npm ci first (nothing was deleted)`);
+  rmSync(outDir, { recursive: true, force: true });
+  const write = (rel: string, data: string | Buffer) => {
+    mkdirSync(join(outDir, rel, ".."), { recursive: true });
+    writeFileSync(join(outDir, rel), data);
+  };
+
+  // Fonts: the same files the viewer ships, copied from the installed packages.
+  let css = "";
+  for (const [pkg, family, weights] of FONTS)
+    for (const w of weights) {
+      const f = `${pkg}-latin-${w}-normal.woff2`;
+      mkdirSync(join(outDir, "shared/fonts"), { recursive: true });
+      cpSync(fontFile(pkg, w), join(outDir, "shared/fonts", f));
+      css += `@font-face{font-family:'${family}';font-style:normal;font-weight:${w};font-display:block;src:url(fonts/${f}) format('woff2')}\n`;
+    }
+  write("shared/fonts.css", css);
+
+  const saveAsset = (buf: Buffer, ext: string) => {
+    const name = `${createHash("sha256").update(buf).digest("hex").slice(0, 12)}.${ext}`;
+    write(`shared/img/${name}`, buf);
+    return `../../../shared/img/${name}`;
+  };
+
+  const files = [...(canvas.order ?? []), ...Object.keys(canvas.boards)].filter((f, i, a) => a.indexOf(f) === i && canvas.boards[f]);
+  const stats = { kept: 0, dropped: 0, handlers: 0, images: 0 };
+  const pages: Record<string, number> = {};
+  let pumls = 0;
+  for (const page of canvas.pages) {
+    const mine = files.filter((f) => canvas.boards[f]!.page === page.id);
+    const ids = new Map(mine.map((f) => [f, frameId(f)]));
+    if (ids.size !== new Set(ids.values()).size) throw new Error(`page ${page.id}: two boards give the same frame id`);
+    const sections = new Map<string, string>();
+    const sources: { id: string; title: string; src: string; x: number; y: number; w: number; h: number; section?: string }[] = [];
+    const frames = mine.flatMap((f) => {
+      const b = canvas.boards[f]!;
+      const text = readFileSync(join(srcDir, f), "utf8");
+      const section = /data-section="([a-z0-9-]+)"/.exec(text)?.[1];
+      if (section) sections.set(section, section[0]!.toUpperCase() + section.slice(1));
+      const id = ids.get(f)!;
+      write(`pages/${page.id}/frames/${id}.html`, convertFrame(text, b.title, { page: page.id, ids, saveAsset, stats }));
+      const frame = { id, title: b.title, src: `frames/${id}.html`, x: b.x, y: b.y, w: b.w, h: b.h, ...(section ? { section } : {}) };
+      // A board with a .puml of the same name also gets that source as a frame; they stand in one row under the page (placed below).
+      const puml = f.replace(/\.dc\.html$/, ".puml");
+      if (!existsSync(join(srcDir, puml))) return [frame];
+      write(`pages/${page.id}/frames/${id}-source.puml`, readFileSync(join(srcDir, puml)));
+      sources.push({ ...frame, id: `${id}-source`, title: `${b.title} (PlantUML source)`, src: `frames/${id}-source.puml` });
+      return [frame];
+    });
+    let left = 0;
+    const bottom = Math.max(...frames.map((q) => q.y + q.h)) + 80;
+    for (const s of sources) {
+      frames.push({ ...s, x: left, y: bottom });
+      left += s.w + 40;
+    }
+    pumls += sources.length;
+    write(`pages/${page.id}/page.json`, JSON.stringify({ id: page.id, title: page.name, sections: [...sections].map(([id, title]) => ({ id, title })), frames }, null, 2) + "\n");
+    pages[page.id] = frames.length;
+  }
+  write("artifact.json", JSON.stringify({ schemaVersion: 1, id: "artifact-studio-blueprint", title: canvas.title, pages: canvas.pages.map((p) => p.id) }, null, 2) + "\n");
+  return { frames: Object.values(pages).reduce((a, b) => a + b, 0), pages, pumls, stats };
+}
+
+if (import.meta.main) {
+  const root = resolve(import.meta.dirname, "..");
+  const out = join(root, "docs/blueprint/artifact");
+  if (!existsSync(join(root, "docs/blueprint/project/canvas.json"))) throw new Error("docs/blueprint/project/canvas.json not found");
+  console.log(JSON.stringify(convert(join(root, "docs/blueprint/project"), out)));
+}
