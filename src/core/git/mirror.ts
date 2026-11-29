@@ -13,8 +13,18 @@ export const NAME = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}$/;
 export const authEnv = (token: string) =>
   childEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraheader", GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` });
 
-/** Hides every authorization value in text that came from a git failure (kept as a second guard: a message must never carry the header). */
-export const redact = (t: string) => t.replace(/(extraheader=)Authorization:\s*Basic\s+[^\s"']+/gi, "$1***").replace(/(Authorization:\s*Basic\s+)[A-Za-z0-9+/=_-]+/gi, "$1***").replace(/(extraheader=)[^\s"']*/gi, "$1***");
+/** Hides credentials in text that is logged or sent back: Authorization headers (Basic, Bearer, token), git's extraheader, GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_) and the session cookie's value. */
+const SECRETS: [RegExp, string][] = [
+  [/(extraheader=)Authorization:\s*Basic\s+[^\s"']+/gi, "$1***"],
+  [/(Authorization:\s*)(Basic|Bearer|token)\s+[A-Za-z0-9+/=_.~-]+/gi, "$1$2 ***"],
+  // Only a token-shaped value (token=..., or 20+ characters with a digit), so prose like "invalid token signature" stays readable.
+  [/(token=)[^\s"'&]{8,}/gi, "$1***"],
+  [/\b(Bearer|token)\s+(?=[A-Za-z0-9_.~+/=-]*\d)[A-Za-z0-9_.~+/=-]{20,}/gi, "$1 ***"],
+  [/(extraheader=)[^\s"']*/gi, "$1***"],
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "***"],
+  [/(__Host-studio=)[^;\s"']+/g, "$1***"],
+];
+export const redact = (t: string) => SECRETS.reduce((s, [re, to]) => s.replace(re, to), t);
 
 /** Clones the repository on first use, otherwise fetches every branch into it. */
 export async function sync(o: { gitBase: string; owner: string; name: string; dir: string; token: string }): Promise<void> {

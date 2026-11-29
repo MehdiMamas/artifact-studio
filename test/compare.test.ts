@@ -242,3 +242,23 @@ describe("the first proof", () => {
     }
   }, 180_000);
 });
+
+describe("a full disk", () => {
+  it("shows store_full frames as failed (not queued forever) and renders them again once space is free", async () => {
+    let used = 0.96;
+    const s = await buildApp({ dir: join(tmp, "fixture"), data: join(tmp, "data-full"), disk: () => used });
+    try {
+      const url = `${A}/compare?base=none&head=${tags.c1}&page=p1`;
+      const full = await until(s, url); // "complete" means nothing is waiting
+      expect(full.summary.failed).toBe(6);
+      const wt = `${A}/compare?base=none&head=WORKTREE&page=p1`;
+      expect((await until(s, wt)).summary.failed).toBe(7); // the working tree (f1 fails on V012 too) fails the same way
+      used = 0.5;
+      expect((await get(s, wt)).json<CompareResponse>().summary.failed).toBe(1); // only f1 (a real V012 error) stays failed: the six store_full frames wait again as soon as space is free
+      const after = await until(s, url);
+      expect(after.summary).toEqual({ ...zero, added: 6 });
+    } finally {
+      await s.close();
+    }
+  }, 180_000);
+});

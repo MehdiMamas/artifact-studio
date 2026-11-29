@@ -19,6 +19,7 @@ export interface SideFrame {
   status: "ok" | "failed" | "queued";
   png?: string;
   key?: string;
+  reason?: string;
 }
 
 export interface Box {

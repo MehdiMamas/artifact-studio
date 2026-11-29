@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -83,7 +83,7 @@ function parseFrame(file: string): Map<string, Want> {
 }
 
 describe("schema equals the ER frame", () => {
-  for (const v of ["v1", "v2"]) {
+  for (const v of ["v2"]) {
     it(`matches docs/blueprint/project/${v}-ErSchema.dc.html`, () => {
       const want = parseFrame(resolve(import.meta.dirname, `../docs/blueprint/project/${v}-ErSchema.dc.html`));
       const db = fresh();
@@ -130,7 +130,7 @@ describe("schema equals the ER frame", () => {
     const file = join(tmp(), "studio.db");
     openDb(file).close();
     const db = openDb(file);
-    expect(db.prepare("SELECT version FROM schema_migrations").all()).toEqual([{ version: 1 }]);
+    expect(db.prepare("SELECT version FROM schema_migrations").all()).toEqual([{ version: 1 }, { version: 2 }]);
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.close();
@@ -405,6 +405,28 @@ describe("backup", () => {
     backup(db, join(d, "b.db"));
     db.close();
     expect(readdirSync(d).filter((f) => f.includes(".tmp-"))).toEqual([]);
+  });
+});
+
+describe("restore", () => {
+  it("a backup copied back as studio.db opens with its rows, and the store still serves what they point to", async () => {
+    const d = tmp();
+    const db = openDb(join(d, "studio.db"));
+    const cs = new ContentStore(join(d, "store"));
+    const h = cs.put(Buffer.from("png"));
+    db.exec("CREATE TABLE t (x TEXT)");
+    db.prepare("INSERT INTO t VALUES (?)").run(h);
+    backup(db, join(d, "nightly.db"));
+    db.close();
+    rmSync(join(d, "studio.db"));
+    rmSync(join(d, "studio.db-wal"), { force: true });
+    rmSync(join(d, "studio.db-shm"), { force: true });
+    copyFileSync(join(d, "nightly.db"), join(d, "studio.db"));
+    const back = openDb(join(d, "studio.db"));
+    const row = back.prepare("SELECT x FROM t").get() as { x: string };
+    expect(row.x).toBe(h);
+    expect(cs.has(row.x)).toBe(true);
+    back.close();
   });
 });
 

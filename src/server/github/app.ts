@@ -1,12 +1,15 @@
 // Server-mode HTTP app (Security, Sequence and Endpoints frames): GitHub sign-in, sessions, per-request access checks, webhooks, agent tokens.
 // Local mode (../app.ts) is untouched. Every answer for "no such repo", "disconnected" and "you may not read it" is the same 404, so a stranger learns nothing.
 import { EventEmitter } from "node:events";
+import { statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { openDb, now } from "../../core/db/db.ts";
+import { gc } from "../../core/db/gc.ts";
 import { enqueue, startWorker } from "../../core/db/jobs.ts";
 import type { Job } from "../../core/db/jobs.ts";
+import { ENGINE_VERSION } from "../../core/render/render.ts";
 import { ContentStore } from "../../core/store/store.ts";
 import { redact, removeMirror, sync } from "../../core/git/mirror.ts";
 import { AuthorisationGone, GithubClient, GithubUnavailable } from "./client.ts";
@@ -14,7 +17,15 @@ import type { Fetch } from "./client.ts";
 import type { GithubConfig } from "./config.ts";
 import { csrfOf, open, random, same, seal, sha256 } from "./tokens.ts";
 import { viewers } from "./viewer.ts";
+import { TREE } from "../app.ts";
 import type { Studio } from "../app.ts";
+import { diskState, diskUsed } from "../disk.ts";
+import { handleError, newRequestId, sendError } from "../errors.ts";
+import type { ErrorCode } from "../errors.ts";
+import { EventLog, toWire } from "../events.ts";
+import { logger, logRequests, stdout, whoOf } from "../log.ts";
+import type { Sink } from "../log.ts";
+import type { Health } from "../types.ts";
 import { verifySignature } from "./webhook.ts";
 
 export const COOKIE = "__Host-studio";
@@ -35,6 +46,14 @@ export interface ServerOptions {
   background?: boolean;
   /** Release version: when it changes, the database is copied to studio.db.pre-v<version> before migrations. */
   version?: string;
+  /** Where the JSON request and job lines go; standard output when the background work runs, nowhere otherwise. */
+  log?: Sink;
+  /** Fraction of the data disk in use (default: measured); tests set it. */
+  disk?: () => number;
+  /** Requests per minute per session (default 600). */
+  rateLimit?: number;
+  /** Behind a reverse proxy (Caddy, nginx): take the client address from X-Forwarded-For. Off by default, because a client could write that header itself. */
+  trustProxy?: boolean;
 }
 interface User {
   id: number;
@@ -60,7 +79,7 @@ interface Stored {
   expiresAt?: number;
 }
 type Req = FastifyRequest;
-const err = (r: FastifyReply, code: number, c: string, message: string) => r.code(code).send({ error: c, code: c, message });
+const err = (r: FastifyReply, c: ErrorCode, message: string) => sendError(r, c, message);
 const initials = (u: { login: string; name: string | null }) => (u.name ?? u.login).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 const cookieOf = (req: Req, name: string) => req.headers.cookie?.split(/;\s*/).map((c) => c.split("=")).find(([k]) => k === name)?.[1];
 const lifetime = (days: number) => `; Max-Age=${days * 86400}`;
@@ -89,7 +108,11 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   // Chrome and Firefox accept Secure cookies on loopback http; other plain-http hosts cannot sign in, which is why the docs say to use https.
   void secure;
 
-  const app = Fastify({ bodyLimit: 1024 * 1024, trustProxy: false });
+  const sink = opts.log ?? (opts.background ? stdout : undefined);
+  const log = logger(sink);
+  const disk = opts.disk ?? (() => diskUsed(opts.data));
+  const app = Fastify({ bodyLimit: 1024 * 1024, trustProxy: opts.trustProxy ?? false, genReqId: newRequestId, forceCloseConnections: true });
+  logRequests(app, log);
   app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
     if (req.url.startsWith("/webhooks/")) return done(null, body); // the signature is over the raw bytes
     try {
@@ -100,17 +123,34 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   });
 
   // A failure never shows its message: a git error can carry the command line, and nobody should read the server's internals.
-  app.setErrorHandler((e: Error & { statusCode?: number }, _req, reply) => {
-    if (e.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ error: "BAD_REQUEST", code: "BAD_REQUEST", message: e.message });
-    console.error(`studio: ${redact(e.message)}`);
-    return err(reply, 500, "INTERNAL", "Something went wrong on the server.");
-  });
+  app.setErrorHandler((e, _req, reply) => handleError(e, reply, log));
 
   app.addHook("onRequest", async (req, reply) => {
     reply.header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Referrer-Policy", "same-origin");
-    if (!new RegExp(String.raw`^(${host.replace(/[.[\]]/g, "\\$&")}|127\.0\.0\.1(:\d+)?|localhost(:\d+)?)$`).test(req.headers.host ?? "")) return err(reply, 421, "BAD_HOST", "Unknown host.");
+    if (!new RegExp(String.raw`^(${host.replace(/[.[\]]/g, "\\$&")}|127\.0\.0\.1(:\d+)?|localhost(:\d+)?)$`).test(req.headers.host ?? "")) return err(reply, "BAD_HOST", "Unknown host.");
+  });
+  // One session may make 600 requests a minute (blueprint v2 Security); the answer says when to come back.
+  const hits = new Map<string, { at: number; n: number }>();
+  const MAX_HITS = 20_000;
+  app.addHook("onRequest", async (req, reply) => {
+    // Only the API is counted: the page, its files, frame images, the sign-in return and the monitor are not.
+    const path = req.url.split("?")[0]!;
+    if (!/^\/(api|auth|mcp)(\/|$)/.test(path) || path === "/auth/github/callback") return;
+    // A session has its own allowance only when the server knows it; a made-up cookie falls back to the address, so it cannot buy a fresh allowance per request.
+    const c = cookieOf(req, COOKIE);
+    const idHash = c ? sha256(c) : undefined;
+    const known = idHash !== undefined && db.prepare("SELECT 1 FROM sessions WHERE idHash = ?").get(idHash) !== undefined;
+    const k = known ? `s:${idHash}` : `ip:${req.ip}`;
+    const t = Date.now();
+    let h = hits.get(k);
+    // The map is capped: when full, the oldest windows go first (a Map keeps insertion order).
+    if (!h && hits.size >= MAX_HITS) for (const old of hits.keys()) if (hits.delete(old) && hits.size < MAX_HITS * 0.9) break;
+    if (!h || t - h.at >= 60_000) hits.set(k, (h = { at: t, n: 0 }));
+    if (++h.n <= (opts.rateLimit ?? 600)) return;
+    reply.header("Retry-After", String(Math.max(1, Math.ceil((h.at + 60_000 - t) / 1000))));
+    return err(reply, "RATE_LIMITED", "Too many requests; wait a moment.");
   });
 
   // ---- sessions -------------------------------------------------------------------------------------------------------------------
@@ -135,8 +175,9 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   /** 401 unless signed in; for writes also 403 unless the CSRF header matches. */
   const needSession = (req: Req, reply: FastifyReply): Session | undefined => {
     const s = sessionOf(req);
-    if (!s) return void err(reply, 401, "UNAUTHENTICATED", "Sign in with GitHub.");
-    if (!["GET", "HEAD"].includes(req.method) && !same(String(req.headers["x-studio-csrf"] ?? ""), csrfOf(cfg.tokenKey, s.idHash))) return void err(reply, 403, "CSRF", "Missing or wrong CSRF header.");
+    if (!s) return void err(reply, "UNAUTHENTICATED", "Sign in with GitHub.");
+    whoOf.set(req, { userId: s.user.id });
+    if (!["GET", "HEAD"].includes(req.method) && !same(String(req.headers["x-studio-csrf"] ?? ""), csrfOf(cfg.tokenKey, s.idHash))) return void err(reply, "BAD_CSRF", "Missing or wrong CSRF header.");
     return s;
   };
 
@@ -182,9 +223,9 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     if (!ok) bus.emit("revoked", r.id, u.id);
     return ok;
   };
-  const connected = (id: number) => db.prepare("SELECT * FROM repos WHERE id = ? AND state != 'disconnected'").get(id) as unknown as RepoRow | undefined;
-  const byName = (owner: string, name: string) => db.prepare("SELECT * FROM repos WHERE owner = ? AND name = ? AND state != 'disconnected'").get(owner, name) as unknown as RepoRow | undefined;
-  const notFound = (r: FastifyReply) => err(r, 404, "PROJECT_NOT_FOUND", "No such project.");
+  const connected = (id: number, any = false) => db.prepare(`SELECT * FROM repos WHERE id = ? ${any ? "" : "AND state != 'disconnected'"}`).get(id) as unknown as RepoRow | undefined;
+  const byName = (owner: string, name: string, any = false) => db.prepare(`SELECT * FROM repos WHERE owner = ? AND name = ? ${any ? "" : "AND state != 'disconnected'"}`).get(owner, name) as unknown as RepoRow | undefined;
+  const notFound = (r: FastifyReply) => err(r, "PROJECT_NOT_FOUND", "No such project.");
   /** Runs fn for a repo the user may read; every other case is the same 404 (503 when GitHub is down). */
   const withRepo = async (req: Req, reply: FastifyReply, find: () => RepoRow | undefined, fn: (s: Session, r: RepoRow) => unknown) => {
     const s = needSession(req, reply);
@@ -192,12 +233,15 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     try {
       const r = find();
       if (!r || !(await canRead(s.user, r))) return notFound(reply);
+      whoOf.set(req, { userId: s.user.id, repoId: r.id });
+      // Someone who may read it on GitHub is told the App is gone; anyone else gets the same 404 as for a repo that never existed.
+      if (r.state === "disconnected") return err(reply, "INSTALLATION_GONE", "The GitHub App no longer has access to this project; reinstall it to see it again.");
       return await fn(s, r);
     } catch (e) {
-      if (e instanceof GithubUnavailable) return err(reply, 503, "GITHUB_UNAVAILABLE", "GitHub is not answering; try again in a minute.");
+      if (e instanceof GithubUnavailable) return err(reply, "GITHUB_UNAVAILABLE", "GitHub is not answering; try again in a minute.");
       if (e instanceof AuthorisationGone) {
         db.prepare("DELETE FROM sessions WHERE userId = ?").run(s.user.id);
-        return err(reply, 401, "UNAUTHENTICATED", "GitHub no longer accepts your sign-in.");
+        return err(reply, "UNAUTHENTICATED", "GitHub no longer accepts your sign-in.");
       }
       throw e;
     }
@@ -249,8 +293,8 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     try {
       return await fn();
     } catch (e) {
-      if (e instanceof GithubUnavailable) return err(reply, 503, "GITHUB_UNAVAILABLE", "GitHub is not answering; try again in a minute.");
-      if (e instanceof AuthorisationGone) return err(reply, 401, "UNAUTHENTICATED", "GitHub no longer accepts your sign-in.");
+      if (e instanceof GithubUnavailable) return err(reply, "GITHUB_UNAVAILABLE", "GitHub is not answering; try again in a minute.");
+      if (e instanceof AuthorisationGone) return err(reply, "UNAUTHENTICATED", "GitHub no longer accepts your sign-in.");
       throw e;
     }
   };
@@ -259,7 +303,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     if (!s) return reply;
     return guarded(reply, async () => {
       const token = await userToken(s.user);
-      if (!token) return err(reply, 401, "UNAUTHENTICATED", "Sign in with GitHub.");
+      if (!token) return err(reply, "UNAUTHENTICATED", "Sign in with GitHub.");
       const have = new Set((db.prepare("SELECT owner || '/' || name AS n FROM repos WHERE state != 'disconnected'").all() as { n: string }[]).map((x) => x.n));
       return (await gh.userInstallations(token)).map(({ installation, repos }) => ({
         id: installation.id,
@@ -274,7 +318,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     if (!s) return reply;
     return guarded(reply, async () => {
       const token = await userToken(s.user);
-      if (!token) return err(reply, 401, "UNAUTHENTICATED", "Sign in with GitHub.");
+      if (!token) return err(reply, "UNAUTHENTICATED", "Sign in with GitHub.");
       const allowed = new Map<string, { inst: number; type: "User" | "Organization"; login: string; repo: Awaited<ReturnType<typeof gh.userInstallations>>[number]["repos"][number] }>();
       for (const { installation, repos } of await gh.userInstallations(token)) for (const r of repos) allowed.set(r.full_name, { inst: installation.id, type: installation.account.type, login: installation.account.login, repo: r });
       const added: RepoRow[] = [];
@@ -303,25 +347,30 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       return { repos: out };
     });
   });
-  app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo", (req, reply) => withRepo(req, reply, () => byName(req.params.owner, req.params.repo), (_s, r) => repoJson(r)));
+  app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo", (req, reply) => withRepo(req, reply, () => byName(req.params.owner, req.params.repo, true), (_s, r) => repoJson(r)));
   app.delete<{ Params: { repoId: string } }>("/api/repos/:repoId", { schema: { params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,12}$" } } } } }, (req, reply) =>
     withRepo(req, reply, () => connected(Number(req.params.repoId)), (s, r) => {
-      if (r.addedBy !== s.user.id) return err(reply, 403, "FORBIDDEN", "Only the person who added this project can remove it.");
+      if (r.addedBy !== s.user.id) return err(reply, "FORBIDDEN", "Only the person who added this project can remove it.");
       db.prepare("DELETE FROM repos WHERE id = ?").run(r.id);
       removeMirror(mirrorDir(r.id));
       return view.drop(r.id).then(() => reply.code(204).send());
     }),
   );
   // The viewer routes (artifacts, snapshots, renders, compare) are the local-mode ones: after the access check the request goes to the repo's own Studio.
-  const view = viewers({ data: opts.data, mirror: mirrorDir, idleMs: opts.idleMs });
+  const view = viewers({ data: opts.data, mirror: mirrorDir, idleMs: opts.idleMs, disk, log: sink });
+  // One event stream per repository, shared by everyone watching it: ids and the last 500 events for Last-Event-ID, and one subscription to the viewer that ends a minute after the last watcher.
+  const hubs = new Map<number, { log: EventLog; n: number; stop?: () => void; timer?: NodeJS.Timeout }>();
+  const streams = new Set<() => void>(); // every open event stream, ended at shutdown
+  const hubOf = (id: number) => hubs.get(id) ?? hubs.set(id, { log: new EventLog(), n: 0 }).get(id)!;
+  const repoSync = (id: number, state: "cloning" | "ready" | "error" | "disconnected") => hubs.get(id)?.log.add({ name: "repo.sync", data: { state } });
   const tokenOf = (r: RepoRow) => () => (r.installationId === null ? Promise.reject(new Error("repository has no installation")) : gh.installationToken(r.installationId));
   /** Runs fn with the repo's viewer; undefined when the repo is not ready or has no tree on its default branch yet. */
   const viewerOf = <T>(r: RepoRow, fn: (studio: Studio) => Promise<T>) => (r.state === "ready" && r.installationId !== null ? view.use(r, tokenOf(r), fn) : Promise.resolve(undefined));
   const forward = (req: Req, reply: FastifyReply) =>
-    withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo), async (_s, r) => {
+    withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo, true), async (_s, r) => {
       const hasBody = req.method === "POST" && req.body !== undefined;
-      const res = await viewerOf(r, (studio) => studio.app.inject({ method: req.method as "GET" | "POST", url: req.url, headers: { host: "127.0.0.1", ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(req.body) : undefined }));
-      if (!res) return err(reply, 409, "NOT_READY", "This project is still being copied from GitHub.");
+      const res = await viewerOf(r, (studio) => studio.app.inject({ method: req.method as "GET" | "POST", url: req.url, headers: { host: "127.0.0.1", "x-request-id": req.id, ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(req.body) : undefined }));
+      if (!res) return err(reply, "REPO_SYNCING", "This project is still being copied from GitHub.");
       // The viewer's own cache-control (a year, immutable) belongs to snapshot URLs that are not content-addressed here: a new tree under the same URL must show.
       for (const h of ["content-type", "server-timing"]) if (res.headers[h]) reply.header(h, res.headers[h] as string);
       return reply.header("Cache-Control", "private, no-cache").code(res.statusCode).send(res.rawPayload);
@@ -329,24 +378,31 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   for (const method of ["GET", "POST"] as const) for (const path of ["/api/repos/:owner/:repo/artifacts", "/api/repos/:owner/:repo/artifacts/*"]) app.route({ method, url: path, handler: forward });
   app.get<{ Params: { owner: string; repo: string } }>("/api/repos/:owner/:repo/events", (req, reply) =>
     withRepo(req, reply, () => byName(req.params.owner, req.params.repo), async (s, r) => {
-      reply.hijack();
-      reply.raw.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
-      reply.raw.write(": ok\n\n");
+      const h = hubOf(r.id);
+      clearTimeout(h.timer);
+      h.n++;
       // Subscribed by repo, not by Studio: the stream keeps working across a swap and when the repo was still cloning at connect time.
-      const stop = view.subscribe(r.id, (e) => reply.raw.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`));
+      h.stop ??= view.subscribe(r.id, (e) => h.log.add(toWire(e, TREE)));
+      const end = h.log.attach(reply, req.headers["last-event-id"] as string | undefined, { name: "repo.sync", data: { state: r.state === "ready" || r.state === "cloning" ? r.state : "error" } });
       const onRevoked = (id: number, userId?: number) => {
         if (id !== r.id || (userId !== undefined && userId !== s.user.id)) return; // a repo-wide revoke (uninstall) has no user id
-        reply.raw.write(`event: access.revoked\ndata: ${JSON.stringify({ type: "access.revoked", repoId: id })}\n\n`);
-        reply.raw.end();
+        reply.raw.write(`event: access.revoked\ndata: ${JSON.stringify({ repoId: id })}\n\n`);
+        end();
       };
       bus.on("revoked", onRevoked);
-      req.raw.on("close", () => (stop(), bus.off("revoked", onRevoked)));
+      streams.add(end);
+      req.raw.on("close", () => {
+        streams.delete(end);
+        end();
+        bus.off("revoked", onRevoked);
+        if (--h.n === 0) h.timer = setTimeout(() => (h.stop?.(), (h.stop = undefined)), 60_000).unref();
+      });
     }),
   );
   // A hash names its bytes, so the long cache header is safe here; no tree is looked at, only the repo's open viewer (and the shared store).
   app.get<{ Params: { repoId: string; hash: string } }>("/img/:repoId/:hash", { schema: { params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,12}$" }, hash: { type: "string", pattern: "^[0-9a-f]{64}$" } } } } }, (req, reply) =>
     withRepo(req, reply, () => connected(Number(req.params.repoId)), async (_s, r) => {
-      const inner = await viewerOf(r, (studio) => studio.app.inject({ method: "GET", url: req.url, headers: { host: "127.0.0.1" } })).catch(() => undefined); // the viewer's own renders live in its store
+      const inner = await viewerOf(r, (studio) => studio.app.inject({ method: "GET", url: req.url, headers: { host: "127.0.0.1", "x-request-id": req.id } })).catch(() => undefined); // the viewer's own renders live in its store
       if (inner?.statusCode === 200) return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(inner.rawPayload);
       const row = db.prepare("SELECT png FROM renders WHERE repoId = ? AND png = ?").get(r.id, `sha256:${req.params.hash}`) as { png: string } | undefined;
       if (!row || !cs.has(row.png)) return notFound(reply);
@@ -382,7 +438,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     const s = needSession(req, reply);
     if (!s) return reply;
     const n = db.prepare("UPDATE agent_tokens SET revokedAt = ? WHERE id = ? AND userId = ? AND revokedAt IS NULL").run(now(), Number(req.params.id), s.user.id).changes;
-    return n ? reply.code(204).send() : err(reply, 404, "TOKEN_NOT_FOUND", "No such token.");
+    return n ? reply.code(204).send() : err(reply, "TOKEN_NOT_FOUND", "No such token.");
   });
 
   const agent: ServerStudio["agent"] = async (authorization) => {
@@ -401,13 +457,14 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     return { userId: t.userId, repoIds };
   };
   // shortcut: the endpoint authenticates but serves no tools yet; wire the MCP tool set to the repos in `repoIds` before announcing it.
-  app.post("/mcp", async (req, reply) => ((await agent(req.headers.authorization)) ? err(reply, 501, "NOT_IMPLEMENTED", "Hosted MCP tools are not wired yet.") : err(reply, 401, "UNAUTHENTICATED", "Send a valid agent token as a Bearer token.")));
+  app.post("/mcp", async (req, reply) => ((await agent(req.headers.authorization)) ? err(reply, "NOT_IMPLEMENTED", "Hosted MCP tools are not wired yet.") : err(reply, "UNAUTHENTICATED", "Send a valid agent token as a Bearer token.")));
 
   // ---- webhooks -------------------------------------------------------------------------------------------------------------------
   const disconnect = (where: string, ...args: (string | number)[]) => {
     const rows = db.prepare(`SELECT id FROM repos WHERE state != 'disconnected' AND ${where}`).all(...args) as { id: number }[];
     for (const { id } of rows) {
       db.prepare("UPDATE repos SET state = 'disconnected', fetchedAt = ? WHERE id = ?").run(now(), id);
+      repoSync(id, "disconnected");
       bus.emit("revoked", id);
       void view.drop(id).catch((e: Error) => console.error(`studio: could not drop viewer ${id}: ${redact(e.message)}`));
     }
@@ -416,20 +473,21 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   const reconnect = (installationId: number) => {
     for (const { id } of db.prepare("SELECT id FROM repos WHERE installationId = ? AND state = 'disconnected'").all(installationId) as { id: number }[]) {
       db.prepare("UPDATE repos SET state = 'ready' WHERE id = ?").run(id);
+      repoSync(id, "cloning");
       enqueue(db, { kind: "fetch", key: `fetch:${id}:${now()}:re`, repoId: id, priority: 1 });
     }
   };
   app.post("/webhooks/github", async (req, reply) => {
     const raw = req.body;
-    if (!Buffer.isBuffer(raw) || !verifySignature(cfg.webhookSecret, raw, req.headers["x-hub-signature-256"])) return err(reply, 401, "BAD_SIGNATURE", "Signature does not match.");
+    if (!Buffer.isBuffer(raw) || !verifySignature(cfg.webhookSecret, raw, req.headers["x-hub-signature-256"])) return err(reply, "BAD_SIGNATURE", "Signature does not match.");
     const delivery = String(req.headers["x-github-delivery"] ?? "");
-    if (!delivery) return err(reply, 400, "NO_DELIVERY", "Missing X-GitHub-Delivery.");
+    if (!delivery) return err(reply, "NO_DELIVERY", "Missing X-GitHub-Delivery.");
     if (db.prepare("SELECT 1 FROM webhook_deliveries WHERE id = ?").get(delivery)) return reply.code(200).send({ duplicate: true });
     let p: { action?: string; installation?: { id?: number }; repository?: { full_name?: string }; repositories_removed?: { full_name?: string }[] };
     try {
       p = JSON.parse(raw.toString("utf8"));
     } catch {
-      return err(reply, 400, "BAD_JSON", "Body is not JSON.");
+      return err(reply, "INVALID_ARGUMENT", "Body is not JSON.");
     }
     const event = req.headers["x-github-event"];
     const inst = p.installation?.id;
@@ -458,7 +516,11 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     return reply.code(202).send();
   });
 
-  app.get("/healthz", async () => ({ ok: true }));
+  app.get("/healthz", async (req) => {
+    const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
+    const used = disk();
+    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: sessionOf(req) ? { used, state: diskState(used) } : { state: diskState(used) } } satisfies Health;
+  });
 
   // ---- background: clone and fetch jobs, poll, purge -------------------------------------------------------------------------------
   const syncRepo = async (job: Job) => {
@@ -472,10 +534,28 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     }
     db.prepare("UPDATE repos SET state = 'ready', fetchedAt = ? WHERE id = ? AND state != 'disconnected'").run(now(), r.id);
     bus.emit("fetched", r.id);
+    repoSync(r.id, "ready");
     const row = db.prepare("SELECT * FROM repos WHERE id = ?").get(r.id) as unknown as RepoRow;
     await view.changed(row, tokenOf(row)).catch((e: Error) => console.error(`studio: viewer refresh failed: ${redact(e.message)}`)); // an open viewer follows the branch at once; the others look at their next request
   };
-  const worker = opts.background ? startWorker(db, { clone: syncRepo, fetch: syncRepo }) : undefined;
+  const worker = opts.background
+    ? startWorker(db, { clone: syncRepo, fetch: syncRepo }, { onJob: (j, ms, error) => log({ level: error ? "warn" : "info", job: j.id, kind: j.kind, repoId: j.repoId, attempt: j.attempts, ms, ...(error ? { error: redact(error).slice(0, 200) } : {}) }) })
+    : undefined;
+
+  // Weekly, and at once from 80% full: drop renders and files nothing points at, in the shared store and in every repo's own data folder.
+  const stamp = join(opts.data, "gc.stamp");
+  const lastGc = () => {
+    try {
+      return statSync(stamp).mtimeMs;
+    } catch {
+      return 0;
+    }
+  };
+  const runGc = (why: string) => {
+    const r = gc(db, cs, Date.now(), disk);
+    log({ gc: why, files: r.files + view.gc(), bytes: r.bytes });
+    writeFileSync(stamp, "");
+  };
 
   /** Polls ready repos (every 60 s, or every 6 h when webhooks are on) and deletes repos disconnected over 30 days ago. Returns the number of fetches queued. */
   const tick = () => {
@@ -496,6 +576,10 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       }
     }
     db.prepare("DELETE FROM webhook_deliveries WHERE receivedAt < ?").run(t - 7 * 86400);
+    for (const [k, h] of hits) if (Date.now() - h.at >= 60_000) hits.delete(k);
+    const used = disk();
+    if (used >= 0.8) log({ level: "warn", message: "disk is over 80% full", used: Math.round(used * 100) });
+    if (Date.now() - lastGc() > (used >= 0.8 ? 3600_000 : 7 * 86400_000)) runGc(used >= 0.8 ? "disk" : "weekly");
     worker?.wake();
     return n;
   };
@@ -504,7 +588,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   if (opts.webDir) {
     const { default: fastifyStatic } = await import("@fastify/static");
     await app.register(fastifyStatic, { root: opts.webDir, wildcard: false });
-    app.setNotFoundHandler((req, reply) => ((req.method === "GET" || req.method === "HEAD") && !req.url.startsWith("/api/") ? reply.sendFile("index.html") : err(reply, 404, "NOT_FOUND", "Not found.")));
+    app.setNotFoundHandler((req, reply) => ((req.method === "GET" || req.method === "HEAD") && !req.url.startsWith("/api/") ? reply.sendFile("index.html") : err(reply, "NOT_FOUND", "Not found.")));
   }
   await app.ready();
   return {
@@ -515,6 +599,8 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     agent,
     close: async () => {
       clearInterval(timer);
+      for (const end of streams) end();
+      for (const h of hubs.values()) (clearTimeout(h.timer), h.stop?.());
       await worker?.stop();
       await app.close();
       await view.close();

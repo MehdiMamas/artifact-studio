@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { realInside } from "../format/scan.ts";
-import { tx } from "../db/db.ts";
+import { now, tx } from "../db/db.ts";
 import type { ContentStore } from "../store/store.ts";
 import { blobSha, depBlob, renderKey } from "./render.ts";
 import type { Dep, FrameJob, Renderer, RenderResult } from "./render.ts";
@@ -56,7 +56,7 @@ function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob: string
   return undefined;
 }
 
-function placeFrame(db: DatabaseSync, at: Where, job: FrameJob, srcBlob: string, key: string | null, state: string) {
+export function placeFrame(db: DatabaseSync, at: Where, job: FrameJob, srcBlob: string, key: string | null, state: string) {
   const f = job.frame;
   db.prepare(
     `INSERT INTO snapshot_frames (repoId, treeSha, pageId, frameId, renderKey, src, srcBlob, x, y, w, h, title, section, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -80,6 +80,7 @@ export async function renderCached(db: DatabaseSync, cs: ContentStore, renderer:
     const hit = lookup(db, job, engine, srcBlob);
     if (hit) {
       placeFrame(db, at, job, srcBlob, hit.renderKey, "ok");
+      db.prepare("UPDATE renders SET openedAt = ? WHERE renderKey = ?").run(now(), hit.renderKey);
       return {
         artifact: job.artifact, page: job.pageId, frameId: job.frame.id, status: "ok", renderKey: hit.renderKey, engine,
         png: hit.png, png1x: hit.png1x, thumb: hit.thumb, snapshot: hit.snapshot, width: job.frame.w, height: job.frame.h,
@@ -95,10 +96,10 @@ export async function renderCached(db: DatabaseSync, cs: ContentStore, renderer:
     const text = (r.snap?.nodes ?? []).map((n) => n.text).filter(Boolean).join("\n");
     tx(db, () => {
       db.prepare(
-        `INSERT INTO renders (renderKey, repoId, engine, w, h, state, png, png1x, thumb, snapshot, deps, diagnostics, ms) VALUES (?, ?, ?, ?, ?, 'ok', ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO renders (renderKey, repoId, engine, w, h, state, png, png1x, thumb, snapshot, deps, diagnostics, ms, openedAt) VALUES (?, ?, ?, ?, ?, 'ok', ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (renderKey) DO UPDATE SET state = 'ok', png = excluded.png, png1x = excluded.png1x, thumb = excluded.thumb, snapshot = excluded.snapshot,
-           deps = excluded.deps, diagnostics = excluded.diagnostics, ms = excluded.ms`,
-      ).run(res.renderKey!, at.repoId, res.engine, res.width, res.height, res.png!, res.png1x!, res.thumb!, res.snapshot!, JSON.stringify(r.deps), JSON.stringify(res.diagnostics), res.ms);
+           deps = excluded.deps, diagnostics = excluded.diagnostics, ms = excluded.ms, openedAt = excluded.openedAt`,
+      ).run(res.renderKey!, at.repoId, res.engine, res.width, res.height, res.png!, res.png1x!, res.thumb!, res.snapshot!, JSON.stringify(r.deps), JSON.stringify(res.diagnostics), res.ms, now());
       db.prepare("DELETE FROM frame_text WHERE renderKey = ?").run(res.renderKey!);
       db.prepare("INSERT INTO frame_text (renderKey, title, text) VALUES (?, ?, ?)").run(res.renderKey!, job.frame.title, text);
       placeFrame(db, at, job, srcBlob, res.renderKey!, "ok");

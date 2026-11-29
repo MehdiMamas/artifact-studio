@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Snapshot } from "../core/render/snapshot.ts";
-import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, SearchResponse, SnapshotResponse } from "../server/types.ts";
-import { api, getLocal } from "./api.ts";
+import type { ArtifactRow, FrameDetail, FrameRow, Health, RenderInfo, SearchResponse, SnapshotResponse } from "../server/types.ts";
+import { api, getLocal, json } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
@@ -35,6 +35,7 @@ export function App({ repo }: { repo?: Local }) {
   const [error, setError] = useState<{ title: string; text: string }>();
   const [renders, setRenders] = useState(new Map<string, RenderInfo>());
   const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [health, setHealth] = useState<Health>();
   const [selected, setSelected] = useState<string | null>(null);
   const [cmp, setCmp] = useState(inCompare);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
@@ -58,6 +59,7 @@ export function App({ repo }: { repo?: Local }) {
     (repo ? Promise.resolve(repo) : getLocal())
       .then(async (l) => {
         setLocal(l);
+        void json<Health>("/healthz").then(setHealth, () => {});
         const { artifacts } = await api(l).artifacts();
         setArtifacts(artifacts);
         setArtifact(artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
@@ -113,7 +115,14 @@ export function App({ repo }: { repo?: Local }) {
     }, 100);
     const close = client.events((e) => {
       if (e.type === "reload") location.reload(); // the repository moved to a new tree
-      else if (e.type === "progress") setProgress({ done: e.done, total: e.total });
+      else if (e.type === "reset") {
+        void client.snapshot(snap.artifact.id, snap.page.id).then((s) => setRenders(new Map(s.frames.map((f) => [f.id, f.render]))), () => {});
+        void json<Health>("/healthz").then(setHealth, () => {});
+      }
+      else if (e.type === "progress") {
+        setProgress({ done: e.done, total: e.total });
+        if (e.total === 0) void json<Health>("/healthz").then(setHealth, () => {}); // a run ended: the disk may have filled
+      }
       else if (e.type === "frame" && e.artifact === snap.artifact.id && e.page === snap.page.id) batch.push([e.frameId, e.render]);
     });
     return () => {
@@ -264,6 +273,7 @@ export function App({ repo }: { repo?: Local }) {
           </select>
         )}
         <span className="pick ref" title="Local mode reads the working tree; refs arrive with GitHub mode">Working tree</span>
+        {health && (health.disk.state === "low" || health.disk.state === "full") && <span className="chip err" role="status" title={health.disk.used === undefined ? undefined : `${Math.round(health.disk.used * 100)}% of the disk is used`}>Storage is nearly full</span>}
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{all.length} frames</span>
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
@@ -485,7 +495,7 @@ function Panel({ client, snap, frame, tab, onTab, node, nodes, srcAt, onSource, 
               <div className="kv">
                 <span>Diagnostics</span>
                 <span>
-                  {frame.render.status === "failed" ? "Render failed" : d.length ? d.map((x, i) => <div key={i}>{x.message}</div>) : frame.render.status === "queued" ? "Not rendered yet" : "None"}
+                  {frame.render.reason === "store_full" ? "Not rendered: storage is full" : frame.render.reason === "storage_low" ? "Waiting: storage is nearly full" : frame.render.status === "failed" ? "Render failed" : d.length ? d.map((x, i) => <div key={i}>{x.message}</div>) : frame.render.status === "queued" ? "Not rendered yet" : "None"}
                   {detail?.findings.map((x, i) => <div key={i}>{x.code} {x.message}</div>)}
                 </span>
               </div>

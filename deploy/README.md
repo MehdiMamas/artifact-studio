@@ -54,6 +54,8 @@ docker compose -f compose.yaml -f compose.caddy.yaml up -d --wait
 
 Caddy fetches its own certificate (config in `deploy/Caddyfile`, which also limits webhook bodies to 1 MB). Any other proxy or tunnel works the same way: forward to port 7420.
 
+`compose.caddy.yaml` sets `STUDIO_TRUST_PROXY=1` for you (Caddy sets `X-Forwarded-For` itself, replacing anything a client sent): the rate limit (600 API requests a minute per signed-in session, per address for anyone else) then counts each visitor by their real address. Without it, everyone behind the proxy shares one address. With any other proxy, set it yourself in `.env`. Never set it when the port is reachable without the proxy, because then a client could choose its own address.
+
 ### Updating
 
 ```sh
@@ -91,6 +93,27 @@ docker compose stop studio
 docker compose run --rm --no-deps -v "$PWD/backups:/in:ro" studio sh -c "cp /in/studio.db.bak /data/studio.db && rm -f /data/studio.db-wal /data/studio.db-shm"
 docker compose up -d --wait
 ```
+
+### Nightly backup, restic and weekly clean-up
+
+The server collects garbage weekly (stamp: `/data/gc.stamp`) and at once when the disk passes 80%; at 90% it stops background renders and at 95% new renders end `failed` with `store_full`. `GET /healthz` returns `{ok, queue, engine, disk: {used, state}}` for your monitor (`state` is `ok`, `warn` from 80%, `low` from 90%, `full` from 95%; Settings shows "Storage is nearly full" from 90%). The clean-up drops renders nobody opened for 30 days, and under pressure the least recently opened go first; a background frame skipped at 90% says it is waiting for storage and renders on the next request. Logs are JSON lines on stdout (`docker compose logs studio`). The nightly copy is a host job:
+
+```sh
+# crontab -e   (every night at 03:10; keeps a dated copy)
+10 3 * * * cd /srv/artifact-studio && docker compose exec -T studio node dist/cli/index.js backup /data/studio.db.bak && docker compose cp studio:/data/studio.db.bak ./backups/studio-$(date +\%F).db
+```
+
+Send `./backups` off the machine with restic (once: `restic -r <repo> init`; then after the cron line):
+
+```sh
+restic -r <repo> backup ./backups ./secrets && restic -r <repo> forget --keep-daily 7 --keep-weekly 4 --prune
+```
+
+Try the restore above after setting this up and after each update; a backup that was never restored is a guess.
+
+### Rotating secrets
+
+The webhook secret, client secret and private key are changed in the GitHub App settings; put the new value in `./secrets` and run `docker compose up -d --force-recreate studio`. `STUDIO_TOKEN_KEY` is not rotated in place: a new key cannot read the stored tokens, so everyone signs in again.
 
 ### Without Docker (after npm publish)
 

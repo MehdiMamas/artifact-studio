@@ -1,7 +1,7 @@
 // E4: the viewer at 5,000 frames. Serves a generated 5,000-frame folder, drives the real viewer in Chromium through a scripted
 // pan and zoom path, and checks at most 300 elements in the page and a median of at least 30 frames per second.
 // The renders are stubbed (scripts/stub.ts): the 5,000 frames are marked rendered, each with its own three images, so image requests and
-// decoding are real, but the renderer is not measured. Elements are counted across the whole page (header, rail, canvas, panel).
+// decoding are real, but the renderer is not measured. After the timed path an untimed check zooms to frames and requires each to show its own distinct PNG. Elements are counted across the whole page (header, rail, canvas, panel).
 // This is headless-Chromium CI evidence on a shared runner, not the mid-range laptop profile of the spec (docs/blueprint/project/v1-Poc.dc.html); that one still has to be taken by hand.
 // Run `npm run build` first.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -26,8 +26,6 @@ const browser = await chromium.launch();
 let failed = false;
 try {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-  const imgs = new Set<string>();
-  page.on("request", (r) => r.url().includes("/img/") && imgs.add(r.url()));
   page.on("pageerror", (e) => console.error("page error:", e.message));
   await page.goto(url);
   await page.waitForSelector("[data-testid=canvas]");
@@ -92,10 +90,32 @@ try {
   const median = dt[Math.floor(dt.length / 2)]!;
   const p95 = dt[Math.floor(dt.length * 0.95)]!;
   const fps = 1000 / median;
-  console.log(`E4 frames=${FRAMES} stubbed=${stubbed} samples=${dt.length} distinct-image-urls=${imgs.size} median=${median.toFixed(1)}ms (${fps.toFixed(0)} fps) p95=${p95.toFixed(1)}ms max-elements=${m.maxEls}`);
+  console.log(`E4 frames=${FRAMES} stubbed=${stubbed} samples=${dt.length} median=${median.toFixed(1)}ms (${fps.toFixed(0)} fps) p95=${p95.toFixed(1)}ms max-elements=${m.maxEls}`);
   if (m.maxEls > 300) (failed = true), console.error(`FAIL: ${m.maxEls} elements in the page (limit 300)`);
-  if (imgs.size < 50) (failed = true), console.error(`FAIL: ${imgs.size} distinct image URLs (need at least 50)`);
   if (fps < 30) (failed = true), console.error(`FAIL: median ${fps.toFixed(0)} fps (limit 30)`);
+
+  // Untimed: the frames in view each show their own image.
+  await zoom(16, 1);
+  await page.waitForFunction(
+    () => {
+      const fr = document.querySelectorAll("[data-testid=layer] .fr");
+      return fr.length > 0 && [...fr].every((e) => !e.classList.contains("wait"));
+    },
+    undefined,
+    { timeout: 30_000 },
+  );
+  const urls = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-testid=layer] .fr")].map((e) => /url\("?([^")]+)"?\)/.exec(e.style.backgroundImage)?.[1] ?? ""));
+  const bad = await page.evaluate(async (us) => {
+    const out: string[] = [];
+    for (const u of us) {
+      const r = u ? await fetch(u) : null;
+      if (!r || !r.ok || r.headers.get("content-type") !== "image/png") out.push(u || "(none)");
+    }
+    return out;
+  }, urls);
+  const dup = urls.length - new Set(urls).size;
+  console.log(`E4 images in view=${urls.length} duplicates=${dup} bad=${bad.length}`);
+  if (!urls.length || dup || bad.length) (failed = true), console.error(`FAIL: ${urls.length} frame images in view, ${dup} duplicated, bad: ${bad.slice(0, 3).join(", ")}`);
 } finally {
   await browser.close();
   await close();

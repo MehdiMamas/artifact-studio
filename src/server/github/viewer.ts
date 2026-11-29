@@ -1,13 +1,17 @@
 // Hosted viewer: one local-mode Studio per added repository, served from an export of its default branch's tree (the mirror is bare and blob-less).
 // The hosted app checks access first and then hands the request to that Studio, so the viewer routes are the same code in both modes.
 // Each repo has a slot: at most one build at a time, requests borrow ("lease") the Studio, and a replaced Studio is closed only after its leases are returned.
-import { readdirSync, rmSync, unlinkSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { checkout, treeAt, validRef } from "../../core/compare/git.ts";
+import { openDb } from "../../core/db/db.ts";
+import { gc } from "../../core/db/gc.ts";
 import { authEnv } from "../../core/git/mirror.ts";
 import { Renderer } from "../../core/render/render.ts";
+import { ContentStore } from "../../core/store/store.ts";
 import { buildApp } from "../app.ts";
 import type { Studio } from "../app.ts";
+import type { Sink } from "../log.ts";
 import type { ServerEvent } from "../types.ts";
 
 export interface ViewRepo {
@@ -41,7 +45,7 @@ function stripLinks(dir: string) {
   for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) if (f.isSymbolicLink()) unlinkSync(join(f.parentPath, f.name));
 }
 
-export function viewers(o: { data: string; mirror: (id: number) => string; idleMs?: number; drainMs?: number }) {
+export function viewers(o: { data: string; mirror: (id: number) => string; idleMs?: number; drainMs?: number; disk?: () => number; log?: Sink }) {
   // shortcut: one Renderer is shared by every repo for the life of the process.
   let renderer: Renderer | undefined;
   const slots = new Map<number, Slot>();
@@ -91,7 +95,7 @@ export function viewers(o: { data: string; mirror: (id: number) => string; idleM
     const dir = await checkout(o.mirror(r.id), tree, join(base(r.id), "tree"), authEnv(await token()));
     stripLinks(dir);
     renderer ??= new Renderer();
-    const studio = await buildApp({ dir, data: join(base(r.id), "data"), renderer, repo: { id: r.id, owner: r.owner, name: r.name } });
+    const studio = await buildApp({ dir, data: join(base(r.id), "data"), renderer, repo: { id: r.id, owner: r.owner, name: r.name }, disk: o.disk, log: o.log });
     const next: Open = { studio, tree, leases: 0, retired: false };
     s.cur = next;
     s.fresh = true;
@@ -161,6 +165,22 @@ export function viewers(o: { data: string; mirror: (id: number) => string; idleM
       if (s.subs.size) await (s.pending ??= refresh(r, token).finally(() => (s.pending = undefined)));
     },
     sweep,
+    /** Collects garbage in every repo's own data folder (each is its own database and store); returns the files removed. */
+    gc(): number {
+      let files = 0;
+      if (!existsSync(join(o.data, "view"))) return 0;
+      for (const d of readdirSync(join(o.data, "view"))) {
+        const data = join(base(Number(d)), "data");
+        if (!existsSync(join(data, "studio.db"))) continue;
+        const db = openDb(join(data, "studio.db"));
+        try {
+          files += gc(db, new ContentStore(join(data, "store")), Date.now(), o.disk).files;
+        } finally {
+          db.close();
+        }
+      }
+      return files;
+    },
     /** Closes the repo's Studio and deletes its exported trees, renders and data. */
     async drop(id: number): Promise<void> {
       const s = slots.get(id);
