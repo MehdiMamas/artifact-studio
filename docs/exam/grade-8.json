@@ -1,0 +1,287 @@
+{
+ "set": 8,
+ "sha": "8f3cd45",
+ "canvas": "8f3cd45",
+ "results": [
+  {
+   "id": "u8-01",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "-",
+   "note": "Key: a section holding the selected frame stays open above 300 frames (App.tsx:359). Canvas states collapse above 300, 32 px rows, 8 overscan but not the exception."
+  },
+  {
+   "id": "u8-02",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-03",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-04",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-05",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "-",
+   "note": "Canvas AppendixKeys lists Render failed, Not rendered yet (App.tsx:485); the answer did not give None or the message list, and omitted the code-message findings."
+  },
+  {
+   "id": "u8-06",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-07",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-08",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "-",
+   "note": "Default folder fixture-N and the success line are in AppendixKeys (cli/index.ts:23,35); the answer omitted them."
+  },
+  {
+   "id": "u8-09",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "-",
+   "note": "gc output format and the no studio.db message are in AppendixKeys (cli/index.ts:43,49); the answer paraphrased the message and left out frame_text and comparisons."
+  },
+  {
+   "id": "u8-10",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-11",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "-",
+   "note": "Key: lastChanged is the source file mtime, empty if gone (app.ts:254-283). Canvas lists the field without defining it."
+  },
+  {
+   "id": "u8-12",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-13",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "-",
+   "note": "Key: cached = already rendered, queued = enqueued rest (app.ts:388-423). Counts not defined on the canvas."
+  },
+  {
+   "id": "u8-14",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-15",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-16",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "-",
+   "note": "Key: claim also requires runAfter passed and adds 1 to attempts (jobs.ts:46-61). Not on the canvas."
+  },
+  {
+   "id": "u8-17",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-18",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-19",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-20",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-21",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-22",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-23",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-24",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-25",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-26",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-27",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "-",
+   "note": "Key: mcp stops when stdin ends (cli/index.ts:107). No board states it."
+  },
+  {
+   "id": "u8-28",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-29",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "-",
+   "note": "URL shape /local/a/ARTIFACT/c/SHA is on v2-Appendix and v2-Endpoints; the answer omitted it and the compare, frame and comment forms."
+  },
+  {
+   "id": "u8-30",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-31",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "-",
+   "note": "Key: secrets are written as files under ~/.artifact-studio/secrets with umask 077 plus a generated token key. The canvas Deploy board stops at the exchange step."
+  },
+  {
+   "id": "u8-32",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-33",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-34",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-35",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-36",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-37",
+   "grade": "partial",
+   "kind": "taker miss",
+   "frame": "-",
+   "note": "canRead cached 60 s per user and repository is on v2-CoverageBuilt; the answer omitted it."
+  },
+  {
+   "id": "u8-38",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-39",
+   "grade": "full",
+   "kind": "",
+   "frame": "",
+   "note": ""
+  },
+  {
+   "id": "u8-40",
+   "grade": "partial",
+   "kind": "trivia",
+   "frame": "-",
+   "note": "Key: chip shows while total > 0; both counters reset at done >= total (app.ts:135-140). Reset not on the canvas."
+  }
+ ]
+}
