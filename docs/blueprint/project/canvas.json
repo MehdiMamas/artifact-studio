@@ -1036,34 +1036,34 @@
    "page": "v2"
   },
   "v2-Components.dc.html": {
-   "x": 1360,
-   "y": 4330,
-   "w": 1400,
-   "h": 900,
+   "x": 0,
+   "y": 28533,
+   "w": 1544,
+   "h": 945,
    "title": "E · UML component diagram",
    "page": "v2"
   },
   "v2-Deployment.dc.html": {
-   "x": 2840,
-   "y": 4330,
-   "w": 1280,
-   "h": 1240,
+   "x": 1624,
+   "y": 28533,
+   "w": 1897,
+   "h": 1449,
    "title": "E · UML deployment diagram",
    "page": "v2"
   },
   "v2-UseCases.dc.html": {
-   "x": 4200,
-   "y": 4330,
+   "x": 3601,
+   "y": 28533,
    "w": 1280,
-   "h": 800,
+   "h": 1767,
    "title": "E · UML use case diagram",
    "page": "v2"
   },
   "v2-ClassModel.dc.html": {
-   "x": 5560,
-   "y": 4330,
+   "x": 4961,
+   "y": 28533,
    "w": 1400,
-   "h": 900,
+   "h": 795,
    "title": "E · UML class diagram",
    "page": "v2"
   },

@@ -1,0 +1,93 @@
+@startuml
+
+' Colours and font from docs/blueprint/tokens.css (the product's own tokens)
+skinparam backgroundColor transparent
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #17181A
+skinparam shadowing false
+skinparam roundCorner 6
+skinparam ArrowColor #898C92
+skinparam ArrowFontColor #5C6066
+skinparam ArrowFontSize 11
+skinparam ArrowThickness 1.4
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #898C92
+skinparam classBorderThickness 1.5
+skinparam classAttributeFontColor #5C6066
+skinparam classAttributeFontSize 11
+skinparam classAttributeIconSize 0
+skinparam classFontColor #17181A
+skinparam classFontStyle bold
+skinparam packageBackgroundColor #F4F4F2
+skinparam packageBorderColor #DDDEDA
+skinparam packageFontColor #5C6066
+skinparam rectangleBackgroundColor #FFFFFF
+skinparam rectangleBorderColor #898C92
+skinparam rectangleFontColor #17181A
+skinparam nodeBackgroundColor #FFFFFF
+skinparam nodeBorderColor #898C92
+skinparam nodeFontColor #17181A
+skinparam componentBackgroundColor #FFFFFF
+skinparam componentBorderColor #898C92
+skinparam componentFontColor #17181A
+skinparam componentStyle rectangle
+skinparam databaseBackgroundColor #FFFFFF
+skinparam databaseBorderColor #898C92
+skinparam databaseFontColor #17181A
+skinparam actorBackgroundColor #E9EDFC
+skinparam actorBorderColor #2F4BD8
+skinparam actorFontColor #17181A
+skinparam usecaseBackgroundColor #FFFFFF
+skinparam usecaseBorderColor #898C92
+skinparam usecaseFontColor #17181A
+skinparam cloudBackgroundColor #FFFFFF
+skinparam cloudBorderColor #898C92
+skinparam cloudFontColor #17181A
+skinparam artifactBackgroundColor #FFFFFF
+skinparam artifactBorderColor #898C92
+skinparam artifactFontColor #17181A
+skinparam storageBackgroundColor #FFFFFF
+skinparam storageBorderColor #898C92
+skinparam storageFontColor #17181A
+skinparam noteBackgroundColor #FFF4D6
+skinparam noteBorderColor #8A5A00
+skinparam noteFontColor #17181A
+left to right direction
+component "web/\nSPA: canvas, compare, panels, ui" as web
+component "cli/\nvalidate, render, serve, mcp, fixture, gc" as cli
+component "mcp/\n13 read tools, stdio and HTTP" as mcp
+component "GitHub\nwebhooks, API, sign-in" as gh
+component "server/auth\nsession, CSRF, can-read check" as auth
+component "server/http\nroutes, SSE, image serving" as http
+component "server/jobs\nqueue and worker loop" as jobs
+component "server/webhooks\nverify, dedupe, enqueue" as hooks
+component "core/format\nmanifest schema, validate()" as format
+component "core/git\nfetch (mirror)" as git
+component "core/render\nrenderFrame(), diagnostics" as render
+component "core/diff\nclassify(), regions()" as diff
+component "core/reviews\ncomments, approvals, status" as reviews
+component "core/db\nSQLite, migrations" as db
+component "core/store\nget(hash), put(bytes)" as store
+component "git binary\nsystem git (no minimum enforced)" as gitbin
+component "Chromium\nvia Playwright" as chromium
+component "PlantUML jar\npinned, sandbox profile" as jar
+database "data/studio.db\none file" as dbfile
+storage "data/store/\nfiles named by hash" as storedir
+web --> http : fetch
+http --> auth
+cli --> jobs
+gh --> hooks
+hooks --> jobs : enqueue
+mcp --> diff
+http --> git
+jobs --> render
+jobs --> diff
+jobs --> git
+git --> db
+diff --> store
+render --> chromium
+db --> dbfile
+store --> storedir
+git --> gitbin
+@enduml
