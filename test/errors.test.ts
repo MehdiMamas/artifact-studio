@@ -18,7 +18,7 @@ let srv: Awaited<ReturnType<typeof buildApp>>;
 
 beforeAll(async () => {
   cpSync("test/fixtures/valid", dir, { recursive: true });
-  srv = await buildApp({ dir, data: join(tmp, "data"), log: (l) => lines.push(l) });
+  srv = await buildApp({ dir, data: join(tmp, "data"), log: (l) => lines.push(l), allowHosts: ["studio.tail.ts.net"] });
 });
 afterAll(async () => {
   await srv.close();
@@ -49,6 +49,12 @@ describe("error codes of the local server", () => {
   it("BAD_HOST for a Host that is not loopback, FORBIDDEN for a write from another site", async () => {
     expectError(await get(`${R}/artifacts`, { host: "evil.example" }), 421, "BAD_HOST");
     expectError(await srv.app.inject({ method: "POST", url: `${A}/render`, headers: { ...host, origin: "https://evil.example" }, payload: {} }), 403, "FORBIDDEN");
+  });
+
+  it("serves an allowed host name (a Tailscale Serve proxy), and only that exact name", async () => {
+    expect((await get(`${R}/artifacts`, { host: "studio.tail.ts.net" })).statusCode).toBe(200);
+    expectError(await get(`${R}/artifacts`, { host: "studioxtail.ts.net" }), 421, "BAD_HOST");
+    expectError(await get(`${R}/artifacts`, { host: "evil.studio.tail.ts.net" }), 421, "BAD_HOST");
   });
 
   it("INVALID_ARGUMENT for a body that is not JSON, TOO_LARGE for one over the limit", async () => {

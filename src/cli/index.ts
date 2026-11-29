@@ -16,7 +16,7 @@ import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -99,8 +99,9 @@ if (cmd === "server") {
 }
 
 if (cmd === "serve" || cmd === "mcp") {
-  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: "string" }, data: { type: "string" } } });
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: "string" }, data: { type: "string" }, "allow-host": { type: "string", multiple: true } } });
   const dir = resolve(positionals[0] ?? ".");
+  const allowHosts = values["allow-host"] ?? [];
   const port = Number(values.port ?? 7420);
   if (!existsSync(dir) || !Number.isInteger(port) || port < 0 || port > 65535) {
     console.error(`studio: no such directory or bad port.\n${usage}`);
@@ -129,7 +130,7 @@ if (cmd === "serve" || cmd === "mcp") {
     process.on("SIGTERM", stop);
     await new Promise(() => {});
   }
-  const { app, close } = await buildApp({ dir, data, webDir, log: stderr }); // stderr, so a `serve` log never mixes with output a script reads
+  const { app, close } = await buildApp({ dir, data, webDir, log: stderr, allowHosts }); // stderr, so a `serve` log never mixes with output a script reads
   await app.listen({ host: "127.0.0.1", port });
   const addr = app.server.address();
   console.log(`studio: serving ${dir} at http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}`);

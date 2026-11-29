@@ -5,7 +5,7 @@
 // The four v2 .puml sources (ClassModel, Components, Deployment, UseCases) ARE converted: the format takes .puml frames (V015), so each becomes a frame beside the
 // board that shows its picture, at the same size. The Studio renders them with the pinned PlantUML (needs Java 17+); validation does not.
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterMap } from "parse5";
@@ -107,7 +107,10 @@ const FONTS = [
   ["ibm-plex-mono", "IBM Plex Mono", [400, 500]],
 ] as const;
 
-export function convert(srcDir: string, outDir: string): { frames: number; pages: Record<string, number>; pumls: number; stats: Ctx["stats"] } {
+export function convert(srcDir: string, outDir: string, artifactId = "artifact-studio-blueprint"): { frames: number; pages: Record<string, number>; pumls: number; stats: Ctx["stats"] } {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(artifactId)) throw new Error(`artifact id "${artifactId}": use lowercase letters, digits and dashes`);
+  // The out folder is wiped below: only an earlier output (it holds artifact.json) or an empty folder may be replaced.
+  if (existsSync(outDir) && readdirSync(outDir).length && !existsSync(join(outDir, "artifact.json"))) throw new Error(`${outDir} is not empty and holds no artifact.json; give a new folder`);
   const canvas = JSON.parse(readFileSync(join(srcDir, "canvas.json"), "utf8")) as Canvas;
   for (const [k, b] of Object.entries(canvas.boards))
     if (![b.x, b.y, b.w, b.h].every(Number.isFinite) || typeof b.title !== "string" || typeof b.page !== "string") throw new Error(`canvas.json board ${k}: needs numeric x, y, w, h and string title, page`);
@@ -148,7 +151,7 @@ export function convert(srcDir: string, outDir: string): { frames: number; pages
     const sources: { id: string; title: string; src: string; x: number; y: number; w: number; h: number; section?: string }[] = [];
     const frames = mine.flatMap((f) => {
       const b = canvas.boards[f]!;
-      const text = readFileSync(join(srcDir, f), "utf8");
+      const text = readFileSync(join(srcDir, f), "utf8").replaceAll("\r\n", "\n"); // a Windows checkout may hold CRLF; the output is LF either way
       const section = /data-section="([a-z0-9-]+)"/.exec(text)?.[1];
       if (section) sections.set(section, section[0]!.toUpperCase() + section.slice(1));
       const id = ids.get(f)!;
@@ -171,13 +174,16 @@ export function convert(srcDir: string, outDir: string): { frames: number; pages
     write(`pages/${page.id}/page.json`, JSON.stringify({ id: page.id, title: page.name, sections: [...sections].map(([id, title]) => ({ id, title })), frames }, null, 2) + "\n");
     pages[page.id] = frames.length;
   }
-  write("artifact.json", JSON.stringify({ schemaVersion: 1, id: "artifact-studio-blueprint", title: canvas.title, pages: canvas.pages.map((p) => p.id) }, null, 2) + "\n");
+  write("artifact.json", JSON.stringify({ schemaVersion: 1, id: artifactId, title: canvas.title, pages: canvas.pages.map((p) => p.id) }, null, 2) + "\n");
   return { frames: Object.values(pages).reduce((a, b) => a + b, 0), pages, pumls, stats };
 }
 
+// Any canvas: `node scripts/blueprint-to-artifact.ts <canvas-folder> <out-folder> <artifact-id>`; no arguments converts this repo's own blueprint.
 if (import.meta.main) {
   const root = resolve(import.meta.dirname, "..");
-  const out = join(root, "docs/blueprint/artifact");
-  if (!existsSync(join(root, "docs/blueprint/project/canvas.json"))) throw new Error("docs/blueprint/project/canvas.json not found");
-  console.log(JSON.stringify(convert(join(root, "docs/blueprint/project"), out)));
+  const [a, b, id] = process.argv.slice(2);
+  const src = a ? resolve(a) : join(root, "docs/blueprint/project");
+  const out = b ? resolve(b) : join(root, "docs/blueprint/artifact");
+  if (!existsSync(join(src, "canvas.json"))) throw new Error(`${join(src, "canvas.json")} not found`);
+  console.log(JSON.stringify(convert(src, out, id)));
 }

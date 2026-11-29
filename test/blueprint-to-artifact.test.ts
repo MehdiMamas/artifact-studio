@@ -1,4 +1,4 @@
-import { type Dirent, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { type Dirent, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -77,5 +77,16 @@ describe("the product blueprint", () => {
     const made = files(join(tmp, "a"));
     expect(made).toEqual(files(committed));
     for (const f of made) if (!readFileSync(join(tmp, "a", f)).equals(readFileSync(join(committed, f)))) expect.fail(`docs/blueprint/artifact/${f} differs from what scripts/blueprint-to-artifact.ts makes`);
+  }, 60_000);
+
+  it("takes another artifact id, and never wipes a folder that is not an earlier output", () => {
+    const src = resolve(import.meta.dirname, "../docs/blueprint/project");
+    convert(src, join(tmp, "b"), "gait-ink");
+    expect(JSON.parse(readFileSync(join(tmp, "b", "artifact.json"), "utf8")).id).toBe("gait-ink");
+    expect(() => convert(src, join(tmp, "c"), "Bad Id")).toThrow(/artifact id/);
+    mkdirSync(join(tmp, "keep"));
+    writeFileSync(join(tmp, "keep", "notes.txt"), "mine");
+    expect(() => convert(src, join(tmp, "keep"))).toThrow(/not empty/);
+    expect(readFileSync(join(tmp, "keep", "notes.txt"), "utf8")).toBe("mine");
   }, 60_000);
 });

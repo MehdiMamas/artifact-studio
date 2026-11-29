@@ -43,6 +43,8 @@ export interface ServeOptions {
   disk?: () => number;
   /** Where the request and job log lines go (one JSON line each); none by default, because the local MCP server speaks on stdout. */
   log?: Sink;
+  /** Extra host names served besides loopback, e.g. a Tailscale Serve name that proxies to this server. */
+  allowHosts?: string[];
 }
 
 export const REPO_ID = 1;
@@ -254,10 +256,11 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     db.close();
   });
   // A page on another site must not reach this server by pointing its own name at 127.0.0.1: only loopback names are served.
+  const hosts = `(${[LOOPBACK, ...(opts.allowHosts ?? []).map((h) => `${h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(:\\d+)?`)].join("|")})`;
   app.addHook("onRequest", async (req, reply) => {
-    if (!new RegExp(`^${LOOPBACK}$`).test(req.headers.host ?? "")) return sendError(reply, "BAD_HOST", "Open this server at http://127.0.0.1.");
+    if (!new RegExp(`^${hosts}$`, "i").test(req.headers.host ?? "")) return sendError(reply, "BAD_HOST", "Open this server at http://127.0.0.1.");
     // A page on another site can post here without reading the answer; a browser says where it came from.
-    if (req.method === "POST" && req.headers.origin !== undefined && !new RegExp(`^https?://${LOOPBACK}$`).test(req.headers.origin)) return sendError(reply, "FORBIDDEN", "Requests from other sites are refused.");
+    if (req.method === "POST" && req.headers.origin !== undefined && !new RegExp(`^https?://${hosts}$`, "i").test(req.headers.origin)) return sendError(reply, "FORBIDDEN", "Requests from other sites are refused.");
   });
   app.addHook("onSend", async (_req, reply) => {
     reply.header("X-Content-Type-Options", "nosniff");
