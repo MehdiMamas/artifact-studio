@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Start here</title>
 <link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
 <style>
 :root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
 body{margin:0}
@@ -28,7 +29,7 @@ a{color:var(--accent)}
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin:0 0 40px">
 <div class="g"><h3>How to read this canvas</h3><p>Each row is one section. Screens are static frames: one state each, real buttons link to the next frame, so Play walks the product. Explanations live on scenario and diagram frames, never on a screen.</p></div>
 <div class="g"><h3>Colour legend</h3><p><span style="color:var(--ok);font-weight:600">＋ Added</span> · <span style="color:var(--error);font-weight:600">− Removed</span> · <span style="color:var(--warn);font-weight:600">~ Modified</span> · <span style="color:var(--accent);font-weight:600">→ Moved</span> · <span style="color:var(--muted)">Unchanged</span>. Every change colour also carries a symbol and a word, so it never depends on colour alone. Red boxes below are error or edge states.</p></div>
-<div class="g"><h3>The one interaction to try</h3><p>Open the <a href="slider-prototype.html">working before / after divider</a>: two stationary images, one vertical line, dragging only moves the clip. It is a prototype inside this canvas, not the product.</p></div>
+<div class="g"><h3>The one interaction in the original canvas</h3><p>Open the <a href="slider-prototype.html">before / after divider</a> frame: two stationary images and one vertical line, shown at its 50% start state because converted frames run no script. Dragging it works only in the original canvas.</p></div>
 </div>
 
 <p class="k">Start here · every screen, click a box to open it</p>

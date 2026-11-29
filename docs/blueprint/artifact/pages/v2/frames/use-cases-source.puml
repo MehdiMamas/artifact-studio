@@ -1,0 +1,113 @@
+@startuml
+
+' Colours and font from docs/blueprint/tokens.css (the product's own tokens)
+skinparam backgroundColor transparent
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #17181A
+skinparam shadowing false
+skinparam roundCorner 6
+skinparam ArrowColor #898C92
+skinparam ArrowFontColor #5C6066
+skinparam ArrowFontSize 11
+skinparam ArrowThickness 1.4
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #898C92
+skinparam classBorderThickness 1.5
+skinparam classAttributeFontColor #5C6066
+skinparam classAttributeFontSize 11
+skinparam classAttributeIconSize 0
+skinparam classFontColor #17181A
+skinparam classFontStyle bold
+skinparam packageBackgroundColor #F4F4F2
+skinparam packageBorderColor #DDDEDA
+skinparam packageFontColor #5C6066
+skinparam rectangleBackgroundColor #FFFFFF
+skinparam rectangleBorderColor #898C92
+skinparam rectangleFontColor #17181A
+skinparam nodeBackgroundColor #FFFFFF
+skinparam nodeBorderColor #898C92
+skinparam nodeFontColor #17181A
+skinparam componentBackgroundColor #FFFFFF
+skinparam componentBorderColor #898C92
+skinparam componentFontColor #17181A
+skinparam componentStyle rectangle
+skinparam databaseBackgroundColor #FFFFFF
+skinparam databaseBorderColor #898C92
+skinparam databaseFontColor #17181A
+skinparam actorBackgroundColor #E9EDFC
+skinparam actorBorderColor #2F4BD8
+skinparam actorFontColor #17181A
+skinparam usecaseBackgroundColor #FFFFFF
+skinparam usecaseBorderColor #898C92
+skinparam usecaseFontColor #17181A
+skinparam cloudBackgroundColor #FFFFFF
+skinparam cloudBorderColor #898C92
+skinparam cloudFontColor #17181A
+skinparam artifactBackgroundColor #FFFFFF
+skinparam artifactBorderColor #898C92
+skinparam artifactFontColor #17181A
+skinparam storageBackgroundColor #FFFFFF
+skinparam storageBorderColor #898C92
+skinparam storageFontColor #17181A
+skinparam noteBackgroundColor #FFF4D6
+skinparam noteBorderColor #8A5A00
+skinparam noteFontColor #17181A
+left to right direction
+skinparam ranksep 90
+skinparam nodesep 30
+actor "Person\n(owner or reviewer)" as P
+actor "AI agent\n(author)" as A
+actor "GitHub" as G
+rectangle "Artifact Studio" {
+  usecase "Sign in and connect a repository" as U1
+  usecase "View the canvas" as U2
+  usecase "Search and move between frames" as U3
+  usecase "Play linked screens" as U4
+  usecase "Browse history" as U5
+  usecase "Compare two commits" as U6
+  usecase "Comment on a frame" as U7
+  usecase "Approve a commit" as U8
+  usecase "Manage agent tokens" as U9
+  usecase "Inspect an element and its source" as U10
+  usecase "Compare two branches" as U11
+  usecase "Drag the divider" as U12
+  usecase "Resolve a comment" as U13
+  usecase "See a stale approval" as U14
+  usecase "List projects, commits, frames" as U15
+  usecase "Validate an artifact" as U16
+  usecase "Take a screenshot of a frame" as U17
+  usecase "Inspect elements, read diagnostics" as U18
+  usecase "Compare commits" as U19
+  usecase "Read review comments" as U20
+  usecase "Get a permanent link" as U21
+  usecase "Render a frame" as U22
+  usecase "Classify changes" as U23
+  usecase "Fetch and index a push" as U24
+}
+P --> U1
+P --> U2
+P --> U3
+P --> U4
+P --> U5
+P --> U6
+P --> U7
+P --> U8
+A --> U15
+A --> U16
+A --> U17
+A --> U18
+A --> U19
+A --> U20
+A --> U21
+U1 <.. U9 : <<extend>>
+U2 <.. U10 : <<extend>>
+U5 <.. U11 : <<extend>>
+U6 ..> U12 : <<include>>
+U7 <.. U13 : <<extend>>
+U8 <.. U14 : <<extend>>
+U17 ..> U22 : <<include>>
+U23 <.. U19 : <<include>>
+U23 <.. U11 : <<include>>
+G --> U24
+@enduml

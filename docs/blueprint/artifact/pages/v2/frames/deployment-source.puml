@@ -1,0 +1,96 @@
+@startuml
+
+' Colours and font from docs/blueprint/tokens.css (the product's own tokens)
+skinparam backgroundColor transparent
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #17181A
+skinparam shadowing false
+skinparam roundCorner 6
+skinparam ArrowColor #898C92
+skinparam ArrowFontColor #5C6066
+skinparam ArrowFontSize 11
+skinparam ArrowThickness 1.4
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #898C92
+skinparam classBorderThickness 1.5
+skinparam classAttributeFontColor #5C6066
+skinparam classAttributeFontSize 11
+skinparam classAttributeIconSize 0
+skinparam classFontColor #17181A
+skinparam classFontStyle bold
+skinparam packageBackgroundColor #F4F4F2
+skinparam packageBorderColor #DDDEDA
+skinparam packageFontColor #5C6066
+skinparam rectangleBackgroundColor #FFFFFF
+skinparam rectangleBorderColor #898C92
+skinparam rectangleFontColor #17181A
+skinparam nodeBackgroundColor #FFFFFF
+skinparam nodeBorderColor #898C92
+skinparam nodeFontColor #17181A
+skinparam componentBackgroundColor #FFFFFF
+skinparam componentBorderColor #898C92
+skinparam componentFontColor #17181A
+skinparam componentStyle rectangle
+skinparam databaseBackgroundColor #FFFFFF
+skinparam databaseBorderColor #898C92
+skinparam databaseFontColor #17181A
+skinparam actorBackgroundColor #E9EDFC
+skinparam actorBorderColor #2F4BD8
+skinparam actorFontColor #17181A
+skinparam usecaseBackgroundColor #FFFFFF
+skinparam usecaseBorderColor #898C92
+skinparam usecaseFontColor #17181A
+skinparam cloudBackgroundColor #FFFFFF
+skinparam cloudBorderColor #898C92
+skinparam cloudFontColor #17181A
+skinparam artifactBackgroundColor #FFFFFF
+skinparam artifactBorderColor #898C92
+skinparam artifactFontColor #17181A
+skinparam storageBackgroundColor #FFFFFF
+skinparam storageBorderColor #898C92
+skinparam storageFontColor #17181A
+skinparam noteBackgroundColor #FFF4D6
+skinparam noteBorderColor #8A5A00
+skinparam noteFontColor #17181A
+left to right direction
+node "Person's device" as dev {
+  artifact "Browser\nweb app" as browser
+}
+node "Agent's machine" as agentm {
+  artifact "Agent\nMCP client, git" as agent
+  artifact "studio serve / mcp\n127.0.0.1 only" as serve
+  storage "Working copy\n~/.artifact-studio/ data" as wc
+}
+node "Operator's machine or server · Docker" as op {
+  artifact "Caddy (optional)\nreverse proxy, optional" as caddy
+  node "Container: app (Playwright image, pinned digest)" as app {
+    artifact "Node process\nFastify, worker loop, MCP" as nodep
+    artifact "Chromium × 2\nno network" as chr
+    artifact "git\nchild process" as gitp
+    artifact "PlantUML\nJava, sandbox profile" as pu
+  }
+  node "Volume /data" as vol {
+    database "studio.db\nSQLite, WAL" as sdb
+    storage "repos/*.git\nbare clones" as repos
+    storage "store/\nrenders by hash" as st
+  }
+}
+node "GitHub" as ghn {
+  artifact "github.com\nApp, webhooks, Git" as gh
+}
+node "Operator's backup" as bk {
+  storage "Backup target\noperator's own" as bt
+}
+browser --> caddy : HTTPS 443
+caddy --> nodep : HTTP 3000
+nodep --> chr
+nodep --> gitp
+nodep --> sdb
+gitp --> repos
+gh --> caddy : webhook, optional
+gitp --> gh : fetch 443, polls every 60 s (6 h with webhooks)
+agent --> serve : stdio
+serve --> wc
+sdb --> bt : SQLite online backup
+@enduml

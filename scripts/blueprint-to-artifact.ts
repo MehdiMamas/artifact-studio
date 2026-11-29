@@ -1,7 +1,9 @@
 // Converts the product's own blueprint (docs/blueprint/project/*.dc.html, laid out by canvas.json) into an Artifact Studio artifact (docs/blueprint/artifact/).
 // Re-run after any blueprint edit: `node scripts/blueprint-to-artifact.ts`. The output folder is rebuilt from scratch, so never edit it by hand.
 // What a frame loses on the way (the format forbids it, frame "Artifact format"): the support.js and component scripts, on* handlers (the divider prototype is frozen at 50%),
-// the Google Fonts link (IBM Plex ships as WOFF2 under shared/fonts), and every non-frame link (kept as data-href so the target still reads).
+// the Google Fonts link (IBM Plex ships as WOFF2 under shared/fonts), and every non-frame link (kept as data-href so the target still reads; LINK_LOOK keeps its link look).
+// The four v2 .puml sources (ClassModel, Components, Deployment, UseCases) ARE converted: the format takes .puml frames (V015), so each becomes a frame beside the
+// board that shows its picture, at the same size. The Studio renders them with the pinned PlantUML (needs Java 17+); validation does not.
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -17,7 +19,15 @@ export const frameId = (file: string) =>
   file.replace(/^v\d+-/, "").replace(/\.dc\.html$/, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2").toLowerCase();
 
 const MUSTACHE: Record<string, string> = { pos: "50", clip: "50%", posText: "50% before · 50% after" }; // the divider prototype at its start state
-const DATA_URI = /data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+/g;
+// A link parked in data-href is no longer a:link, so the browser stops underlining it; :where() has no specificity, so any rule of the frame itself still wins.
+const LINK_LOOK = "<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>";
+// The divider prototype is inert here, so the two Cover sentences that invite you to try it say what is true.
+const REWORD: [RegExp, string][] = [
+  [/The one interaction to try/g, "The one interaction in the original canvas"],
+  [/working before \/ after divider<\/a>: two stationary images, one vertical line, dragging only moves the clip\. It is a prototype inside this canvas, not the product\./g,
+    "before / after divider</a> frame: two stationary images and one vertical line, shown at its 50% start state because converted frames run no script. Dragging it works only in the original canvas."],
+];
+const DATA_URI =/data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+/g;
 const DATA_MIN = 20_000; // validator V013 limit is 32 kB; smaller ones stay inline
 
 export interface Ctx {
@@ -43,6 +53,7 @@ export function convertFrame(src: string, title: string, ctx: Ctx): string {
       return ctx.saveAsset(Buffer.from(m.slice(m.indexOf(",") + 1), "base64"), ext === "jpeg" ? "jpg" : ext);
     });
   let body = inline(src.slice(helmet.index + helmet[0].length, end)).trim();
+  for (const [re, to] of REWORD) body = body.replace(re, to);
 
   // Attribute edits by source offset, so everything else stays byte for byte.
   const edits: { from: number; to: number; text: string }[] = [];
@@ -88,7 +99,7 @@ export function convertFrame(src: string, title: string, ctx: Ctx): string {
   });
 
   const safeTitle = title.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${safeTitle}</title>\n<link rel="stylesheet" href="../../../shared/fonts.css">\n${inline(styles)}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+  return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${safeTitle}</title>\n<link rel="stylesheet" href="../../../shared/fonts.css">\n${LINK_LOOK}\n${inline(styles)}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
 }
 
 const FONTS = [
@@ -96,8 +107,12 @@ const FONTS = [
   ["ibm-plex-mono", "IBM Plex Mono", [400, 500]],
 ] as const;
 
-export function convert(srcDir: string, outDir: string): { frames: number; pages: Record<string, number>; stats: Ctx["stats"] } {
+export function convert(srcDir: string, outDir: string): { frames: number; pages: Record<string, number>; pumls: number; stats: Ctx["stats"] } {
   const canvas = JSON.parse(readFileSync(join(srcDir, "canvas.json"), "utf8")) as Canvas;
+  for (const [k, b] of Object.entries(canvas.boards))
+    if (![b.x, b.y, b.w, b.h].every(Number.isFinite) || typeof b.title !== "string" || typeof b.page !== "string") throw new Error(`canvas.json board ${k}: needs numeric x, y, w, h and string title, page`);
+  const fontFile = (pkg: string, w: number) => join(import.meta.dirname, "../node_modules/@fontsource", pkg, "files", `${pkg}-latin-${w}-normal.woff2`);
+  for (const [pkg, , weights] of FONTS) for (const w of weights) if (!existsSync(fontFile(pkg, w))) throw new Error(`missing ${fontFile(pkg, w)}; run npm ci first (nothing was deleted)`);
   rmSync(outDir, { recursive: true, force: true });
   const write = (rel: string, data: string | Buffer) => {
     mkdirSync(join(outDir, rel, ".."), { recursive: true });
@@ -109,9 +124,8 @@ export function convert(srcDir: string, outDir: string): { frames: number; pages
   for (const [pkg, family, weights] of FONTS)
     for (const w of weights) {
       const f = `${pkg}-latin-${w}-normal.woff2`;
-      const from = join(import.meta.dirname, "../node_modules/@fontsource", pkg, "files", f);
       mkdirSync(join(outDir, "shared/fonts"), { recursive: true });
-      cpSync(from, join(outDir, "shared/fonts", f));
+      cpSync(fontFile(pkg, w), join(outDir, "shared/fonts", f));
       css += `@font-face{font-family:'${family}';font-style:normal;font-weight:${w};font-display:block;src:url(fonts/${f}) format('woff2')}\n`;
     }
   write("shared/fonts.css", css);
@@ -125,25 +139,40 @@ export function convert(srcDir: string, outDir: string): { frames: number; pages
   const files = [...(canvas.order ?? []), ...Object.keys(canvas.boards)].filter((f, i, a) => a.indexOf(f) === i && canvas.boards[f]);
   const stats = { kept: 0, dropped: 0, handlers: 0, images: 0 };
   const pages: Record<string, number> = {};
+  let pumls = 0;
   for (const page of canvas.pages) {
     const mine = files.filter((f) => canvas.boards[f]!.page === page.id);
     const ids = new Map(mine.map((f) => [f, frameId(f)]));
     if (ids.size !== new Set(ids.values()).size) throw new Error(`page ${page.id}: two boards give the same frame id`);
     const sections = new Map<string, string>();
-    const frames = mine.map((f) => {
+    const sources: { id: string; title: string; src: string; x: number; y: number; w: number; h: number; section?: string }[] = [];
+    const frames = mine.flatMap((f) => {
       const b = canvas.boards[f]!;
       const text = readFileSync(join(srcDir, f), "utf8");
       const section = /data-section="([a-z0-9-]+)"/.exec(text)?.[1];
       if (section) sections.set(section, section[0]!.toUpperCase() + section.slice(1));
       const id = ids.get(f)!;
       write(`pages/${page.id}/frames/${id}.html`, convertFrame(text, b.title, { page: page.id, ids, saveAsset, stats }));
-      return { id, title: b.title, src: `frames/${id}.html`, x: b.x, y: b.y, w: b.w, h: b.h, ...(section ? { section } : {}) };
+      const frame = { id, title: b.title, src: `frames/${id}.html`, x: b.x, y: b.y, w: b.w, h: b.h, ...(section ? { section } : {}) };
+      // A board with a .puml of the same name also gets that source as a frame; they stand in one row under the page (placed below).
+      const puml = f.replace(/\.dc\.html$/, ".puml");
+      if (!existsSync(join(srcDir, puml))) return [frame];
+      write(`pages/${page.id}/frames/${id}-source.puml`, readFileSync(join(srcDir, puml)));
+      sources.push({ ...frame, id: `${id}-source`, title: `${b.title} (PlantUML source)`, src: `frames/${id}-source.puml` });
+      return [frame];
     });
+    let left = 0;
+    const bottom = Math.max(...frames.map((q) => q.y + q.h)) + 80;
+    for (const s of sources) {
+      frames.push({ ...s, x: left, y: bottom });
+      left += s.w + 40;
+    }
+    pumls += sources.length;
     write(`pages/${page.id}/page.json`, JSON.stringify({ id: page.id, title: page.name, sections: [...sections].map(([id, title]) => ({ id, title })), frames }, null, 2) + "\n");
     pages[page.id] = frames.length;
   }
   write("artifact.json", JSON.stringify({ schemaVersion: 1, id: "artifact-studio-blueprint", title: canvas.title, pages: canvas.pages.map((p) => p.id) }, null, 2) + "\n");
-  return { frames: Object.values(pages).reduce((a, b) => a + b, 0), pages, stats };
+  return { frames: Object.values(pages).reduce((a, b) => a + b, 0), pages, pumls, stats };
 }
 
 if (import.meta.main) {

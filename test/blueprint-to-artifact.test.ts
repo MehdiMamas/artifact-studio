@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { type Dirent, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { convert, convertFrame, frameId, type Ctx } from "../scripts/blueprint-to-artifact.ts";
 import { validate } from "../src/core/format/validate.ts";
@@ -40,6 +40,14 @@ describe("convertFrame", () => {
     expect(() => convertFrame(board(`<p>{{ nope }}</p>`), "T", ctx())).toThrow(/nope/);
   });
 
+  it("keeps the link look of parked links and rewords the Cover's invitation to try the divider", () => {
+    const out = convertFrame(board(`<h3>The one interaction to try</h3><p>Open the <a href="v1-Cover.dc.html">working before / after divider</a>: two stationary images, one vertical line, dragging only moves the clip. It is a prototype inside this canvas, not the product.</p><a href="https://e.com">e</a>`), "T", ctx());
+    expect(out).toContain(":where(a[data-href]){color:LinkText;text-decoration:underline");
+    expect(out).toContain("<h3>The one interaction in the original canvas</h3>");
+    expect(out).toContain('<a href="cover.html">before / after divider</a> frame: two stationary images and one vertical line, shown at its 50% start state');
+    expect(out).not.toContain("dragging only moves");
+  });
+
   it("moves big inline images to shared files and hides url( in prose from the CSS scan", () => {
     const c = ctx();
     const big = `data:image/png;base64,${"A".repeat(30_000)}`;
@@ -58,11 +66,16 @@ describe("the product blueprint", () => {
     const src = resolve(import.meta.dirname, "../docs/blueprint/project");
     const r = convert(src, join(tmp, "a"));
     const canvas = JSON.parse(readFileSync(join(src, "canvas.json"), "utf8"));
-    expect(r.frames).toBe(Object.keys(canvas.boards).length);
+    expect(r.frames).toBe(Object.keys(canvas.boards).length + r.pumls);
+    expect(r.pumls).toBe(4);
     const v = validate(join(tmp, "a"));
     expect(v.artifacts).toBe(1);
     expect(v.findings.filter((f) => f.severity === "error")).toEqual([]);
+    // Every file of the committed folder, byte for byte; the failure names the path (re-run `npm run blueprint` after a blueprint edit).
     const committed = resolve(import.meta.dirname, "../docs/blueprint/artifact");
-    for (const f of ["artifact.json", "pages/v2/page.json", "pages/v1/page.json"]) expect(readFileSync(join(tmp, "a", f), "utf8")).toBe(readFileSync(join(committed, f), "utf8"));
+    const files = (d: string) => (readdirSync(d, { recursive: true, withFileTypes: true }) as Dirent[]).filter((e) => e.isFile()).map((e) => relative(d, join(e.parentPath, e.name)).replaceAll("\\", "/")).sort();
+    const made = files(join(tmp, "a"));
+    expect(made).toEqual(files(committed));
+    for (const f of made) if (!readFileSync(join(tmp, "a", f)).equals(readFileSync(join(committed, f)))) expect.fail(`docs/blueprint/artifact/${f} differs from what scripts/blueprint-to-artifact.ts makes`);
   }, 60_000);
 });

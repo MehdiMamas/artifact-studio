@@ -1077,6 +1077,46 @@
       "w": 1400,
       "h": 7587,
       "section": "architecture"
+    },
+    {
+      "id": "components-source",
+      "title": "E · UML component diagram (PlantUML source)",
+      "src": "frames/components-source.puml",
+      "x": 0,
+      "y": 30062,
+      "w": 1544,
+      "h": 1030,
+      "section": "architecture"
+    },
+    {
+      "id": "deployment-source",
+      "title": "E · UML deployment diagram (PlantUML source)",
+      "src": "frames/deployment-source.puml",
+      "x": 1584,
+      "y": 30062,
+      "w": 1897,
+      "h": 1449,
+      "section": "architecture"
+    },
+    {
+      "id": "use-cases-source",
+      "title": "E · UML use case diagram (PlantUML source)",
+      "src": "frames/use-cases-source.puml",
+      "x": 3521,
+      "y": 30062,
+      "w": 1280,
+      "h": 1410,
+      "section": "architecture"
+    },
+    {
+      "id": "class-model-source",
+      "title": "E · UML class diagram (PlantUML source)",
+      "src": "frames/class-model-source.puml",
+      "x": 4841,
+      "y": 30062,
+      "w": 1440,
+      "h": 795,
+      "section": "architecture"
     }
   ]
 }
