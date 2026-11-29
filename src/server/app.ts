@@ -53,7 +53,18 @@ interface Row {
   rstate: string | null;
 }
 
-export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstance; close: () => Promise<void> }> {
+export interface Studio {
+  app: FastifyInstance;
+  close: () => Promise<void>;
+  db: ReturnType<typeof openDb>;
+  cs: ContentStore;
+  /** The working tree's plan as the routes see it now. */
+  plan: () => Plan;
+  /** Reads the folder again. */
+  replan: () => Plan;
+}
+
+export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const dir = resolve(opts.dir);
   const repo = basename(dir);
   const db = openDb(join(opts.data, "studio.db"));
@@ -411,6 +422,16 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
     },
   );
 
+  // Permanent links (the IA frame's routes with /local for /p/:owner/:repo) open the viewer, which keeps its state in the query.
+  // shortcut: the local viewer has no canvas at a commit, so …/c/:sha opens that commit compared with nothing (every frame shown as added); point it at a real commit canvas once the viewer has one.
+  app.get<{ Params: { artifact: string; "*": string }; Querystring: { page?: string } }>("/local/a/:artifact/*", async (req, reply) => {
+    const m = /^(?:c\/([0-9a-f]{40})|compare\/([0-9a-f]{40}|none)\.\.\.([0-9a-f]{40}))(?:\/f\/([^/]{1,200}))?$/.exec(req.params["*"]);
+    if (!m) return reply.code(404).send(gone("No such link."));
+    const [, sha, a, b, frame] = m;
+    const q = new URLSearchParams({ ...(req.query.page ? { page: req.query.page } : {}), compare: "1", a: a ?? "none", b: (b ?? sha)!, ...(frame ? { frame } : {}) });
+    return reply.redirect(`/?${q}`);
+  });
+
   // The viewer does not know the folder name it was served from.
   app.get("/api/local", async () => ({ owner: "local", repo, repoId: REPO_ID }));
 
@@ -442,5 +463,5 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
 
   if (opts.webDir && existsSync(opts.webDir)) await app.register(fastifyStatic, { root: resolve(opts.webDir), wildcard: false });
 
-  return { app, close: () => app.close() };
+  return { app, close: () => app.close(), db, cs, plan: () => plan, replan: () => (plan = planRender(dir)) };
 }
