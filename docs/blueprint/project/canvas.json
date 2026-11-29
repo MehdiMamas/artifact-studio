@@ -1691,8 +1691,40 @@
    "x": 1480,
    "y": 20826,
    "w": 1400,
-   "h": 7100,
+   "h": 5622,
    "title": "Appendix part 2",
+   "page": "v2"
+  },
+  "v2-Coverage.dc.html": {
+   "x": 2960,
+   "y": 20826,
+   "w": 1400,
+   "h": 3518,
+   "title": "F · Coverage by module",
+   "page": "v2"
+  },
+  "v2-CoverageBuilt.dc.html": {
+   "x": 4440,
+   "y": 20826,
+   "w": 1400,
+   "h": 4492,
+   "title": "F · Coverage: web, server, MCP as built",
+   "page": "v2"
+  },
+  "v2-AppendixKeys.dc.html": {
+   "x": 7400,
+   "y": 20826,
+   "w": 1400,
+   "h": 7587,
+   "title": "Appendix part 3: keys, headers, build",
+   "page": "v2"
+  },
+  "v2-CoverageBuiltCore.dc.html": {
+   "x": 5920,
+   "y": 20826,
+   "w": 1400,
+   "h": 4378,
+   "title": "F · Coverage: core, CLI, scripts",
    "page": "v2"
   }
  },
@@ -1892,7 +1924,11 @@
   "v1-ScreenMobileSlider.dc.html",
   "v1-ScreenMobileComment.dc.html",
   "v2-Appendix.dc.html",
-  "v2-AppendixData.dc.html"
+  "v2-AppendixData.dc.html",
+  "v2-Coverage.dc.html",
+  "v2-CoverageBuilt.dc.html",
+  "v2-CoverageBuiltCore.dc.html",
+  "v2-AppendixKeys.dc.html"
  ],
  "notes": [],
  "designSystems": []

@@ -1,6 +1,6 @@
 // Generates docs/blueprint/project/v2-Appendix.dc.html from the repo (routes, codes, env vars, CLI, constants, schema, CI).
 // Run from the repo root: node docs/blueprint/gen-appendix.mjs. Literal values are never hand-copied; re-run after code changes.
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { execSync } from "node:child_process";
 
 const read = (p) => readFileSync(p, "utf8");
@@ -76,7 +76,7 @@ const envList = [...env].sort();
 const usage = read("src/cli/index.ts").match(/const usage = "([^"]+)"/)[1].split("\\n").map((s) => s.trim());
 // Constants
 const consts = [];
-for (const f of ["src/core/db/jobs.ts", "src/core/db/gc.ts", "src/core/format/validate.ts", "src/core/format/scan.ts", "src/core/render/render.ts", "src/core/render/plantuml.ts", "src/core/render/snapshot.ts", "src/core/compare/compare.ts", "src/server/github/app.ts", "src/mcp/server.ts", "src/web/Canvas.tsx", "src/web/App.tsx", "src/web/inspect.tsx", "src/web/compare.tsx", "src/core/store/store.ts", "src/core/db/db.ts", "src/server/github/tokens.ts", "src/server/github/webhook.ts", "src/server/app.ts"])
+for (const f of ["src/server/github/client.ts", "src/server/github/config.ts", "src/core/git/mirror.ts", "src/core/compare/git.ts", "src/core/compare/compare.ts", "src/core/fixture/generate.ts", "src/core/render/cache.ts", "src/core/render/jobs.ts", "src/server/compare.ts", "src/web/inspect-lib.ts", "src/core/db/jobs.ts", "src/core/db/gc.ts", "src/core/format/validate.ts", "src/core/format/scan.ts", "src/core/render/render.ts", "src/core/render/plantuml.ts", "src/core/render/snapshot.ts", "src/core/compare/compare.ts", "src/server/github/app.ts", "src/mcp/server.ts", "src/web/Canvas.tsx", "src/web/App.tsx", "src/web/inspect.tsx", "src/web/compare.tsx", "src/core/store/store.ts", "src/core/db/db.ts", "src/server/github/tokens.ts", "src/server/github/webhook.ts", "src/server/app.ts"])
   lines(f).forEach((l, i) => { const m = l.match(/^(?:export )?const ([A-Z][A-Z0-9_]+) = ([^;]+);/); if (m && !m[2].startsWith("`") && m[2].length < 90) consts.push([m[1], m[2], `${f}:${i + 1}`]); });
 // MCP tools
 const tools = [...read("src/mcp/server.ts").matchAll(/tool\("([a-z_]+)", "([^"]+)"/g)].map((m) => [m[1], m[2]]);
@@ -107,6 +107,11 @@ const exits = [];
     exits.push([`src/cli/index.ts:${i + 1}`, m[1], ctx || "end of the command"]);
   });
 }
+const mcpErr = [];
+lines("src/mcp/server.ts").forEach((l, i) => { for (const m of l.matchAll(/"((?:ARTIFACT|FRAME|PAGE|PROJECT|REF|RENDER)_[A-Z_]+|INVALID_ARGUMENT|MANIFEST_INVALID|TOO_LARGE|NOT_COMMITTED|INTERNAL)"(?:,\s*("[^"]*"|`[^`]*`))?/g)) mcpErr.push([m[1], `src/mcp/server.ts:${i + 1}`, (m[2] ?? "").slice(1, -1).slice(0, 150)]); });
+const cliMsg = grepLines(["src/cli/index.ts"], /console\.(error|log)\(|std(err|out)\.write\(/, 210);
+const pkgFields = [["engines", JSON.stringify(pkg.engines)], ["bin", JSON.stringify(pkg.bin)], ["files", JSON.stringify(pkg.files)], ["type", pkg.type ?? ""], ["scripts.build", pkg.scripts.build]];
+const timings = grepLines(["src/server/app.ts", "src/server/compare.ts", "src/server/github/app.ts", "src/server/github/client.ts", "src/mcp/server.ts", "src/core/render/render.ts", "src/core/compare/compare.ts", "src/core/git/mirror.ts", "src/core/db/db.ts", "src/web/App.tsx", "src/web/compare.tsx", "src/web/Canvas.tsx"], /setTimeout|setInterval|_MS|Date\.now\(\) - |\* 1000|deadline|AbortSignal\.timeout|debounce/);
 const sqlite = grepLines(["src/core/db/db.ts", "src/core/db/jobs.ts"], /PRAGMA|timeout|BEGIN IMMEDIATE|KEEP_FINISHED|MAX_ATTEMPTS|<< attempts|setTimeout/);
 const keyRows = (() => { const t = read("src/web/inspect.tsx"); const s = t.indexOf("export const KEYS"); const b = t.slice(s, t.indexOf("];", s)); return [...b.matchAll(/\["([^"]+)", "([^"]+)"\]/g)].map((m) => ["help dialog (inspect.tsx KEYS)", m[1], m[2]]); })();
 const keyHandlers = grepLines(["src/web/Canvas.tsx", "src/web/App.tsx", "src/web/compare.tsx"], /e\.key ===|k === "|"iIsShH"|key\.toLowerCase/);
@@ -123,9 +128,9 @@ return {};
 </body>
 </html>
 `;
-const HEIGHT1 = 3850, HEIGHT2 = 7100 + (defaults.length + exits.length + sqlite.length + keyRows.length + keyHandlers.length + security.length + storeLines.length) * 27 + 7 * 110;
-const open = (title, kicker) => `${head.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)}<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
-<p class="k">${kicker} · v2 · created 2026-11-28 · updated 2026-11-28 · generated from commit ${sha} by docs/blueprint/gen-appendix.mjs</p>`;
+const HEIGHT1 = 3850, HEIGHT2 = 3400 + (defaults.length + exits.length + sqlite.length) * 27 + 4 * 110, HEIGHT3A = 1400 + (keyRows.length + keyHandlers.length + security.length + storeLines.length + mcpErr.length + cliMsg.length + timings.length + pkgFields.length) * 27 + 8 * 110 + 1500;
+const open = (title, kicker) => `${head.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)}<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">${kicker} · v2 · created 2026-11-28 · updated 2026-11-29 · generated from commit ${sha} by docs/blueprint/gen-appendix.mjs</p>`;
 const html1 = `${open("Appendix from the repo", "Appendix part 1")}
 <h1>Appendix: every literal value, read from the code</h1>
 <p style="max-width:1180px">Nothing here is typed by hand. The script reads the repository and writes these frames, so a limit, path, flag or message is what the code says at commit ${sha}. Where a frame elsewhere in this canvas disagrees, this page wins and that frame has a bug to report. Run <code>node docs/blueprint/gen-appendix.mjs</code> after any code change. Planned (not yet built) routes are on the <a href="v2-Endpoints.dc.html">Endpoints</a> frame. <a href="v2-AppendixData.dc.html">Part 2</a> has commands, variables, constants, schema and CI.</p>
@@ -173,6 +178,12 @@ ${rows(["Defined at", "Exit", "Message or context"], exits.map((d) => [d[0], esc
 <h2>12 · SQLite setup, migrations and job retry</h2>
 ${rows(["Defined at", "Line"], sqlite.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
 
+</div>
+</x-dc>
+${tail(HEIGHT2)}`;
+const html3 = `${open("Appendix part 3: keys, headers, build", "Appendix part 3")}
+<h1>Appendix part 3: keys, headers, store, build, error codes, messages</h1>
+<p><a href="v2-Appendix.dc.html">Part 1</a> has routes and codes; <a href="v2-AppendixData.dc.html">part 2</a> has commands, variables, constants and schema. Generated from the repo, never typed by hand.</p>
 <h2>13 · Key map as built</h2>
 <p>The help dialog lists these keys; the handlers below bind them. A key in the dialog with no handler (M) is not built.</p>
 ${rows(["Source", "Keys", "Action"], keyRows.map((d) => [d[0], esc(d[1]), esc(d[2])]))}
@@ -190,12 +201,95 @@ ${rows(["Defined at", "Line"], storeLines.map((d) => [d[0], `<code>${esc(d[1])}<
 ${rows(["npm script", "Command"], scripts.map((s) => [s[0], esc(s[1])]))}
 ${rows(["Package", "Version"], deps.map((d) => [d[0], esc(d[1])]))}
 
-<h2>11 · GitHub App manifest (deploy/app-manifest.json)</h2>
+<h2>17 · MCP error codes and where each is raised</h2>
+${rows(["Code", "Raised at", "Message"], mcpErr.map((d) => [d[0], d[1], `<code>${esc(d[2])}</code>`]))}
+
+<h2>18 · Command-line messages (every console.error, console.log and stream write)</h2>
+${rows(["Defined at", "Message"], cliMsg.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>19 · package.json fields that decide install and build</h2>
+${rows(["Field", "Value"], pkgFields.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>20 · Timings and limits written as expressions</h2>
+${rows(["Defined at", "Line"], timings.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>21 · GitHub App manifest (deploy/app-manifest.json)</h2>
 <pre>${esc(manifest)}</pre>
 </div>
 </x-dc>
-${tail(HEIGHT2)}`;
+${tail(HEIGHT3A)}`;
 function lines_(a) { return esc(a.join("\n")); }
 writeFileSync("docs/blueprint/project/v2-Appendix.dc.html", html1);
 writeFileSync("docs/blueprint/project/v2-AppendixData.dc.html", html2);
+writeFileSync("docs/blueprint/project/v2-AppendixKeys.dc.html", html3);
 console.log(`routes ${routes.length}, errors ${errs.size}, V ${vcodes.length}, D ${dcodes.length}, env ${envList.length}, tools ${tools.length}, consts ${consts.length}`);
+
+// Coverage: every file of the product mapped to the frames that describe it. A file with no mapping stops the script.
+import { GROUPS } from "./coverage-facts.mjs";
+const MAP = [
+  [/^src\/web\/(App|Canvas)\.tsx$/, ["ScreenDashboard", "ScreenCanvas", "ScreenCanvasLong", "ScreenSearch", "UiComponents"]],
+  [/^src\/web\/api\.ts$/, ["Endpoints"]],
+  [/^src\/web\/auth\.tsx$/, ["ScreenSignIn", "ScreenSessionExpired", "Endpoints"]],
+  [/^src\/web\/compare\.tsx$/, ["ScreenCompare", "ScreenSlider", "Diffing"]],
+  [/^src\/web\/history\.tsx$/, ["ScreenTimeline", "ScreenBranches"]],
+  [/^src\/web\/inspect(-lib)?\.(tsx|ts)$/, ["ScreenInspector", "ScreenSource", "ScreenComments"]],
+  [/^src\/web\/(main\.tsx|index\.html|tsconfig\.json)$/, ["UiComponents"]],
+  [/^src\/web\/(app|tokens)\.css$/, ["DesignTokens", "UiComponents"]],
+  [/^src\/server\/app\.ts$/, ["Endpoints", "Security", "Performance"]],
+  [/^src\/server\/compare\.ts$/, ["Diffing", "Endpoints", "SeqCompare"]],
+  [/^src\/server\/types\.ts$/, ["Errors", "Endpoints"]],
+  [/^src\/server\/github\/(app|client)\.ts$/, ["Endpoints", "SeqGitHub", "Security"]],
+  [/^src\/server\/github\/config\.ts$/, ["Deploy", "AppendixData"]],
+  [/^src\/server\/github\/(tokens|webhook)\.ts$/, ["Security", "SeqGitHub"]],
+  [/^src\/mcp\//, ["Mcp"]],
+  [/^src\/core\/compare\//, ["Diffing", "SeqCompare"]],
+  [/^src\/core\/db\/(db|gc|jobs)\.ts$/, ["Performance", "ErSchema", "StateRender"]],
+  [/^src\/core\/db\/migrations\//, ["ErSchema", "AppendixData"]],
+  [/^src\/core\/fixture\//, ["Performance", "Poc"]],
+  [/^src\/core\/format\//, ["Format", "Manifest", "Errors"]],
+  [/^src\/core\/git\//, ["SeqGitHub", "Deploy"]],
+  [/^src\/core\/render\//, ["RenderSpec", "SeqRender", "StateRender", "Security"]],
+  [/^src\/core\/store\//, ["RenderSpec", "ErSchema"]],
+  [/^src\/cli\//, ["Deploy", "AppendixData"]],
+  [/^scripts\//, ["Poc", "Performance"]],
+  [/^deploy\//, ["Deploy", "Deployment"]],
+  [/^\.github\/workflows\//, ["Deploy", "Performance"]],
+  [/^package\.json$/, ["Deploy", "AppendixData"]],
+  [/^test\//, ["Plan", "Poc"]],
+];
+const files = execSync("git ls-files src scripts deploy .github test package.json").toString().trim().split("\n");
+const unmapped = [], covRows = [];
+for (const f of files) {
+  const hit = MAP.find(([re]) => re.test(f));
+  if (!hit) { unmapped.push(f); continue; }
+  hit[1].forEach((n) => { if (!existsSync(`docs/blueprint/project/v2-${n}.dc.html`)) { console.error(`Coverage: frame v2-${n} does not exist (for ${f})`); process.exit(1); } });
+  const n = read(f).split("\n").length;
+  covRows.push([f, String(n), hit[1].map((x) => `<a href="v2-${x}.dc.html">${x}</a>`).join(" · ")]);
+}
+if (unmapped.length) { console.error("Coverage: unmapped files:\n" + unmapped.join("\n")); process.exit(1); }
+const modules = covRows.filter((r) => !r[0].startsWith("test/fixtures/"));
+const HEIGHT3 = 1100 + covRows.length * 31;
+const fresh = (h) => h.replace('data-created="2026-11-28"', 'data-created="2026-11-29"').replace("created 2026-11-28", "created 2026-11-29");
+const htmlCov = `${fresh(open("Coverage by module", "F · Coverage"))}
+<h1>Coverage: every file of the product, and the frames that describe it</h1>
+<p style="max-width:1180px">Generated from <code>git ls-files</code> at commit ${sha}: <b>${files.length} files</b> (${modules.length} excluding test fixtures), <b>${unmapped.length} unmapped</b>. The script stops when a file has no row here, so a new file cannot ship without a frame. Behaviour that decides how the product acts, file by file, is on <a href="v2-CoverageBuilt.dc.html">Coverage: behaviour as built</a>; every literal value is in <a href="v2-Appendix.dc.html">Appendix part 1</a> and <a href="v2-AppendixData.dc.html">part 2</a>.</p>
+${rows(["File", "Lines", "Frames that describe it"], covRows)}
+</div>
+</x-dc>
+${tail(HEIGHT3)}`;
+const groupHtml = (gs) => gs.map(([g, mods]) => `<h2 class="ab">${esc(g)}</h2>
+${rows(["Module", "Behaviour as built"], mods.map(([m, fs]) => [`<code>${esc(m)}</code>`, `<ul style="margin:0;padding-left:18px">${fs.map((x) => `<li>${x}</li>`).join("")}</ul>`]))}`).join("\n\n");
+const hOf = (gs) => 900 + gs.reduce((a, [, ms]) => a + ms.reduce((b, [, fs]) => b + 60 + fs.reduce((c, x) => c + 22 * Math.ceil(x.length / 95) + 6, 0), 0), 0);
+const built = (title, n, gs, other) => `${fresh(open(title, "F · Coverage"))}
+<h1>${title}, part ${n}</h1>
+<p style="max-width:1180px">Every decision-carrying behaviour of every module, read from the code at commit ${sha}: inputs, limits, defaults, validation, error mapping, selection and tie-break rules, what is skipped, and timings. Lists of values (constants, MCP error codes, command-line messages, package fields, timings) are generated in <a href="v2-AppendixData.dc.html">Appendix part 2</a> and <a href="v2-AppendixKeys.dc.html">part 3</a>. File index: <a href="v2-Coverage.dc.html">Coverage by module</a>. Other part: <a href="${other}">${n === 1 ? "part 2" : "part 1"}</a>.</p>
+${groupHtml(gs)}
+</div>
+</x-dc>
+${tail(hOf(gs))}`;
+const G1 = GROUPS.slice(0, 3), G2 = GROUPS.slice(3);
+const HEIGHT4 = hOf(G1), HEIGHT5 = hOf(G2);
+writeFileSync("docs/blueprint/project/v2-CoverageBuilt.dc.html", built("Coverage: behaviour as built", 1, G1, "v2-CoverageBuiltCore.dc.html"));
+writeFileSync("docs/blueprint/project/v2-CoverageBuiltCore.dc.html", built("Coverage: behaviour as built", 2, G2, "v2-CoverageBuilt.dc.html"));
+writeFileSync("docs/blueprint/project/v2-Coverage.dc.html", htmlCov);
+console.log(`coverage: ${files.length} files, ${unmapped.length} unmapped; heights ${HEIGHT1}/${HEIGHT2}/${HEIGHT3A}/${HEIGHT3}/${HEIGHT4}/${HEIGHT5}`);

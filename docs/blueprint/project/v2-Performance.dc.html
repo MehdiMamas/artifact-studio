@@ -22,10 +22,18 @@ table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
 th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
 td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
 pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+
+h2.ab{background:var(--ok-bg);border-left:6px solid var(--ok);padding:6px 10px;color:var(--ok)}
+h2.ab::before{content:"AS BUILT · matches the code · ";font:500 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
+h2:has([data-status-tag="planned"]){background:var(--warn-bg);border-left:6px dashed var(--warn);padding:6px 10px;color:var(--warn)}
+.pl{color:var(--warn);text-decoration:line-through;text-decoration-color:var(--warn)}
+.pl::before{content:"PLANNED, NOT BUILT ";font:500 10px var(--font-mono);display:inline-block;text-decoration:none;margin-right:4px}
+.bt{background:var(--ok-bg);color:var(--ink);padding:1px 4px;border-radius:3px}
+.bt::before{content:"BUILT ";font:500 10px var(--font-mono);color:var(--ok);margin-right:4px}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1450px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
-<p class="k">F · Performance, cache and jobs · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:1450px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
+<p class="k">F · Performance, cache and jobs · v2 · created 2026-11-28 · updated 2026-11-29</p>
 <h1>Performance: targets, and how each will be measured</h1>
 <p style="max-width:1180px;background:var(--warn-bg);color:var(--warn);padding:8px 12px;border-radius:6px"><b>Nothing on this frame has been measured.</b> No code exists yet. These are targets the build must hit, each with the test that proves or disproves it. Where a number is a guess it says so, and M1 and M7 replace guesses with measurements written back onto this frame.</p>
 
@@ -72,12 +80,12 @@ state     queued → running → done
                          └→ failed (attempts used up)
 priority  0 viewport · 1 changed frames of a branch head
           2 rest of an opened commit · 3 background</pre>
-<p>One worker loop inside the server process takes the lowest priority number, oldest first, with at most two <code>render</code> jobs running and at most one per repository when others are waiting. <code>key</code> makes enqueueing safe to repeat: a second request for the same render key joins the first. Claiming a job is one SQLite transaction. At start-up, <code>running</code> rows go back to <code>queued</code>. Finished rows are deleted after 7 days. A push enqueues <code>fetch</code>, then <code>index</code> (find artifact roots, validate, diff the frame list against the parent), then <code>render</code> for changed frames of branch heads only; everything else waits until someone opens it.</p>
+<p>One worker loop inside the server process takes the lowest priority number, oldest first, with at most two <code>render</code> jobs running. <span class="pl">at most one job per repository when others are waiting (design only)</span> <span class="bt">As built the claim order prefers a repository with no job running, but it does not forbid a second job for the same repository (MAX_RENDERS = 2 is the only cap).</span> <code>key</code> makes enqueueing safe to repeat: a second request for the same render key joins the first. Claiming a job is one SQLite transaction. <span class="pl">At start-up, running rows go back to queued.</span> <span class="bt">At start-up a running row goes back to queued only while attempts &lt; 3, else it is failed (the cut-short run counts as an attempt).</span> Finished rows are deleted after 7 days. A push enqueues <code>fetch</code>, then <code>index</code> (find artifact roots, validate, diff the frame list against the parent), then <code>render</code> for changed frames of branch heads only; everything else waits until someone opens it.</p>
 <h2>Budgets the code must respect</h2>
 <p>Web app JavaScript ≤ 250 kB gzip for the canvas route (checked in CI with the bundler's size report). No request on the canvas route may block on GitHub. Server memory outside Chromium ≤ 400 MB. Disk: about 0.6 MB a rendered frame for all three sizes plus snapshot (a guess until M1); a 40 GB disk then holds roughly 60,000 distinct renders, and the Deploy frame says what happens when it fills.</p>
 </div>
 </div>
-<h2 style="margin-top:36px">As built at 0abf5d1 · jobs and cache</h2><p>Read from src/core/db/jobs.ts and src/core/render/cache.ts. Everything above that this table does not confirm is a target or a design.</p>
+<h2 class="ab" style="margin-top:36px">As built at 0abf5d1 · jobs and cache</h2><p>Read from src/core/db/jobs.ts and src/core/render/cache.ts. Everything above that this table does not confirm is a target or a design.</p>
 <table><tr><th style="width:30%">Item</th><th>As built</th></tr>
 <tr><td>Job kinds and priority</td><td>clone, fetch, index, render, compare, gc; priority 0 to 3 (lower runs first). Enqueue is keyed: the same key keeps the one job and moves it to the lower priority number; a <code>failed</code> job with that key restarts at 0 attempts.</td></tr>
 <tr><td>Claim order</td><td>One transaction. Eligible: <code>queued</code>, <code>runAfter ≤ now</code>, and for <code>render</code> fewer than <code>MAX_RENDERS = 2</code> render jobs running. Order: repositories with no job running first, then priority, then <code>createdAt</code>, then id. Claiming sets <code>running</code>, <code>attempts + 1</code>, <code>startedAt</code>.</td></tr>

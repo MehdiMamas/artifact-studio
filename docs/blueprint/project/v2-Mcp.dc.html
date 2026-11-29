@@ -24,10 +24,18 @@ td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top
 td:first-child{font:12px/1.5 var(--font-mono);white-space:nowrap}
 pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
 pre b{font-weight:400;color:var(--dg-muted)}
+
+h2.ab{background:var(--ok-bg);border-left:6px solid var(--ok);padding:6px 10px;color:var(--ok)}
+h2.ab::before{content:"AS BUILT · matches the code · ";font:500 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
+h2:has([data-status-tag="planned"]){background:var(--warn-bg);border-left:6px dashed var(--warn);padding:6px 10px;color:var(--warn)}
+.pl{color:var(--warn);text-decoration:line-through;text-decoration-color:var(--warn)}
+.pl::before{content:"PLANNED, NOT BUILT ";font:500 10px var(--font-mono);display:inline-block;text-decoration:none;margin-right:4px}
+.bt{background:var(--ok-bg);color:var(--ink);padding:1px 4px;border-radius:3px}
+.bt::before{content:"BUILT ";font:500 10px var(--font-mono);color:var(--ok);margin-right:4px}
 </style>
 </helmet>
-<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:2330px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
-<p class="k">F · MCP contracts · v2 · created 2026-11-28 · updated 2026-11-28</p>
+<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:2330px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
+<p class="k">F · MCP contracts · v2 · created 2026-11-28 · updated 2026-11-29</p>
 <h1>MCP: how any agent reads, renders and checks its own work</h1>
 <p style="max-width:1180px">Thirteen tools, all read or render. None writes a file, commits, comments or approves: the agent edits with its own file and Git tools, then asks Artifact Studio what the result looks like. The same tool code runs in two places. <b>Local</b>: <code>studio mcp</code> over stdio, started in a repository, sees uncommitted files through the ref <code>WORKTREE</code>. <b>Server mode</b>: <code>POST /mcp</code> (Streamable HTTP) with an agent token, sees pushed commits only. Decision record: <a href="v2-Decisions2.dc.html">D8</a>.</p>
 
@@ -119,8 +127,8 @@ pre b{font-weight:400;color:var(--dg-muted)}
 <h2>Example: look closer at the cut-off text</h2>
 <pre><b>→</b> { "name": "get_frame_screenshot",
     "arguments": { "frame": "cart", "crop": [64, 380, 480, 96], "scale": 3 } }
-<b>←</b> image/png 1440 × 288, then
-  { "width": 1440, "height": 288, "scaleApplied": 3,
+<b>←</b> image/png 960 × 192, then
+  { "width": 960, "height": 192, "scaleApplied": 2,
     "renderKey": "5e0c…", "cached": true }</pre>
 <h2>Example: what changed since the last commit</h2>
 <pre><b>→</b> { "name": "compare_commits", "arguments": {} }
@@ -136,15 +144,15 @@ pre b{font-weight:400;color:var(--dg-muted)}
 <h2>The loop an authoring agent runs</h2>
 <p>1. Edit frame files and <code>page.json</code>. 2. <code>validate_artifact</code> until <code>valid</code>. 3. <code>get_diagnostics</code> for the page; fix every finding where <code>objective</code> is true. 4. <code>get_frame_screenshot</code> of each changed frame and judge what a rule cannot (hierarchy, balance, tone); findings where <code>objective</code> is false are prompts to look, not failures. 5. <code>compare_commits</code> to confirm only the intended frames changed. 6. Commit and push; <code>get_link</code> for the reviewer.</p>
 <h2>Limits and behaviour</h2>
-<p>Screenshots default to 1,568 px on the long side so a vision model reads them without downscaling; <code>crop</code> with <code>scale: 3</code> is the way to read small text. One call returns at most 2 images and 1 MB of text. Lists page with <code>limit</code> and <code>offset</code>. Tools are safe to repeat: same arguments at the same SHA return the same result. Rendering triggered by a tool uses the same queue and cache as the viewer. Which SDK line the server uses (1.x or 2.x) is settled by the M4 spike; these contracts do not depend on it.</p>
+<p>Screenshots default to 1,568 px on the long side so a vision model reads them without downscaling; <code>crop</code> with <code>scale: 2</code> (the default) is the way to read small text: the crop is multiplied by the scale that was applied, so a 480 × 96 crop returns 960 × 192. As built, <code>scale: 3</code> is served from the 2x render and reports <code>scaleApplied: 2</code>, because 3x is not rendered (src/mcp/server.ts:235-248, 377-383); only 1 and 2 give a different image. One call returns at most 2 images and 1 MB of text. Lists page with <code>limit</code> and <code>offset</code>. Tools are safe to repeat: same arguments at the same SHA return the same result. Rendering triggered by a tool uses the same queue and cache as the viewer. Which SDK line the server uses (1.x or 2.x) is settled by the M4 spike; these contracts do not depend on it.</p>
 </div>
 </div>
-<h2 style="margin-top:36px">As built at 0abf5d1 · tools and errors in the code</h2><p>Read from the code by <a href="v2-Appendix.dc.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Topic</th><th>As built</th></tr>
+<h2 class="ab" style="margin-top:36px">As built at 0abf5d1 · tools and errors in the code</h2><p>Read from the code by <a href="v2-Appendix.dc.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Topic</th><th>As built</th></tr>
 <tr><td>Tools</td><td>13, all read-only (appendix section 7).</td></tr>
 <tr><td>Transports</td><td><code>studio mcp [dir] [--port N] [--data D]</code> speaks MCP over stdio and also starts the local viewer server on 127.0.0.1 (default port 7420; a free port if that is busy) so links from <code>get_link</code> open; stdout carries only the protocol, logs go to stderr. Server mode <code>POST /mcp</code> answers 501 until the hosted tools are wired.</td></tr>
 <tr><td>Tool error codes</td><td><code>ARTIFACT_NOT_FOUND</code>, <code>FRAME_NOT_FOUND</code>, <code>PAGE_NOT_FOUND</code>, <code>PROJECT_NOT_FOUND</code>, <code>REF_NOT_FOUND</code>, <code>MANIFEST_INVALID</code>, <code>INVALID_ARGUMENT</code>, <code>NOT_COMMITTED</code>, <code>RENDER_FAILED</code>, <code>RENDER_PENDING</code>, <code>TOO_LARGE</code>, <code>INTERNAL</code>. There is no <code>RATE_LIMITED</code> yet.</td></tr>
 <tr><td>Agent tokens</td><td>Prefix <code>ast_</code>, valid 90 days, created and revoked through <code>/api/tokens</code> (server mode).</td></tr></table>
-<h2 style="margin-top:36px">As built at 0abf5d1 · exact messages</h2><p>Read from src/mcp and src/server/compare.ts. The full list of errors is on the Errors frame.</p>
+<h2 class="ab" style="margin-top:36px">As built at 0abf5d1 · exact messages</h2><p>Read from src/mcp and src/server/compare.ts. The full list of errors is on the Errors frame.</p>
 <table><tr><th style="width:30%">Item</th><th>As built</th></tr>
 <tr><td>Refs</td><td>REF_NOT_FOUND: “This folder is not inside a git repository, so it has no commits.” (hint “Use ref WORKTREE, or commit the folder.”); “No such branch, tag or commit: X.” (hint “list_commits lists the commits.”).</td></tr>
 <tr><td>Arguments</td><td>INVALID_ARGUMENT: “Only head can be WORKTREE.”; “This folder has more than one artifact; say which.” (hint lists the artifact ids).</td></tr>
