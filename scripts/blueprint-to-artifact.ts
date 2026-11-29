@@ -27,7 +27,7 @@ const REWORD: [RegExp, string][] = [
   [/working before \/ after divider<\/a>: two stationary images, one vertical line, dragging only moves the clip\. It is a prototype inside this canvas, not the product\./g,
     "before / after divider</a> frame: two stationary images and one vertical line, shown at its 50% start state because converted frames run no script. Dragging it works only in the original canvas."],
 ];
-const DATA_URI =/data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+/g;
+const DATA_URI = /data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+/g;
 const DATA_MIN = 20_000; // validator V013 limit is 32 kB; smaller ones stay inline
 
 export interface Ctx {
