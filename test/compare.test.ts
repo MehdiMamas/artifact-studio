@@ -106,6 +106,11 @@ describe("classification on the fixture repository", () => {
   it("a page that is in neither side is 404", async () => {
     expect((await get(srv, `${A}/compare?base=${tags.c1}&head=${tags.c2}&page=nope`)).statusCode).toBe(404);
   });
+
+  it("a range is not a ref: base=HEAD..HEAD is REF_NOT_FOUND", async () => {
+    const r = await get(srv, `${A}/compare?base=HEAD..HEAD&head=HEAD&page=p1`);
+    expect([r.statusCode, r.json<{ error: { code: string } }>().error.code]).toEqual([404, "REF_NOT_FOUND"]);
+  });
 });
 
 describe("source diff", () => {

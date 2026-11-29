@@ -66,12 +66,12 @@ const touch = (file: string, tag: string) => {
 interface Env { n: number; dir: string; data: string; name: string; id: string; url: string; base: string; close: () => Promise<void>; replan: () => void; subscribe: (fn: (e: ServerEvent) => void) => () => void; tmp: string; a?: string; b?: string; plan: () => { jobs: { pageId: string; frame: { id: string; src: string } }[] } }
 
 /** One server on a generated n-frame git repo. With `stubbed`, every frame is faked as rendered (and two commits exist with 10% of frames changed, for compare). */
-async function env(n: number, stubbed: boolean): Promise<Env> {
+async function env(n: number, stubbed: boolean, tag = 0): Promise<Env> {
   const tmp = mkdtempSync(join(tmpdir(), `perf-${n}-`));
-  try { return await setup(n, stubbed, tmp); } catch (x) { rmSync(tmp, { recursive: true, force: true }); throw x; } // setup failing must not leak the folder
+  try { return await setup(n, stubbed, tmp, tag); } catch (x) { rmSync(tmp, { recursive: true, force: true }); throw x; } // setup failing must not leak the folder
 }
 
-async function setup(n: number, stubbed: boolean, tmp: string): Promise<Env> {
+async function setup(n: number, stubbed: boolean, tmp: string, tag: number): Promise<Env> {
   const dir = join(tmp, "art");
   const data = join(tmp, "data");
   writeFixture(dir, n);
@@ -81,7 +81,7 @@ async function setup(n: number, stubbed: boolean, tmp: string): Promise<Env> {
   const a = git(dir, "rev-parse", "HEAD");
   let b: string | undefined;
   if (stubbed) {
-    await seedStub(dir, data);
+    await seedStub(dir, data, undefined, 0, tag);
     const copy = (tree: string) => {
       const db = openDb(join(data, "studio.db"));
       db.prepare("INSERT OR REPLACE INTO snapshot_frames (repoId, treeSha, pageId, frameId, renderKey, src, srcBlob, x, y, w, h, title, section, state) SELECT repoId, ?, pageId, frameId, renderKey, src, srcBlob, x, y, w, h, title, section, state FROM snapshot_frames WHERE treeSha = 'WORKTREE'").run(tree);
@@ -95,7 +95,7 @@ async function setup(n: number, stubbed: boolean, tmp: string): Promise<Env> {
     manifest.frames.forEach((f, i) => changed(i) && touch(join(pageDir, f.src), "v2"));
     git(dir, "commit", "-qam", "b");
     b = git(dir, "rev-parse", "HEAD");
-    await seedStub(dir, data, changed, 1);
+    await seedStub(dir, data, changed, 1, tag);
     copy(git(dir, "rev-parse", `${b}^{tree}`));
     // Search needs the text index the renderer would have filled.
     const db = openDb(join(data, "studio.db"));
@@ -227,7 +227,7 @@ async function row9(n: number) {
   let note = "";
   const runs = Number(arg("runs") ?? 3);
   for (let i = 0; i < runs; i++) {
-    const e = await env(n, true);
+    const e = await env(n, true, i + 1); // a different tag per run: no pixel pair was ever seen, so the stats cache cannot answer; closing the server also closes the worker pool
     try {
       const t0 = performance.now();
       const r = await fetch(`${e.base}/compare?base=${e.a}&head=${e.b}`);
@@ -300,7 +300,7 @@ function row9Line(): string {
   const cells = SIZES.map((n) => ({ n, c: results.rows[9]?.[n] }));
   const miss = cells.filter((x) => x.c && verdict(SPEC[9]!, x.n, x.c.value) === "MISS");
   const list = (xs: typeof cells) => xs.map((x) => `${x.n} frames (${x.c!.value.toFixed(2)} s against ${SPEC[9]!.limits[SIZES.indexOf(x.n)]} s)`).join(", ");
-  const head = "Row 9 is the median of the runs listed in its note (min and max shown), each on a fresh server and data folder in one node process, so the first run is the cold one (JIT, sharp, page cache); it grows linearly (about 3 ms per frame): checkout and plan for both sides, then the 10% of frames that changed are diffed. `validate()` keeps realpath and stat results for the length of one run (plan at 1,000 frames 950 ms to 385 ms) and pixel diffs run in a pool of worker threads (cores minus one).";
+  const head = "Row 9 is the median of the runs listed in its note (min and max shown), each on a fresh server, data folder and worker pool, with its own stub PNGs (a per-run tag in one corner pixel, so no pixel pair repeats and the pair cache never answers); all runs share one node process, so the first is the coldest (JIT, sharp, page cache); it grows linearly (about 3 ms per frame): checkout and plan for both sides, then the 10% of frames that changed are diffed. `validate()` keeps realpath and stat results for the length of one run (plan at 1,000 frames 950 ms to 385 ms) and pixel diffs run in a pool of worker threads (cores minus one, at most 8).";
   return `- ${head} ${miss.length ? `It is a MISS at ${list(miss)}; the spec is unchanged.` : "It meets the spec at every size measured."}`;
 }
 function report() {

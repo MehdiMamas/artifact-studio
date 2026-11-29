@@ -9,8 +9,9 @@ import { blobSha, renderKey } from "../src/core/render/render.ts";
 import { ContentStore } from "../src/core/store/store.ts";
 
 /** A wireframe PNG that differs per frame (colour and bar widths come from the index; distinct for fewer than 6,400 frames). */
-const wire = (i: number, w: number, h: number) => {
+const wire = (i: number, w: number, h: number, tag = 0) => {
   const raw = Buffer.alloc(w * h * 3, 255);
+  if (tag) raw.set([tag & 255, (tag >> 8) & 255, 1], 0); // corner pixel only: every tag gives different PNG hashes, the same on both sides, so the diff is unchanged
   const c = [(i * 53) % 256, (i * 97) % 256, (i * 29) % 256];
   for (let k = 0; k < 6; k++) {
     const y0 = Math.round(h * (0.14 + k * 0.1));
@@ -22,7 +23,7 @@ const wire = (i: number, w: number, h: number) => {
 };
 
 /** Marks every frame of the folder as rendered (or only those for which `only(index)` is true). Returns how many it faked. */
-export async function seedStub(dir: string, data: string, only: (i: number) => boolean = () => true, salt = 0): Promise<number> {
+export async function seedStub(dir: string, data: string, only: (i: number) => boolean = () => true, salt = 0, tag = 0): Promise<number> {
   const root = resolve(dir);
   const db = openDb(join(data, "studio.db"));
   const cs = new ContentStore(join(data, "store"));
@@ -36,7 +37,7 @@ export async function seedStub(dir: string, data: string, only: (i: number) => b
       jobs.slice(b, b + 20).map(async (_, k) => {
         const i = b + k;
         if (!only(i)) return;
-        const at = async (w: number) => cs.put(await wire(i + salt, w, Math.round(w * 0.65)));
+        const at = async (w: number) => cs.put(await wire(i + salt, w, Math.round(w * 0.65), tag));
         imgs.set(i, { thumb: await at(256), png1x: await at(640), png: await at(1280) });
       }),
     );

@@ -133,7 +133,7 @@ interface Job {
   resolve: (p: Pixels) => void;
   reject: (e: Error) => void;
 }
-const poolSize = () => Math.max(1, availableParallelism() - 1);
+const poolSize = () => Math.max(1, Math.min(8, availableParallelism() - 1)); // shortcut: 8 workers at most (each holds two decoded frames); raise if a bigger machine shows a gain
 const workerUrl = new URL(import.meta.url.endsWith(".ts") ? "./diff-worker.ts" : "./diff-worker.js", import.meta.url);
 const idle: Worker[] = [];
 const busy = new Map<Worker, Job>();
@@ -143,8 +143,14 @@ function dispatch(): void {
   while (queue.length) {
     let w = idle.pop();
     if (!w && busy.size < poolSize()) {
-      w = new Worker(workerUrl);
+      try {
+        w = new Worker(workerUrl);
+      } catch (e) {
+        queue.shift()!.reject(e as Error); // a worker that cannot start fails the job it was for, not the pool
+        continue;
+      }
       const worker = w;
+      const gone = () => { const i = idle.indexOf(worker); if (i >= 0) idle.splice(i, 1); }; // a dead idle worker must not get the next job
       const done = (fail?: Error, px?: Pixels) => {
         const job = busy.get(worker)!;
         busy.delete(worker);
@@ -159,8 +165,8 @@ function dispatch(): void {
         dispatch();
       };
       worker.on("message", (m: { px?: Pixels; error?: string }) => (m.error === undefined ? done(undefined, m.px) : done(new Error(m.error))));
-      worker.on("error", (e: Error) => busy.has(worker) && done(e));
-      worker.on("exit", () => busy.has(worker) && done(new Error("diff worker exited")));
+      worker.on("error", (e: Error) => { gone(); if (busy.has(worker)) done(e); });
+      worker.on("exit", () => { gone(); if (busy.has(worker)) done(new Error("diff worker exited")); });
     }
     if (!w) return;
     const job = queue.shift()!;
@@ -170,7 +176,13 @@ function dispatch(): void {
   }
 }
 
-const pixelStatsInPool = (a: Buffer, b: Buffer, w: number, h: number) => new Promise<Pixels>((resolve, reject) => (queue.push({ a, b, w, h, resolve, reject }), dispatch()));
+/** Stops every worker (the server calls this when it closes); a job still waiting or running is rejected, and the next diff starts a fresh pool. */
+export async function closePool(): Promise<void> {
+  for (const j of queue.splice(0)) j.reject(new Error("diff pool closed"));
+  await Promise.all([...idle.splice(0), ...busy.keys()].map((w) => w.terminate())); // a busy worker's exit handler rejects its job
+}
+
+const pixelStatsInPool =(a: Buffer, b: Buffer, w: number, h: number) => new Promise<Pixels>((resolve, reject) => (queue.push({ a, b, w, h, resolve, reject }), dispatch()));
 
 async function statsOf(ha: string, hb: string, pa: Buffer, pb: Buffer, w: number, h: number): Promise<Pixels> {
   const k = `${ha}:${hb}:${w}x${h}`;

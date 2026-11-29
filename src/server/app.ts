@@ -12,6 +12,7 @@ import { handleError, newRequestId, sendError } from "./errors.ts";
 import { EventLog, toWire } from "./events.ts";
 import { logger, logRequests } from "./log.ts";
 import type { Sink } from "./log.ts";
+import { closePool } from "../core/compare/compare.ts";
 import type { Ctx } from "./compare.ts";
 import { registerCompare } from "./compare.ts";
 import { registerReviews } from "./reviews.ts";
@@ -248,6 +249,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     clearInterval(gcTimer);
     stopReviews();
     await worker.stop();
+    await closePool();
     if (!opts.renderer) await renderer.close();
     db.close();
   });
