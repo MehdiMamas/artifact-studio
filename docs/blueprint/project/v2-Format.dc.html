@@ -54,7 +54,7 @@ pre b{font-weight:400;color:var(--dg-muted)}
       page.json
       frames/ …</pre>
 <p>The product repository (<code>shop</code>) holds only code. The authoring agent creates the blueprint repository itself with <code>gh repo create shop-blueprint --private</code>; Artifact Studio never writes to repositories (<a href="v2-Decisions2.dc.html">decision 13</a>).</p>
-<p>Discovery: Artifact Studio lists the commit's tree once (<code>git ls-tree -r --name-only</code>) and treats every path ending in <code>/artifact.json</code> (or a root <code>artifact.json</code>) as an artifact. A repository may hold several. Nested artifacts are an error (V020).</p>
+<p>Discovery: Artifact Studio walks the checkout folder once and treats every path ending in <code>/artifact.json</code> (or a root <code>artifact.json</code>) as an artifact. A repository may hold several. Nested artifacts are an error (V020).</p>
 
 <h2>Frame kinds (decided by file extension)</h2>
 <table>
@@ -166,7 +166,7 @@ API --> Web : 201 order
 <p>No viewer code, runtime script, component syntax, build step, lock file or generated output. No per-frame metadata beyond the manifest row. Rendered PNGs are never committed: they are a cache keyed by content (see <a href="v2-RenderSpec.dc.html">Rendering</a>).</p>
 
 <h2>Authoring checklist for an agent</h2>
-<p>1. Add or edit files under <code>frames/</code>. 2. Add or edit the row in <code>page.json</code> (never change an existing <code>id</code>). 3. Run <code>studio validate</code>. 4. Run <code>studio render --changed</code> and look at the screenshots and diagnostics (or the MCP tools on <a href="v2-Mcp.dc.html">MCP contracts</a>). 5. Commit.</p>
+<p>1. Add or edit files under <code>frames/</code>. 2. Add or edit the row in <code>page.json</code> (never change an existing <code>id</code>). 3. Run <code>studio validate</code>. 4. Run <code>studio render</code> (renders every frame; flags <code>--out</code> and <code>--json</code> only; <code>--changed</code> <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>) and look at the screenshots and diagnostics (or the MCP tools on <a href="v2-Mcp.dc.html">MCP contracts</a>). 5. Commit.</p>
 </div>
 </div>
 </div>

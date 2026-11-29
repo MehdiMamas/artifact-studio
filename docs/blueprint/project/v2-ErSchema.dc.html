@@ -66,7 +66,7 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <tr><td>Open</td><td><code>new DatabaseSync(file, {timeout: 5000})</code>; the WAL switch retries while another process holds the exclusive lock; <code>PRAGMA foreign_keys=ON; synchronous=NORMAL</code>.</td></tr>
 <tr><td>Writes and migrations</td><td>Every write transaction is BEGIN IMMEDIATE; each migration runs inside a transaction.</td></tr>
 <tr><td>Jobs</td><td>3 attempts, wait <code>5 &lt;&lt; attempts</code> seconds, error text capped at 2,000 characters, finished jobs kept 7 days.</td></tr>
-<tr><td>Cascade</td><td>Foreign keys cascade in every table except <code>frame_text</code> (FTS5, no foreign key); <code>studio gc</code> cleans it.</td></tr>
+<tr><td>Cascade</td><td>Foreign keys on userId, repoId and reviewId cascade; <code>repos.installationId</code>, <code>repos.addedBy</code>, <code>comments.parentId</code>, <code>comments.authorId</code> and <code>reviews.authorId</code> have no ON DELETE action, and <code>snapshot_frames.renderKey</code> is set to NULL. <code>frame_text</code> (FTS5) has no foreign key; <code>studio gc</code> cleans it.</td></tr>
 <tr><td>Sealed layout</td><td>Stored GitHub tokens: AES-256-GCM, bytes are iv (12) + auth tag (16) + ciphertext. The key is STUDIO_TOKEN_KEY, 32 bytes as 64 hex or base64.</td></tr>
 <tr><td>Session refresh</td><td><code>lastSeenAt</code> is rewritten only when older than 3,600 s.</td></tr>
 </table>

@@ -111,13 +111,13 @@ li i{font-style:normal;color:var(--muted)}
 <p><b>Problem.</b> Read any file at any commit, list commits that touched an artifact, and diff two trees, both locally before a push and in server mode after.</p>
 <h3>Options</h3>
 <ul>
-<li data-option data-chosen><b>Shell out to <code>git</code></b> (<code>log</code>, <code>diff-tree</code>, <code>ls-tree</code>, <code>cat-file --batch</code>) against the working repository locally, and against a bare partial clone (<code>--filter=blob:none</code>) per repository in server mode, fetched with a GitHub App installation token on each push webhook.</li>
+<li data-option data-chosen><b>Shell out to <code>git</code></b> (<code>log</code>, <code>show</code>, <code>read-tree</code>, <code>checkout-index</code>, <code>ls-files</code>, <code>diff</code>) against the working repository locally, and against a bare partial clone (<code>--filter=blob:none</code>) per repository in server mode, fetched with a GitHub App installation token on each push webhook.</li>
 <li data-option data-why-not="REST trees and blobs (issue 4) cost one request per file, are capped at 5,000 requests per hour per installation and 100,000 entries or 7 MB per tree, and do not exist for uncommitted local work, so two code paths would be needed.">GitHub REST trees and blobs. <i>Rate limits; no local mode; two code paths.</i></li>
 <li data-option data-why-not="isomorphic-git is slower on large histories and lacks partial clone; it removes one dependency (git) that every target machine already has.">isomorphic-git library. <i>Slower; no partial clone.</i></li>
 <li data-option data-why-not="libgit2 bindings add a native build step and lag behind git features.">libgit2 bindings. <i>Native build; feature lag.</i></li>
 </ul>
 <h3>Costs and limits</h3>
-<p>In server mode the server stores a bare clone per connected repository (objects only for paths that were read). Arguments are passed as an array, never through a shell, and refs are checked against <code>git check-ref-format</code>. Not tied to GitHub: any remote works locally; other hosts can be added later by swapping the token source.</p>
+<p>In server mode the server stores a bare clone per connected repository (objects only for paths that were read). Arguments are passed as an array, never through a shell, and refs and branch names are checked against a fixed pattern (<code>REF</code> and <code>NAME</code> in compare/git.ts and git/mirror.ts) before they reach git. Not tied to GitHub: any remote works locally; other hosts can be added later by swapping the token source.</p>
 <h3>Validation</h3>
 <p>M2: the slider works on a local repository with no network. M5: a push to a connected repository is viewable within the time on <a href="v2-Performance.dc.html">Performance</a>, using at most 3 GitHub API requests per push (token, and none per file), counted in the request log.</p>
 </article>
@@ -128,7 +128,7 @@ li i{font-style:normal;color:var(--muted)}
 <p><b>Problem.</b> Least cost, widest developer pool, fewest moving parts; the same code must run as a local command and as one server-mode service.</p>
 <h3>Options</h3>
 <ul>
-<li data-option data-chosen><b>Node 24 and TypeScript, one npm package <code>artifact-studio</code> with the command <code>studio</code></b> (<code>validate</code>, <code>render</code>, <code>serve</code>, <code>mcp</code>). Fastify 5 API, React 19 and Vite 8 single-page viewer, Playwright 1.65 for rendering, SQLite through better-sqlite3 for metadata and the job queue, content-addressed files on disk, pixelmatch 8 for image comparison, markdown-it for Markdown, PlantUML (pinned jar) for diagrams. Hand-written CSS from <code>tokens.css</code>; no component library.</li>
+<li data-option data-chosen><b>Node 24 and TypeScript, one npm package <code>artifact-studio</code> with the command <code>studio</code></b> (<code>validate</code>, <code>render</code>, <code>serve</code>, <code>mcp</code>). Fastify 5 API, React 19 and Vite 8 single-page viewer, Playwright 1.65 for rendering, SQLite through the built-in <code>node:sqlite</code> module (<code>DatabaseSync</code>) for metadata and the job queue, content-addressed files on disk, pixelmatch 8 for image comparison, markdown-it for Markdown, PlantUML (pinned jar) for diagrams. Hand-written CSS from <code>tokens.css</code>; no component library.</li>
 <li data-option data-why-not="Five apps (web, api, worker, mcp, cli) in a monorepo, as issue 2 proposes, multiplies build and deploy work before a single frame has been rendered; the parts share almost all code.">Monorepo of five apps. <i>Premature split.</i></li>
 <li data-option data-why-not="Postgres, Redis and object storage add three services and a monthly bill for a single-user product whose data fits in one file.">Postgres + Redis queue + S3. <i>Cost and operations without need.</i></li>
 <li data-option data-why-not="Next.js adds a server-rendering model and hosting assumptions the viewer does not use: it is a client-side canvas behind a login.">Next.js. <i>Unused machinery.</i></li>
@@ -142,7 +142,7 @@ li i{font-style:normal;color:var(--muted)}
 </div>
 <h2 style="margin-top:36px">Limits and defaults As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v2-AppendixData.dc.html">Appendix from the repo</a>.</p>
 <table><tr><th style="width:30%">Item</th><th>As built</th></tr>
-<tr><td>Render workers</td><td>4 worker slots; an idle worker polls the queue every 500 ms; at most 2 renders at once (MAX_RENDERS).</td></tr>
+<tr><td>Render workers</td><td>2 worker slots for rendering in the viewer (4 is the default of <code>startWorker</code>, used by the GitHub sync worker); an idle worker polls every 500 ms; at most 2 renders at once (MAX_RENDERS).</td></tr>
 <tr><td>Job retry</td><td>3 attempts; wait before a retry is 5 << attempts seconds (10 s, then 20 s); error text capped at 2,000 characters; finished jobs kept 7 days.</td></tr>
 <tr><td>SQLite</td><td>Busy timeout 5,000 ms; WAL mode (the switch retries while another process holds the lock); foreign_keys ON; synchronous NORMAL; every write transaction is BEGIN IMMEDIATE; each migration runs inside its own transaction.</td></tr>
 <tr><td>Environment defaults</td><td>STUDIO_PUBLIC_URL defaults to http://127.0.0.1:7420; GITHUB_API_URL https://api.github.com; GITHUB_WEB_URL and GITHUB_GIT_URL https://github.com; every secret has a <code>*_FILE</code> variant that reads it from a file; STUDIO_WEBHOOKS=1 turns webhooks on.</td></tr>

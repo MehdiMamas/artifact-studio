@@ -35,7 +35,7 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <p class="k">G · Proof-of-concept experiments · v2 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Experiments that can change the plan</h1>
 
-<p style="max-width:1100px">Each experiment answers one question the design rests on, has a pass line decided now, and names what changes if it fails. None has been run: no code exists. They are small enough to run inside the milestone shown.</p>
+<p style="max-width:1100px">Each experiment answers one question the design rests on, has a pass line decided now, and names what changes if it fails. E1, E3, E4 and E8 run in CI (scripts/e3.ts, e4.ts, e8.ts; determinism.yml for E1); E2, E5, E6 and E7 have not been run. They are small enough to run inside the milestone shown.</p>
 <table><tr><th></th><th>Question</th><th>Method</th><th>Pass</th><th>If it fails</th><th>When</th></tr>
 <tr><td>E1</td><td>Is a render the same picture every time?</td><td>Render 12 template frames 20 times each in the pinned image, on two different host machines; compare PNG SHA-256.</td><td>One hash per frame across all runs and both hosts.</td><td>Make "pixelmatch at threshold 0 finds zero changed pixels" the equality test in place of the file hash (decoded pixels, still no tolerance); record the cause (fonts, GPU raster) on <a href="v2-RenderSpec.dc.html">Rendering</a>.</td><td>M1</td></tr>
 <tr><td>E2</td><td>Does the snapshot describe the picture?</td><td>For 200 elements across the templates, draw each snapshot box over the PNG and compare with Chromium's own highlight.</td><td>Every box within 1 px.</td><td>Take boxes from <code>getBoxQuads</code> per element instead of the snapshot API; inspector ships after M3 if still off.</td><td>M1</td></tr>

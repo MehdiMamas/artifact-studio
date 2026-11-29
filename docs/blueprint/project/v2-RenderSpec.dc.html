@@ -40,21 +40,21 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 <tr><td>2</td><td>Pre-compile</td><td><code>.md</code> → HTML (markdown-it, <code>html: false</code>, each block tagged <code>data-src-line</code>). <code>.puml</code> → SVG (PlantUML jar, <code>-tsvg</code>, no network, 10 s limit). <code>.svg</code> → wrapped in a centring page.</td></tr>
 <tr><td>3</td><td>Open</td><td>New browser context: viewport <code>w × h</code>, device pixel ratio 2, locale <code>en-US</code>, time zone <code>UTC</code>, light colour scheme, reduced motion, JavaScript disabled, permissions none.</td></tr>
 <tr><td>4</td><td>Serve</td><td>Every request is intercepted. <code>http://frame.invalid/&lt;path in artifact&gt;</code> is answered from the source with header <code>Content-Security-Policy: script-src 'none'; form-action 'none'; frame-src 'none'</code>; anything else is aborted and logged. Each answered path and its blob SHA goes into the request log.</td></tr>
-<tr><td>5</td><td>Settle</td><td>Wait for <code>load</code>, then <code>document.fonts.ready</code>, then two animation frames. Limit 10 s total (D013).</td></tr>
+<tr><td>5</td><td>Settle</td><td>Wait for <code>load</code>, then <code>document.fonts.ready</code>; page JavaScript is off, so there is no animation-frame wait. Limit 10 s total (D013).</td></tr>
 <tr><td>6</td><td>Capture</td><td><code>page.screenshot</code> clipped to <code>0,0,w,h</code>, PNG, <code>animations: "disabled"</code>, <code>caret: "hide"</code>.</td></tr>
-<tr><td>7</td><td>Snapshot</td><td>The collector runs through the debugging protocol (not as page script) and returns the structure on the right. Source lines are joined in Node by parsing the same HTML with parse5 and matching element paths.</td></tr>
+<tr><td>7</td><td>Snapshot</td><td>The collector runs with <code>page.evaluate</code> in a JavaScript-disabled context (platform fonts are read through a CDP session) and returns the structure on the right. Source lines are joined in Node by parsing the same HTML with parse5 and matching element paths.</td></tr>
 <tr><td>8</td><td>Diagnose</td><td>D-codes are computed in Node from the snapshot and the PNG.</td></tr>
 <tr><td>9</td><td>Store</td><td>PNG at 2×, a 1× copy and a 256 px-wide thumbnail (made with sharp), and the snapshot JSON gzip, each written under its SHA-256. One row in <code>renders</code> keyed by render key.</td></tr>
 </table>
 
 <h2>Render key (the cache)</h2>
 <pre>renderKey = sha256(
-  "engine:" + ENGINE_VERSION + "\n" +
+  "engine:" + engineId + "\n" +   // engineId = STUDIO_ENGINE or "local-" + platform + "-chromium-" + browserVersion, then "+r" + ENGINE_VERSION
   "size:" + w + "x" + h + "@2\n" +
   "src:" + blobSha(frame.src) + "\n" +
   sorted(requestLog).map(r => r.path + ":" + r.blobSha).join("\n")
 )</pre>
-<p>Before rendering, a frame whose source blob and manifest size match an earlier render has that render's request log replayed against the new commit: if every logged path has the same blob SHA now, the key is equal and nothing is rendered. Otherwise it renders, and the new log is stored. <code>ENGINE_VERSION</code> is an integer in the package, raised whenever the container image digest, Chromium flags, bundled fonts, PlantUML version, Markdown sheet or collector changes.</p>
+<p>Before rendering, a frame whose source blob and manifest size match an earlier render has that render's request log replayed against the new commit: if every logged path has the same blob SHA now, the key is equal and nothing is rendered. Otherwise it renders, and the new log is stored. <code>ENGINE_VERSION</code> (the string "1", render.ts:22) is appended to the engine id as <code>+r1</code> and is raised whenever the container image digest, Chromium flags, bundled fonts, PlantUML version, Markdown sheet or collector changes.</p>
 
 <h2>Determinism settings (starting set, proven in M1)</h2>
 <table>
@@ -65,7 +65,7 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 <tr><td>Concurrency</td><td>One browser, a fresh context per frame, 2 frames in parallel in server mode (CPU count − 1 locally), browser restarted every 200 frames.</td></tr>
 <tr><td>Self-check</td><td>1 frame in 50 is rendered twice; a different hash raises D014 and marks the engine build as suspect in the logs.</td></tr>
 </table>
-<p style="margin-top:8px"><b>To verify in M1:</b> that the collector and <code>document.fonts.ready</code> run with JavaScript disabled in the context. If not, JavaScript stays enabled in the engine while the response CSP <code>script-src 'none'</code> still stops every page script.</p>
+<p style="margin-top:8px"><b>Verified (built):</b> the context runs with JavaScript disabled, and both the collector and <code>document.fonts.ready</code> run in it (render.ts attempt() and settle()).</p>
 
 <h2>Snapshot (stored JSON, schema version 1)</h2>
 <pre>{

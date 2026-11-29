@@ -43,7 +43,7 @@ td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:mid
 <tr><td>Section label</td><td style="font:500 11px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)">Sections</td><td class="m">Mono 500 · 11/16 · caps · +0.08em</td></tr>
 <tr><td>Code</td><td style="font:400 13px/1.5 var(--font-mono)">&lt;button class="primary"&gt;</td><td class="m">Mono 400 · 13/20</td></tr>
 </table>
-<p style="margin-top:8px">Rules: no text below 12 px. Monospace is for things that are literally data from Git or the manifest (SHA, path, id, pixels), never for emphasis. Numbers in tables use tabular figures. Fonts are self-hosted WOFF2 with <code style="font-family:var(--font-mono)">font-display: swap</code>; the product makes no request to a font CDN.</p>
+<p style="margin-top:8px">Rules: no text below 12 px. Monospace is for things that are literally data from Git or the manifest (SHA, path, id, pixels), never for emphasis. Numbers in tables use tabular figures. As built, <code style="font-family:var(--font-mono)">tokens.css</code> names IBM Plex Sans and IBM Plex Mono with system-ui and ui-monospace fallbacks and no font file ships; self-hosted WOFF2 with <code style="font-family:var(--font-mono)">font-display: swap</code> <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>. The product makes no request to a font CDN.</p>
 
 <h2>Spacing and radius</h2>
 <table>
@@ -60,7 +60,7 @@ td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:mid
 </div>
 <div>
 <h2>Icons</h2>
-<p>Inline SVG, 20 px box, 1.5 px stroke, round caps, <code style="font-family:var(--font-mono)">currentColor</code>. Source set: Lucide (ISC licence), copied as SVG into the web package, no icon font. Every icon-only button has an accessible name and a tooltip.</p>
+<p>Inline SVG, 20 px box, 1.5 px stroke, round caps, <code style="font-family:var(--font-mono)">currentColor</code>. As built, the viewer has one inline SVG (the compare position map). Source set: Lucide (ISC licence), copied as SVG into the web package, no icon font <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>. Every icon-only button has an accessible name and a tooltip.</p>
 <div style="display:flex;flex-wrap:wrap">
 <span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Plus"><path d="M12 5v14M5 12h14"/></svg>added</span>
 <span class="ic"><svg viewBox="0 0 24 24" role="img" aria-label="Minus"><path d="M5 12h14"/></svg>removed</span>
@@ -92,6 +92,7 @@ td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:mid
 <p style="margin-top:8px">With <code style="font-family:var(--font-mono)">prefers-reduced-motion</code> every duration is 0 ms.</p>
 
 <h2>Breakpoints</h2>
+<p>As built there is one breakpoint, 760 px: the rail, count and minimap are hidden, the panel is a 46% bottom sheet and the canvas stays; above it the layout is rail 264 + canvas + panel 360 (app.css:6, 59, 73-80). The four widths below <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>.</p>
 <table>
 <tr><th>Width</th><th>Layout</th></tr>
 <tr><td class="m">≥ 1280</td><td>Rail 264 + canvas + panel 360</td></tr>
