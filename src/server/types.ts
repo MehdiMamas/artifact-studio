@@ -43,7 +43,7 @@ export interface ArtifactRow {
 
 export interface FrameDetail {
   frame: Omit<FrameRow, "render">;
-  render: RenderInfo & { diagnostics: { code: string; kind: string; message: string }[] };
+  render: RenderInfo & { diagnostics: { code: string; kind: string; message: string; node?: number; file?: string; line?: number }[] };
   findings: { code: string; message: string; line?: number }[];
   lastChanged: string;
 }
@@ -122,3 +122,34 @@ export type ServerEvent =
   | { type: "compare" }
   | { type: "progress"; done: number; total: number }
   | { type: "frame"; artifact: string; page: string; frameId: string; render: RenderInfo };
+
+export interface SearchHit {
+  id: string;
+  title: string;
+  section?: string;
+  w: number;
+  h: number;
+  /** Where it matched first: the title, the id, the section title or the rendered text. */
+  field: "title" | "id" | "section" | "text";
+  /** A piece of the rendered text around the match, plain text. */
+  snippet?: string;
+}
+
+export interface SearchResponse {
+  q: string;
+  /** Frames on the page searched. */
+  total: number;
+  frames: SearchHit[];
+}
+
+export interface SourceResponse {
+  /** Artifact-relative path of the file shown. */
+  path: string;
+  blob: string;
+  ref: string;
+  binary: boolean;
+  /** The file's text; absent when binary. Always shown as text, never as markup. */
+  text?: string;
+  /** The frame file first, then the local files its render used. */
+  files: string[];
+}

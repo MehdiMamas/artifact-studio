@@ -3,6 +3,7 @@
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
@@ -16,7 +17,8 @@ import type { Plan } from "../core/render/jobs.ts";
 import { blobSha, depBlob, renderKey, Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
-import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, ServerEvent, SnapshotResponse } from "./types.ts";
+import { realInside } from "../core/format/scan.ts";
+import type { ArtifactRow, FrameDetail, FrameRow, RenderInfo, SearchHit, SearchResponse, ServerEvent, SnapshotResponse, SourceResponse } from "./types.ts";
 
 export interface ServeOptions {
   /** Folder that holds the artifact(s). */
@@ -266,6 +268,93 @@ export async function buildApp(opts: ServeOptions): Promise<{ app: FastifyInstan
         findings: blocked?.findings ?? [],
         lastChanged,
       } satisfies FrameDetail;
+    },
+  );
+
+  const frameOf = (artifact: string, q: { ref?: string; page?: string }, frameId: string) => {
+    const m = artifactOf(artifact);
+    const page = m?.pages.find((p) => p.id === (q.page ?? m.art.pages[0]));
+    const job = page && refOk(q.ref) ? plan.jobs.find((j) => j.artifact === m!.art.id && j.pageId === page.id && j.frame.id === frameId) : undefined;
+    return { m, page, job, render: job && renderState(job.pageId, [job]).get(frameId) };
+  };
+
+  // Search: title, id and section from the manifest, rendered text from the FTS5 index; ranked title, id, section, text.
+  app.get<{ Params: { artifact: string }; Querystring: { ref?: string; page?: string; q: string } }>(
+    `${A}/search`,
+    { schema: { params: params({ artifact: str() }), querystring: { type: "object", required: ["q"], properties: { ...query.properties, q: { type: "string", minLength: 1, maxLength: 100 } } } } },
+    async (req, reply) => {
+      const t0 = performance.now();
+      const m = artifactOf(req.params.artifact);
+      const page = m?.pages.find((p) => p.id === (req.query.page ?? m.art.pages[0]));
+      if (!m || !page || !refOk(req.query.ref)) return reply.code(404).send(gone("No such artifact, page or ref."));
+      const words = req.query.q.toLowerCase().split(/\s+/).filter(Boolean);
+      const text = new Map<string, string>();
+      if (words.length) {
+        // Each word is a quoted prefix term, so the query language (AND, NEAR, column:) cannot be injected.
+        const fts = words.map((w) => `"${w.replaceAll('"', '""')}"*`).join(" ");
+        try {
+          // FTS drives the loop and each hit finds its frame by renderKey; left to itself SQLite scans the page per hit.
+          const rows = db
+            .prepare(
+              `SELECT s.frameId AS id, snippet(frame_text, 2, '', '', '…', 12) AS snip FROM frame_text CROSS JOIN snapshot_frames s INDEXED BY snapshot_frames_renderKey ON s.renderKey = frame_text.renderKey
+               WHERE frame_text MATCH ? AND s.repoId = ? AND s.treeSha = ? AND s.pageId = ? ORDER BY rank`,
+            )
+            .all(fts, REPO_ID, TREE, page.id) as { id: string; snip: string }[];
+          for (const r of rows) if (!text.has(r.id)) text.set(r.id, r.snip);
+        } catch {
+          /* a query of punctuation only has no terms: no text matches */
+        }
+      }
+      const secTitle = new Map((page.sections ?? []).map((s) => [s.id, s.title]));
+      const textRank = new Map([...text.keys()].map((id, i) => [id, i]));
+      const hits: (SearchHit & { rank: number })[] = [];
+      page.frames.forEach((f, i) => {
+        const has = (s: string) => words.every((w) => s.toLowerCase().includes(w));
+        const sec = f.section ? `${secTitle.get(f.section) ?? ""} ${f.section}` : "";
+        const field = !words.length ? undefined : has(f.title) ? "title" : has(f.id) ? "id" : has(sec) ? "section" : has(`${f.title} ${f.id} ${sec}`) ? "title" : text.has(f.id) ? "text" : undefined;
+        if (!field) return;
+        const rank = ({ title: 0, id: 1, section: 2, text: 3 } as const)[field] * 1e6 + (field === "text" ? textRank.get(f.id)! : i);
+        hits.push({ id: f.id, title: f.title, section: f.section, w: f.w, h: f.h, field, ...(text.get(f.id) ? { snippet: text.get(f.id) } : {}), rank });
+      });
+      hits.sort((a, b) => a.rank - b.rank);
+      reply.header("Server-Timing", `search;dur=${(performance.now() - t0).toFixed(1)}`);
+      return { q: req.query.q, total: page.frames.length, frames: hits.map(({ rank: _, ...h }) => h) } satisfies SearchResponse;
+    },
+  );
+
+  // The element tree of a frame's render: boxes, styles, text, links and source lines (the Inspect panel and Play read it).
+  app.get<{ Params: { artifact: string; frameId: string }; Querystring: { ref?: string; page?: string } }>(
+    `${A}/frames/:frameId/snapshot`,
+    { schema: { params: params({ artifact: str(), frameId: str() }), querystring: query } },
+    async (req, reply) => {
+      const { render } = frameOf(req.params.artifact, req.query, req.params.frameId);
+      const h = render?.snapshot && `sha256:${render.snapshot}`;
+      if (!h || !cs.has(h)) return reply.code(404).send(gone("This frame is not rendered yet."));
+      return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("application/json").send(cs.get(h).pipe(createGunzip()));
+    },
+  );
+
+  const MAX_SOURCE = 2 * 1024 * 1024;
+  const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|pdf|zip|mp4|webm|mp3|wav)$/i;
+  // A frame's source, or one local file its render used, as text (JSON): the viewer shows it escaped, never as markup.
+  app.get<{ Params: { artifact: string; frameId: string }; Querystring: { ref?: string; page?: string; file?: string } }>(
+    `${A}/frames/:frameId/source`,
+    { schema: { params: params({ artifact: str(), frameId: str() }), querystring: { type: "object", properties: { ...query.properties, file: str(500) } } } },
+    async (req, reply) => {
+      const { m, page, job, render } = frameOf(req.params.artifact, req.query, req.params.frameId);
+      if (!m || !page || !job) return reply.code(404).send(gone("No such frame."));
+      const main = `pages/${page.id}/${job.frame.src}`;
+      const row = render?.key ? (db.prepare("SELECT deps FROM renders WHERE renderKey = ?").get(render.key) as { deps: string | null } | undefined) : undefined;
+      const deps = row?.deps ? (JSON.parse(row.deps) as Dep[]).filter((d) => d.local && d.path !== main).map((d) => d.path) : [];
+      const files = [main, ...new Set(deps)];
+      const file = req.query.file ?? main;
+      // Only the frame file and the files its render read can be asked for; a path is never taken from the request as is.
+      const abs = files.includes(file) ? resolve(m.root, ...file.split("/")) : undefined;
+      if (!abs || !existsSync(abs) || !realInside(m.root, abs)) return reply.code(404).send(gone("No such file for this frame."));
+      if (statSync(abs).size > MAX_SOURCE) return reply.code(413).send({ error: "too_large", message: "This file is over 2 MB and is not shown." });
+      const buf = readFileSync(abs);
+      const binary = BINARY.test(file) || buf.subarray(0, 8000).includes(0);
+      return { path: file, blob: blobSha(buf), ref: TREE, binary, ...(binary ? {} : { text: buf.toString("utf8") }), files } satisfies SourceResponse;
     },
   );
 

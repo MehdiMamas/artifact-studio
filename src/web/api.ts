@@ -1,4 +1,5 @@
-import type { ArtifactRow, BranchesResponse, CommitsResponse, CompareResponse, FrameDetail, ServerEvent, SnapshotResponse, SourceDiffResponse } from "../server/types.ts";
+import type { Snapshot } from "../core/render/snapshot.ts";
+import type { ArtifactRow, BranchesResponse, CommitsResponse, CompareResponse, FrameDetail, SearchResponse, ServerEvent, SnapshotResponse, SourceDiffResponse, SourceResponse } from "../server/types.ts";
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -30,6 +31,9 @@ export const api = (l: Local) => {
     branches: (a: string) => json<BranchesResponse>(`${A(a)}/branches`),
     compare: (a: string, base: string, head: string, page: string) => json<CompareResponse>(`${A(a)}/compare?${new URLSearchParams({ base, head, page })}`),
     sourceDiff: (a: string, base: string, head: string, page: string, frame: string) => json<SourceDiffResponse>(`${A(a)}/source-diff?${new URLSearchParams({ base, head, page, frame })}`),
+    search: (a: string, page: string, q: string, signal?: AbortSignal) => json<SearchResponse>(`${A(a)}/search?${new URLSearchParams({ page, q })}`, { signal }),
+    frameSnapshot: (a: string, page: string, id: string) => json<Snapshot>(`${A(a)}/frames/${encodeURIComponent(id)}/snapshot?${new URLSearchParams({ page })}`),
+    source: (a: string, page: string, id: string, file?: string) => json<SourceResponse>(`${A(a)}/frames/${encodeURIComponent(id)}/source?${new URLSearchParams({ page, ...(file ? { file } : {}) })}`),
     events: (on: (e: ServerEvent) => void) => {
       const es = new EventSource(`${R}/events`);
       for (const t of ["progress", "frame", "compare"]) es.addEventListener(t, (m) => on(JSON.parse((m as MessageEvent<string>).data) as ServerEvent));

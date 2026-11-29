@@ -21,6 +21,8 @@ interface Props {
   marks?: Map<string, string>;
   /** The frames in view, nearest the centre first (at most 400), when that set changes. */
   onVisible: (ids: string[]) => void;
+  /** False while an overlay (Preview, a dialog) owns the keyboard. */
+  keys?: boolean;
 }
 
 const MAX_DOM = 160;
@@ -31,7 +33,7 @@ const SIZES = ["thumb", "1x", "2x"] as const;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const pct = (z: number) => `${z < 0.01 ? (z * 100).toFixed(1) : Math.round(z * 100)}%`;
 
-export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks }: Props) {
+export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const rects = useRef<HTMLCanvasElement>(null);
@@ -201,7 +203,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     const cs = getComputedStyle(document.documentElement);
     const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
     colors.current = { muted: v("--muted", "#5C6066"), line: v("--line", "#DDDEDA"), error: v("--error", "#B3261E"), accent: v("--accent", "#2F4BD8"), border: v("--border", "#898C92") };
-    markColors.current = { added: v("--dg-ok", "#6FD08C"), removed: v("--dg-error", "#FF8A80"), failed: v("--dg-error", "#FF8A80"), modified: v("--dg-warn", "#F2C14E"), resized: v("--dg-warn", "#F2C14E"), moved: v("--dg-accent", "#9DB0FF"), ghost: v("--dg-accent", "#9DB0FF"), "source-only": v("--dg-line", "#8C93A1") };
+    markColors.current = { added: v("--dg-ok", "#6FD08C"), removed: v("--dg-error", "#FF8A80"), failed: v("--dg-error", "#FF8A80"), modified: v("--dg-warn", "#F2C14E"), resized: v("--dg-warn", "#F2C14E"), moved: v("--dg-accent", "#9DB0FF"), ghost: v("--dg-accent", "#9DB0FF"), "source-only": v("--dg-line", "#8C93A1"), hit: v("--accent", "#2F4BD8") };
     const resize = () => {
       const { width, height } = el.getBoundingClientRect();
       size.current = { w: width, h: height };
@@ -240,6 +242,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (!keys || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (e.key === "f") fit();
       else if (e.key === "Escape") onSelect(null);
