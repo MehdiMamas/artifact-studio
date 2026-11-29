@@ -1,0 +1,287 @@
+{
+  "set": 7,
+  "sha": "333e8b8ef97d26b97793ae2eada6b40e654bb7c2",
+  "written": "2026-11-29",
+  "questions": [
+    {
+      "id": "u7-01",
+      "class": "UI",
+      "question": "On the canvas minimap, what size is it and how are the frames and the current view drawn?",
+      "answer": "184x120 px with a 6 px pad. Each frame is a rectangle in the border colour at alpha 0.5, at least 1 px in each direction. The visible area is a rectangle outlined in the accent colour with lineWidth 1.5.",
+      "source": "src/web/Canvas.tsx:164-177"
+    },
+    {
+      "id": "u7-02",
+      "class": "UI",
+      "question": "How is the initial fit zoom computed, and how low can the user zoom out?",
+      "answer": "Fit = clamp(min(w/(bounds.w+96), h/(bounds.h+96), 1), 1e-4, 1): pad 48 per side and never above 100%. The lowest zoom is min(0.001, fit/2). The highest is 8.",
+      "source": "src/web/Canvas.tsx:28-31,67,70"
+    },
+    {
+      "id": "u7-03",
+      "class": "UI",
+      "question": "Which of its three images does the canvas draw for a frame, and what is the rule?",
+      "answer": "px = frame.w * zoom * devicePixelRatio. px <= 256 uses the thumbnail (tier 0); px <= the frame's own width uses the 1x image (tier 1); more uses the 2x image (tier 2).",
+      "source": "src/web/Canvas.tsx:109"
+    },
+    {
+      "id": "u7-04",
+      "class": "UI",
+      "question": "When the canvas draws a frame as a flat rectangle, what colour and opacity does each status get, and which marks get a dashed outline?",
+      "answer": "ok: muted colour at alpha 0.4. failed: error colour at alpha 0.5. Anything else: line colour at alpha 1. Frames marked ghost or moved get a [6,4] dashed outline.",
+      "source": "src/web/Canvas.tsx:133-134,143"
+    },
+    {
+      "id": "u7-05",
+      "class": "UI",
+      "question": "How many visible frame ids does the canvas report to the app at most, and which does it keep when more are visible?",
+      "answer": "400. Above 400 visible frames they are sorted by distance and only the first 400 ids go to onVisible.",
+      "source": "src/web/Canvas.tsx:116-117"
+    },
+    {
+      "id": "u7-06",
+      "class": "user tasks",
+      "question": "When does the toolbar show the 'Rendering {done} of {total} frames' chip, and when does it go away?",
+      "answer": "Only while progress.total > 0. When done reaches total the server resets both counters to 0 and emits a zero-progress event, so the chip disappears. The toolbar separately shows '{n} frames'.",
+      "source": "src/web/App.tsx:264-265; src/server/app.ts:135-139"
+    },
+    {
+      "id": "u7-07",
+      "class": "user tasks",
+      "question": "Which toolbar buttons are disabled, and when?",
+      "answer": "Play is disabled with no selected frame (title 'Select a frame to play'; enabled title 'Play from the selected frame (P)'). Compare is disabled until a snapshot exists.",
+      "source": "src/web/App.tsx:267-268"
+    },
+    {
+      "id": "u7-08",
+      "class": "user tasks",
+      "question": "A person switches page. What happens to the section filter they had chosen?",
+      "answer": "It is reset to null unless the id is in the new page's sections or on one of its frames.",
+      "source": "src/web/App.tsx:88"
+    },
+    {
+      "id": "u7-09",
+      "class": "user tasks",
+      "question": "As the person pans, how does the viewer ask the server to render what they see?",
+      "answer": "After 150 ms it asks for only the visible frame ids whose status is 'queued' and that were not already asked for.",
+      "source": "src/web/App.tsx:153-159"
+    },
+    {
+      "id": "u7-10",
+      "class": "user tasks",
+      "question": "How often does the viewer apply render events that arrive from the server?",
+      "answer": "Events are batched and flushed every 100 ms rather than one update per event.",
+      "source": "src/web/App.tsx:106-111"
+    },
+    {
+      "id": "u7-11",
+      "class": "server/API",
+      "question": "What priority do jobs from POST render get, and what does it reply?",
+      "answer": "Priority 0 when the body says 'viewport' or lists frames, else 3. Replies 202 {queued, cached}; 'cached' counts frames not in the queued state, meaning rendered or failed for this exact source. frames allows at most 10000 ids and the body is optional.",
+      "source": "src/server/app.ts:386-425"
+    },
+    {
+      "id": "u7-12",
+      "class": "server/API",
+      "question": "What does POST render do differently when no frames list is given?",
+      "answer": "The whole folder is re-planned first (a full rescan) before queueing.",
+      "source": "src/server/app.ts:386-425"
+    },
+    {
+      "id": "u7-13",
+      "class": "server/API",
+      "question": "What does the frame source endpoint serve, and when does it refuse?",
+      "answer": "Only the frame file and the local dependencies its render read. Any other path gives 404; a file over 2 MB gives 413; a file with a NUL in its first 8000 bytes counts as binary.",
+      "source": "src/server/app.ts:352-368"
+    },
+    {
+      "id": "u7-14",
+      "class": "server/API",
+      "question": "What are the commit-list limits at the API and in the MCP tool, and how does the tool paginate?",
+      "answer": "API limit is an integer 1-200, default 50. MCP list_commits limit is 1-100, default 20; with 'before' set it asks for min(200, limit+1) and drops the 'before' sha.",
+      "source": "src/server/compare.ts:231; src/mcp/server.ts:308-313"
+    },
+    {
+      "id": "u7-15",
+      "class": "server/API",
+      "question": "What limits apply to adding repositories and to creating agent tokens in server mode?",
+      "answer": "/api/repos: at most 50 full names, each at most 200 chars. Agent token: name 1-80 chars and repoIds 1-100 integers. The Fastify body limit is 1,000,000 bytes.",
+      "source": "src/server/github/app.ts:259,333; src/server/app.ts:188"
+    },
+    {
+      "id": "u7-16",
+      "class": "background jobs",
+      "question": "What happens when a job whose key already exists is enqueued?",
+      "answer": "Upsert on key: priority becomes MIN(old, new). A failed job goes back to queued with attempts 0 and the error cleared. Queued, running and done jobs are kept.",
+      "source": "src/core/db/jobs.ts:32-45"
+    },
+    {
+      "id": "u7-17",
+      "class": "background jobs",
+      "question": "In what order does claim choose jobs, and what limits renders?",
+      "answer": "Jobs of a repo that already has a running job sort last, then priority, createdAt, id. Render jobs are capped at MAX_RENDERS = 2 running at once.",
+      "source": "src/core/db/jobs.ts:51-65"
+    },
+    {
+      "id": "u7-18",
+      "class": "background jobs",
+      "question": "When does the server queue a second ':again' render of a frame, and what stops it looping?",
+      "answer": "After an ok render, if the frame's status is still queued (its inputs changed meanwhile), it queues a render with an ':again' key. This happens once per chain.",
+      "source": "src/server/app.ts:118-121"
+    },
+    {
+      "id": "u7-19",
+      "class": "background jobs",
+      "question": "When does a frame count as done in the progress counter?",
+      "answer": "When it is ok, or when it is on its last attempt. At done >= total the counters reset to 0 and a zero-progress event is emitted.",
+      "source": "src/server/app.ts:135-139"
+    },
+    {
+      "id": "u7-20",
+      "class": "background jobs",
+      "question": "How does Renderer.renderFrame handle a failure inside a frame?",
+      "answer": "Two attempts per frame. A settle timeout is recorded as D013; a process or browser exit as D016 and the browser is relaunched in most cases.",
+      "source": "src/core/render/render.ts:219-231"
+    },
+    {
+      "id": "u7-21",
+      "class": "data/DB cost",
+      "question": "What exactly is hashed into the render key?",
+      "answer": "sha256 of 'engine:<engine>', 'size:<w>x<h>@2', 'src:<source blob>', then the sorted unique 'path:blob' dependency pairs, all newline-joined.",
+      "source": "src/core/render/render.ts:52-53"
+    },
+    {
+      "id": "u7-22",
+      "class": "data/DB cost",
+      "question": "How does the render cache look a frame up, and what weakness does it have across processes?",
+      "answer": "It joins renders and snapshot_frames by srcBlob, w, h, engine and state ok, then recomputes the key from the current local dependency blobs. The lock table is in-process only, so two server processes could both render the same key.",
+      "source": "src/core/render/cache.ts:25-35,51-66"
+    },
+    {
+      "id": "u7-23",
+      "class": "data/DB cost",
+      "question": "What happens to dependent rows when a render or a repository is deleted?",
+      "answer": "snapshot_frames.renderKey is ON DELETE SET NULL, so a deleted render leaves the frame row without an image. Deleting a repository cascades to rows in every table via repoId.",
+      "source": "src/core/db/migrations/001_init.sql:2,77"
+    },
+    {
+      "id": "u7-24",
+      "class": "data/DB cost",
+      "question": "Which secondary indexes does the initial schema define?",
+      "answer": "sessions_userId, renders_repoId_state, snapshot_frames_renderKey, comments_repoId_artifactId_frameId, reviews_repoId_artifactId_createdAt, and jobs_state_priority_runAfter.",
+      "source": "src/core/db/migrations/001_init.sql:21,70,89,120,132,156"
+    },
+    {
+      "id": "u7-25",
+      "class": "data/DB cost",
+      "question": "How many blobs does one successful render put in the content store and how are they built?",
+      "answer": "Four: the 2x PNG, a 1x PNG resized to the frame width, a 256-wide thumbnail PNG, and the snapshot JSON gzipped at level 9.",
+      "source": "src/core/render/render.ts:419-426"
+    },
+    {
+      "id": "u7-26",
+      "class": "clients/installers",
+      "question": "Where does the render engine id come from?",
+      "answer": "`${STUDIO_ENGINE}+r1`, or `local-<platform>-chromium-<version>+r1` when STUDIO_ENGINE is unset.",
+      "source": "src/core/render/render.ts:200"
+    },
+    {
+      "id": "u7-27",
+      "class": "clients/installers",
+      "question": "How does the PlantUML jar get onto a machine?",
+      "answer": "STUDIO_PLANTUML_JAR is used as is (not hash-checked; error if missing). Otherwise the jar is cached at <XDG_CACHE_HOME or ~/.cache>/artifact-studio/plantuml-mit-<version>.jar, checked by SHA-256, and downloaded to a .part file then renamed.",
+      "source": "src/core/render/plantuml.ts:8-29"
+    },
+    {
+      "id": "u7-28",
+      "class": "clients/installers",
+      "question": "How does server mode parse its GitHub config from the environment?",
+      "answer": "publicUrl defaults to http://127.0.0.1:7420 with the trailing slash trimmed. webhooks is true only when STUDIO_WEBHOOKS is exactly '1'. The private key has \\n unescaped or comes from a *_FILE. The token key is 64 hex chars or base64 and must be 32 bytes.",
+      "source": "src/server/github/config.ts"
+    },
+    {
+      "id": "u7-29",
+      "class": "clients/installers",
+      "question": "How does a server-mode git mirror sync?",
+      "answer": "First time git clone --bare --filter=blob:none; afterwards fetch --prune of +refs/heads/*:refs/heads/*. 600 s timeout, token passed as a header, and a failed clone removes the half clone.",
+      "source": "src/core/git/mirror.ts"
+    },
+    {
+      "id": "u7-30",
+      "class": "clients/installers",
+      "question": "What viewport do scripts/screens.ts shots use, and until what frame count does the stub give distinct PNGs?",
+      "answer": "1440x900. The stub's wireframe PNGs are distinct for fewer than 6,400 frames.",
+      "source": "scripts/screens.ts:18; scripts/stub.ts:11"
+    },
+    {
+      "id": "u7-31",
+      "class": "deploy/hosting",
+      "question": "How does CI pin the render engine?",
+      "answer": "The job container is mcr.microsoft.com/playwright:v1.65.1-noble-amd64 pinned by sha256, and STUDIO_ENGINE holds the same tag@sha. It runs with --ipc=host and a 15 minute timeout.",
+      "source": ".github/workflows/ci.yml"
+    },
+    {
+      "id": "u7-32",
+      "class": "deploy/hosting",
+      "question": "What does CI cache and install besides npm packages, and in what order do steps run?",
+      "answer": "default-jre-headless via apt for PlantUML; an actions cache of /__w/.studio-cache/artifact-studio keyed plantuml-1.2026.10 with XDG_CACHE_HOME=/__w/.studio-cache. Steps: npm ci, typecheck, test, build, e3, e4, e8.",
+      "source": ".github/workflows/ci.yml"
+    },
+    {
+      "id": "u7-33",
+      "class": "deploy/hosting",
+      "question": "What does the GitHub App manifest request?",
+      "answer": "Name 'Artifact Studio', public false, permissions contents read and metadata read, event push, hook_attributes.active false, request_oauth_on_install false, and CHANGE-ME placeholders for redirect, callback and hook URLs.",
+      "source": "deploy/app-manifest.json"
+    },
+    {
+      "id": "u7-34",
+      "class": "deploy/hosting",
+      "question": "How often does the server poll a repository, and what is the job key?",
+      "answer": "Key poll:<id>:<floor(now/every)> at priority 3, every = 60 s, or 6 h when webhooks are on.",
+      "source": "src/server/github/app.ts:447-449"
+    },
+    {
+      "id": "u7-35",
+      "class": "deploy/hosting",
+      "question": "When does CI run and with what permissions?",
+      "answer": "On push to main and on pull_request; the workflow token has contents: read only; Node 24.",
+      "source": ".github/workflows/ci.yml"
+    },
+    {
+      "id": "u7-36",
+      "class": "rules and limits",
+      "question": "What numeric limits does page.v1.json put on a frame and a page?",
+      "answer": "Frame x and y are integers within +-1,000,000; w and h integers 16-8192; src max 240 chars matching ^frames/[^\\\\]+$; state 1-40; note up to 500. Page title 1-120, sections up to 100 (title 1-80), frames up to 5000. additionalProperties is false.",
+      "source": "schema/page.v1.json"
+    },
+    {
+      "id": "u7-37",
+      "class": "rules and limits",
+      "question": "Which frame files are refused before any reference is checked?",
+      "answer": "An html, svg or md file with a UTF-16 BOM or a NUL byte is V012. An svg containing a DOCTYPE or ENTITY is V012. A .puml with !include is V013.",
+      "source": "src/core/format/scan.ts:44-54"
+    },
+    {
+      "id": "u7-38",
+      "class": "edge cases",
+      "question": "How does the scanner treat tricky URLs, and what do data: URIs cost?",
+      "answer": "Leading C0 characters and spaces, and tab/CR/LF anywhere, are stripped first. javascript: is V012. A data: URI over 32 kB is V013. External or absolute URLs are V013.",
+      "source": "src/core/format/scan.ts:65-77"
+    },
+    {
+      "id": "u7-39",
+      "class": "edge cases",
+      "question": "How strict is the V011 overlap warning, and on which frame is it reported?",
+      "answer": "Strict inequality, so frames that only touch edges do not overlap. It is reported on the later frame of the pair.",
+      "source": "src/core/format/validate.ts:232-238"
+    },
+    {
+      "id": "u7-40",
+      "class": "edge cases",
+      "question": "What happens when two artifact roots are nested, or two artifacts share an id?",
+      "answer": "A root inside another root gets V020 and is skipped. A duplicate artifact id gets V004 and the later artifact's pages are emptied.",
+      "source": "src/core/format/validate.ts:111,129-133"
+    }
+  ]
+}
