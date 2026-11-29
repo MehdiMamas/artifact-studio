@@ -1,6 +1,6 @@
 // One SQLite file (data/studio.db), WAL mode, foreign keys on; numbered SQL files in ./migrations applied at start-up, one transaction each.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const MIGRATIONS = join(import.meta.dirname, "migrations");
@@ -53,10 +53,18 @@ export function openDb(file: string, version?: string, dir = MIGRATIONS): Databa
   return db;
 }
 
-/** A consistent copy of a running database at `to` (VACUUM INTO refuses an existing file, so an old copy is removed first). */
+/** A consistent copy of a running database at `to`. It is written under a temporary name and renamed, so a failed copy keeps the old backup. */
 export function backup(db: DatabaseSync, to: string): void {
-  rmSync(to, { force: true });
-  db.prepare("VACUUM INTO ?").run(to);
+  const live = (db.prepare("PRAGMA database_list").all() as { name: string; file: string }[]).find((d) => d.name === "main")?.file;
+  if (live && resolve(live) === resolve(to)) throw new Error("backup target is the live database");
+  const tmp = `${to}.tmp-${process.pid}`;
+  rmSync(tmp, { force: true });
+  try {
+    db.prepare("VACUUM INTO ?").run(tmp);
+    renameSync(tmp, to);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
 }
 
 /** Copies an existing database to <file>.pre-v<version> when migrations are pending or the version changed; keeps the newest 3 copies. */

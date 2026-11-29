@@ -22,9 +22,10 @@ The four secrets are files in `./secrets`, mounted into the container at `/run/s
 
    ```sh
    mkdir -m 700 secrets
+   set -o pipefail   # bash or zsh: a failed curl must stop the line below, not leave an empty .env
    curl -fsS -X POST -H "Accept: application/vnd.github+json" https://api.github.com/app-manifests/XXXX/conversions \
      | docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD/secrets:/out" -v "$PWD/deploy/convert-app.mjs:/convert.mjs:ro" \
-         --entrypoint node artifact-studio:local /convert.mjs /out > .env
+         --entrypoint node artifact-studio:local /convert.mjs /out > .env.new && mv .env.new .env
    openssl rand -hex 32 > secrets/token-key
    chmod 644 secrets/*
    echo "STUDIO_PUBLIC_URL=<your address from step 1>" >> .env
@@ -61,16 +62,16 @@ git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build --wait
 
 When the new version has pending migrations, or its version differs from the last one that started, the server first copies `studio.db` to `studio.db.pre-v<version>` in the data volume, then migrates; the marker moves on only after the migrations succeeded, so a failed upgrade is retried. The newest 3 copies are kept and an existing copy is never overwritten, so no manual backup is needed for an update. The version is `package.json`'s `version`, so bump it when you tag.
 
-**Roll back** after a bad update: check out the previous tag, then put the copy back (the server must be stopped; the restore runs as the container user, so the file stays owned by it):
+**Roll back** after a bad update. A copy is named for the version being started and holds the data from before that version ran. So if you updated from 1.2.0 to 1.3.0 and 1.3.0 broke, the copy to restore is `studio.db.pre-v1.3.0` (the version that broke), and you then go back to the 1.2.0 code. Stop the server first; the restore runs as the container user, so the file stays owned by it:
 
 ```sh
 docker compose stop studio
-docker compose run --rm --no-deps studio ls -l /data          # pick the copy, e.g. studio.db.pre-v1.2.0
-docker compose run --rm --no-deps studio sh -c "rm -f /data/studio.db-wal /data/studio.db-shm && cp -a /data/studio.db.pre-v1.2.0 /data/studio.db"
+docker compose run --rm --no-deps studio ls -l /data          # find studio.db.pre-v1.3.0
+docker compose run --rm --no-deps studio sh -c "rm -f /data/studio.db-wal /data/studio.db-shm && cp -a /data/studio.db.pre-v1.3.0 /data/studio.db"
 git checkout v1.2.0 && docker compose up -d --build --wait
 ```
 
-The `-wal` and `-shm` files belong to the database being replaced; removing them is what keeps the old file from being mixed with newer writes.
+Anything written after the update started is lost by this restore. The `-wal` and `-shm` files belong to the database being replaced; removing them is what keeps the old file from being mixed with newer writes.
 
 ### Backup
 

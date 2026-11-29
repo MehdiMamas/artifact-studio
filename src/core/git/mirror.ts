@@ -6,23 +6,24 @@ import { promisify } from "node:util";
 import { childEnv } from "../child-env.ts";
 
 const run = promisify(execFile);
-const ENV = childEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" });
 /** GitHub names: letters, digits, dot, dash, underscore; never starts with a dash. */
 export const NAME = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}$/;
 
-const auth = (token: string) => ["-c", `http.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`];
+// The header goes in git's environment, not its argument list, so the token does not show in the process list (git 2.31+).
+const authEnv = (token: string) =>
+  childEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraheader", GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` });
 
 /** Clones the repository on first use, otherwise fetches every branch into it. */
 export async function sync(o: { gitBase: string; owner: string; name: string; dir: string; token: string }): Promise<void> {
   if (!NAME.test(o.owner) || !NAME.test(o.name)) throw new Error("bad repository name");
   const url = `${o.gitBase}/${o.owner}/${o.name}.git`;
   if (existsSync(o.dir)) {
-    await run("git", [...auth(o.token), "-C", o.dir, "fetch", "--prune", "--quiet", url, "+refs/heads/*:refs/heads/*"], { env: ENV, timeout: 600_000 });
+    await run("git", ["-C", o.dir, "fetch", "--prune", "--quiet", url, "+refs/heads/*:refs/heads/*"], { env: authEnv(o.token), timeout: 600_000 });
     return;
   }
   mkdirSync(dirname(o.dir), { recursive: true });
   try {
-    await run("git", [...auth(o.token), "clone", "--bare", "--filter=blob:none", "--quiet", url, o.dir], { env: ENV, timeout: 600_000 });
+    await run("git", ["clone", "--bare", "--filter=blob:none", "--quiet", url, o.dir], { env: authEnv(o.token), timeout: 600_000 });
   } catch (e) {
     removeMirror(o.dir); // a half clone must not look like a mirror
     throw new Error(`git clone failed: ${(e as Error).message.replaceAll(o.token, "***")}`);

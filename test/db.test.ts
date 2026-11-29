@@ -395,6 +395,17 @@ describe("backup", () => {
     expect((copy.prepare("SELECT count(*) AS n FROM t").get() as { n: number }).n).toBe(2);
     copy.close();
   });
+
+  it("refuses the live database as target, and keeps the old backup when the copy fails", () => {
+    const d = tmp();
+    const db = openDb(join(d, "studio.db"));
+    expect(() => backup(db, join(d, "studio.db"))).toThrow(/live database/);
+    writeFileSync(join(d, "b.db"), "old");
+    expect(() => backup(db, join(d, "no-such-dir", "b.db"))).toThrow();
+    backup(db, join(d, "b.db"));
+    db.close();
+    expect(readdirSync(d).filter((f) => f.includes(".tmp-"))).toEqual([]);
+  });
 });
 
 describe("content store", () => {

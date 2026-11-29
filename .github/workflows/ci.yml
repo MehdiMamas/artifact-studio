@@ -94,16 +94,38 @@ jobs:
           jq -r '.engine' render.json | grep -q '^playwright-v'
       - name: Backup, rollback and restore commands from the README
         run: |
+          # A marker row proves data really comes back: OP=add writes it, del removes it, count prints how many are there.
+          JS='const d=new (require("node:sqlite").DatabaseSync)("/data/studio.db");const op=process.env.OP;if(op==="add")d.exec("CREATE TABLE IF NOT EXISTS ci_marker(v TEXT);DELETE FROM ci_marker;INSERT INTO ci_marker VALUES (\x27kept\x27)");else if(op==="del")d.exec("DELETE FROM ci_marker");else console.log(d.prepare("SELECT count(*) c FROM ci_marker WHERE v=\x27kept\x27").get().c)'
+          docker compose exec -T -e OP=add studio node -e "$JS"
+          [ "$(docker compose exec -T -e OP=count studio node -e "$JS")" = "1" ]
+
+          # 1. backup, lose the row, restore the backup file from the host
           docker compose exec -T studio node dist/cli/index.js backup /data/studio.db.bak
           mkdir backups
           docker compose cp studio:/data/studio.db.bak ./backups/studio.db.bak
-          docker compose exec -T studio node dist/cli/index.js backup /data/studio.db.pre-v0.0.0
+          docker compose exec -T -e OP=del studio node -e "$JS"
+          [ "$(docker compose exec -T -e OP=count studio node -e "$JS")" = "0" ]
           docker compose stop studio
-          # rollback to a copy the server made
-          docker compose run --rm --no-deps studio sh -c "rm -f /data/studio.db-wal /data/studio.db-shm && cp -a /data/studio.db.pre-v0.0.0 /data/studio.db"
-          # restore a backup file from the host
           docker compose run --rm --no-deps -v "$PWD/backups:/in:ro" studio sh -c "cp /in/studio.db.bak /data/studio.db && rm -f /data/studio.db-wal /data/studio.db-shm"
           docker compose up -d --wait --wait-timeout 120
+          [ "$(docker compose exec -T -e OP=count studio node -e "$JS")" = "1" ]
+
+          # 2. rollback to a copy the server made itself: start the server as a newer version (package.json says 9.9.9),
+          #    so it copies the database to studio.db.pre-v9.9.9 (named for the version that started, holding the data from before it)
+          docker compose stop studio
+          docker compose run --rm --no-deps studio cat /app/package.json | jq '.version="9.9.9"' > pkg.json
+          docker compose run -d --no-deps --name ci-bump -v "$PWD/pkg.json:/app/package.json:ro" studio
+          for i in $(seq 1 60); do
+            docker compose run --rm --no-deps studio test -f /data/studio.db.pre-v9.9.9 && break
+            sleep 2
+          done
+          docker rm -f ci-bump
+          docker compose run --rm --no-deps studio test -f /data/studio.db.pre-v9.9.9
+          docker compose run --rm --no-deps -e OP=del studio node -e "$JS"
+          [ "$(docker compose run --rm --no-deps -e OP=count studio node -e "$JS")" = "0" ]
+          docker compose run --rm --no-deps studio sh -c "rm -f /data/studio.db-wal /data/studio.db-shm && cp -a /data/studio.db.pre-v9.9.9 /data/studio.db"
+          docker compose up -d --wait --wait-timeout 120
+          [ "$(docker compose exec -T -e OP=count studio node -e "$JS")" = "1" ]
           [ "$(docker compose exec -T studio stat -c %u /data/studio.db)" = "1000" ]
       - name: Logs
         if: always()
