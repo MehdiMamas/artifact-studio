@@ -1,0 +1,287 @@
+{
+ "set": 4,
+ "sha": "0abf5d1",
+ "written": "2026-11-29",
+ "questions": [
+  {
+   "id": "u4-01",
+   "class": "UI",
+   "question": "The viewer calls /api/me at start. What does it show for a 200, a 401, a 404, and any other status or a network failure?",
+   "answer": "200: the app. 401: a sign-in link to /auth/github/start. 404: local mode, no gate, app shown. Anything else or network failure: 'Cannot reach the server. Reload to try again.'",
+   "source": "src/web/auth.tsx:5-28"
+  },
+  {
+   "id": "u4-02",
+   "class": "UI",
+   "question": "What does a row in the history list say for an invalid-manifest commit, a merge commit, the first commit, and an ordinary commit that has not been compared yet?",
+   "answer": "'! invalid manifest'; 'merge · N parents'; 'first version · N added'; '<day> · <author initials> · not compared yet' (or 'N frames changed' once compared).",
+   "source": "src/web/history.tsx:13-16"
+  },
+  {
+   "id": "u4-03",
+   "class": "UI",
+   "question": "In the history panel, what appears in place of the 'Compare with previous' button when a commit has no parent, and what text shows when a branch has no commit touching the artifact?",
+   "answer": "'No previous commit' (muted text); 'No commit on this branch touches the artifact.'",
+   "source": "src/web/history.tsx:68,59"
+  },
+  {
+   "id": "u4-04",
+   "class": "UI",
+   "question": "What does each branch row show next to its name in the Branches list?",
+   "answer": "'no artifact' if the branch has none; 'checked out' for the base branch; otherwise '<ahead> ahead, <behind> behind <base>'.",
+   "source": "src/web/history.tsx:95"
+  },
+  {
+   "id": "u4-05",
+   "class": "UI",
+   "question": "In local mode, which viewer controls are disabled and what title text explains why?",
+   "answer": "The Comments tab (title 'Comments need GitHub mode') and the Copy permanent link button (title 'Permanent links need GitHub mode'); the ref pill reads 'Working tree'.",
+   "source": "src/web/App.tsx:465,491,263"
+  },
+  {
+   "id": "u4-06",
+   "class": "UI",
+   "question": "How does the page list in the viewer cope with very many frames: when does it collapse, what is the row height, and how many extra rows are drawn beyond the visible window?",
+   "answer": "Collapsed list when frames exceed 300 (COLLAPSE_ABOVE); rows are 32 px (ROW); 8 rows overscan on each side (OVERSCAN).",
+   "source": "src/web/App.tsx:11-14,357,374-375"
+  },
+  {
+   "id": "u4-07",
+   "class": "user tasks",
+   "question": "A user opens an artifact folder that has an artifact with a section defined but no frame using it. What does the validator report and does it fail the run?",
+   "answer": "V019 as a warning: 'Section ... is used by no frame'. A warning does not fail validate (only errors or an empty run exit 1).",
+   "source": "src/core/format/validate.ts:227-229; src/cli/index.ts:194"
+  },
+  {
+   "id": "u4-08",
+   "class": "user tasks",
+   "question": "Two frames in one page point at the same src file. Which code, which severity, and what does the message tell the author to do?",
+   "answer": "V009, error: 'Frame ... shares src ... with another frame; give each frame its own file.'",
+   "source": "src/core/format/validate.ts:196"
+  },
+  {
+   "id": "u4-09",
+   "class": "user tasks",
+   "question": "An author renames a frame id but keeps the same source file. What does validate with --base do, and why is it only a warning?",
+   "answer": "V018 warning: the new id has the same source blob as a removed frame; it tells the author to keep the old id if it is a rename so history stays joined. It only fires when a base revision is given.",
+   "source": "src/core/format/validate.ts:40,240-258"
+  },
+  {
+   "id": "u4-10",
+   "class": "user tasks",
+   "question": "An author puts a frame file with extension .png or .txt in frames. What is reported?",
+   "answer": "V015 error: unsupported extension; use .html, .md, .svg or .puml.",
+   "source": "src/core/format/validate.ts:198"
+  },
+  {
+   "id": "u4-11",
+   "class": "user tasks",
+   "question": "A frame's HTML contains <meta http-equiv=refresh>, an inline onclick, or a javascript: link. What code does each get and what is its severity?",
+   "answer": "All V012 (error): meta refresh, on* attributes and javascript: URLs are not allowed in a frame.",
+   "source": "src/core/format/scan.ts:79,98-99,150"
+  },
+  {
+   "id": "u4-12",
+   "class": "user tasks",
+   "question": "A frame references https://example.com/x.png or an absolute path, and another has a data: URI of 40 kB. Which codes, and what does each tell the author to do?",
+   "answer": "External/absolute URL: V013 'use a relative path to a file in the artifact'. data: URI over 32 kB (DATA_MAX): V013 'move it to a file under shared/'.",
+   "source": "src/core/format/scan.ts:8,152,156"
+  },
+  {
+   "id": "u4-13",
+   "class": "server/API",
+   "question": "What headers and timeout does every call to the GitHub API carry, and how are 401 and other non-OK statuses mapped?",
+   "answer": "accept application/vnd.github+json, x-github-api-version 2022-11-28, user-agent artifact-studio, 10 000 ms AbortSignal timeout. 401 maps to AuthorisationGone('GitHub refused the token'); any other non-OK status to GithubUnavailable('GitHub answered <status>'); a network error to GithubUnavailable.",
+   "source": "src/server/github/client.ts:58-69"
+  },
+  {
+   "id": "u4-14",
+   "class": "server/API",
+   "question": "How is the GitHub App JWT built (algorithm, claims, lifetime)?",
+   "answer": "RS256; claims iat = now-60 s, exp = now+540 s, iss = the app id.",
+   "source": "src/server/github/client.ts:51"
+  },
+  {
+   "id": "u4-15",
+   "class": "server/API",
+   "question": "What does the server do when asking for an installation token returns 404, and how long is a cached token reused?",
+   "answer": "404 maps to AuthorisationGone('installation is gone'). The installation token is cached in memory and reused until 60 s before it expires.",
+   "source": "src/server/github/client.ts:74-82"
+  },
+  {
+   "id": "u4-16",
+   "class": "server/API",
+   "question": "When the server checks whether a user can read a repo, how are 404, a 403 with rate-limit signs, and other 403 answers treated, and what must match besides the status?",
+   "answer": "404 gives false. 403 with a retry-after header, x-ratelimit-remaining 0, or body text 'rate limit' throws GithubUnavailable (cannot say); any other 403 gives false. Otherwise the returned repo id must equal the stored repo id, so a recreated repo with the same name gives false.",
+   "source": "src/server/github/client.ts:125-134"
+  },
+  {
+   "id": "u4-17",
+   "class": "server/API",
+   "question": "What exactly is signed in the webhook header and how is it compared?",
+   "answer": "Header value is 'sha256=' plus the hex HMAC-SHA256 of the raw body with the webhook secret, compared in constant time.",
+   "source": "src/server/github/webhook.ts:5"
+  },
+  {
+   "id": "u4-18",
+   "class": "server/API",
+   "question": "How is the CSRF token derived, and how are two secrets compared?",
+   "answer": "HMAC-SHA256 with the 32-byte token key over the string 'csrf:<sessionId>', hex encoded. Comparison is constant time and returns false for different lengths.",
+   "source": "src/server/github/tokens.ts:22-28"
+  },
+  {
+   "id": "u4-19",
+   "class": "background jobs",
+   "question": "The mirror job clones or fetches a repo. Which git flags, timeout and environment does it use?",
+   "answer": "Clone: --bare --filter=blob:none --quiet; fetch: --prune --quiet with refspec +refs/heads/*:refs/heads/*. Both 600 000 ms timeout. Env GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1, GIT_TERMINAL_PROMPT=0. Arguments are passed as a list, not a shell string.",
+   "source": "src/core/git/mirror.ts:8,19,24"
+  },
+  {
+   "id": "u4-20",
+   "class": "background jobs",
+   "question": "How does the mirror job authenticate to GitHub and what happens to the token in a failed clone's error?",
+   "answer": "Token goes in -c http.extraheader=Authorization: Basic base64('x-access-token:<token>'), not in the URL. A failed clone's error has the token replaced by '***'.",
+   "source": "src/core/git/mirror.ts:12,27"
+  },
+  {
+   "id": "u4-21",
+   "class": "background jobs",
+   "question": "Which owner and repo names may the mirror job accept?",
+   "answer": "Pattern ^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}$ (1-100 chars, no leading dash); otherwise it throws 'bad repository name'.",
+   "source": "src/core/git/mirror.ts:10,16"
+  },
+  {
+   "id": "u4-22",
+   "class": "background jobs",
+   "question": "When a mirror is removed on Windows, what must happen first and why?",
+   "answer": "Every file is chmod to 0o666 first, because Windows refuses to delete read-only git pack files.",
+   "source": "src/core/git/mirror.ts:34"
+  },
+  {
+   "id": "u4-23",
+   "class": "background jobs",
+   "question": "A frame render hits an unsettled page or a hung process. What are the settle limit, hard kill, retry rule and failure codes?",
+   "answer": "Settle 10 s -> D013 (load and fonts); whole attempt over 30 s or process/browser exit -> D016. Each is retried once; after the second failure the frame is 'failed'. A hard-kill timeout closes the browser.",
+   "source": "src/core/render/render.ts:215-231"
+  },
+  {
+   "id": "u4-24",
+   "class": "data/DB cost",
+   "question": "How does the DB layer take write locks and wait for busy databases?",
+   "answer": "tx runs BEGIN IMMEDIATE (rolls back on error); DatabaseSync busy timeout 5000 ms; the WAL switch retries for up to 5 s on 'locked|busy' errors only; foreign_keys ON and synchronous NORMAL.",
+   "source": "src/core/db/db.ts:10-12,25-40"
+  },
+  {
+   "id": "u4-25",
+   "class": "data/DB cost",
+   "question": "How are migrations discovered and applied?",
+   "answer": "Files matching ^\\d+_.*\\.sql$ in the migrations folder, sorted numerically, each in one transaction, recorded in schema_migrations(version, appliedAt); the check runs inside the write lock. The build copies the folder to dist/core/db/migrations.",
+   "source": "src/core/db/db.ts:48; package.json:18"
+  },
+  {
+   "id": "u4-26",
+   "class": "data/DB cost",
+   "question": "What values are allowed for renders.state, jobs.kind, reviews.verdict and installations.accountType?",
+   "answer": "renders.state: queued|rendering|ok|failed; jobs.kind: clone|fetch|index|render|compare|gc; reviews.verdict: approved|changes_requested; accountType: User|Organization.",
+   "source": "src/core/db/migrations/001_init.sql:26,61,127,144"
+  },
+  {
+   "id": "u4-27",
+   "class": "data/DB cost",
+   "question": "What happens to snapshot_frames rows when a render row is deleted by gc, and what are the uniqueness rules on repos and jobs?",
+   "answer": "snapshot_frames.renderKey is ON DELETE SET NULL (the row stays, key becomes null). repos is UNIQUE(owner,name); jobs.key is UNIQUE; users.githubId UNIQUE; agent_tokens.tokenHash UNIQUE.",
+   "source": "src/core/db/migrations/001_init.sql:77,41,145,6,48"
+  },
+  {
+   "id": "u4-28",
+   "class": "data/DB cost",
+   "question": "What is the primary key of review_frames and of comparisons, and what full-text table exists?",
+   "answer": "review_frames: (reviewId, pageId, frameId). comparisons: (repoId, pageId, baseTree, headTree, engine). frame_text is FTS5(renderKey UNINDEXED, title, text).",
+   "source": "src/core/db/migrations/001_init.sql:139,166,174"
+  },
+  {
+   "id": "u4-29",
+   "class": "data/DB cost",
+   "question": "How are user GitHub tokens stored at rest?",
+   "answer": "Sealed with AES-256-GCM using the 32-byte STUDIO_TOKEN_KEY: random 12-byte iv + 16-byte tag + ciphertext, stored in users.tokenEnc (BLOB) with tokenExpiresAt.",
+   "source": "src/server/github/tokens.ts:7-12; src/core/db/migrations/001_init.sql:4-13"
+  },
+  {
+   "id": "u4-30",
+   "class": "clients/installers",
+   "question": "What does 'studio gc' need and print, and what happens when the data folder has no database?",
+   "answer": "Needs <data>/studio.db (default --data 'data'); else prints 'studio: no <path>; give the data folder with --data.' and exits 2. Output: 'removed N render(s), N store file(s) (X MB), N finished job(s)' or the same numbers as JSON with --json.",
+   "source": "src/cli/index.ts:42-49"
+  },
+  {
+   "id": "u4-31",
+   "class": "clients/installers",
+   "question": "Where does 'studio serve <dir>' keep its data by default, and what is printed if the viewer is not built?",
+   "answer": "~/.artifact-studio/<basename(dir)>-<first 8 hex of sha1(dir)>; a stderr warning 'the viewer is not built (dist/web is missing), so only the API answers; run npm run build.'",
+   "source": "src/cli/index.ts:90-93"
+  },
+  {
+   "id": "u4-32",
+   "class": "clients/installers",
+   "question": "'studio server' defaults and failure behaviour?",
+   "answer": "Port 7420; data from --data, then STUDIO_DATA, then ~/.artifact-studio/server; a configuration error prints 'studio: <message>' and exits 2. Secrets are never flags.",
+   "source": "src/cli/index.ts:57-69"
+  },
+  {
+   "id": "u4-33",
+   "class": "clients/installers",
+   "question": "How does 'studio render' label each output line and decide its exit code?",
+   "answer": "Lines start with 'error' (finding or objective diagnostic), 'note' (measured false) or 'check' (heuristic diagnostic). Exit 1 if any frame failed, any artifact was stopped by an error without a page, or nothing was found ('no artifact.json found'). The engine is suffixed '(unpinned)' when its id starts with 'local-'.",
+   "source": "src/cli/index.ts:144-156"
+  },
+  {
+   "id": "u4-34",
+   "class": "clients/installers",
+   "question": "What is the registration page's rule for the webhook block and an organisation account?",
+   "answer": "The hook block is only added when the webhooks box is ticked because GitHub rejects any non-public hook URL even inactive; an org name sends the form to /organizations/<org>/settings/apps/new, otherwise /settings/apps/new. Default address http://127.0.0.1:7420.",
+   "source": "deploy/register-app.html:8,21-24"
+  },
+  {
+   "id": "u4-35",
+   "class": "deploy/hosting",
+   "question": "Which config values have defaults in hosted mode and what happens when a required one is unset?",
+   "answer": "Defaults: STUDIO_PUBLIC_URL http://127.0.0.1:7420 (trailing slash stripped), GITHUB_API_URL https://api.github.com, GITHUB_WEB_URL and GITHUB_GIT_URL https://github.com, webhooks on only when STUDIO_WEBHOOKS is '1'. Unset required keys throw '<K> is not set (see deploy/README.md)'.",
+   "source": "src/server/github/config.ts:44-48"
+  },
+  {
+   "id": "u4-36",
+   "class": "deploy/hosting",
+   "question": "How can secrets be supplied and what does the token key have to look like?",
+   "answer": "Any secret K can come from K_FILE (file trimmed) or K; the private key can also be GITHUB_APP_PRIVATE_KEY with literal \\n turned into newlines. STUDIO_TOKEN_KEY must decode to 32 bytes (64 hex), else 'STUDIO_TOKEN_KEY must be 32 bytes (64 hex characters)'.",
+   "source": "src/server/github/config.ts:30,35-36"
+  },
+  {
+   "id": "u4-37",
+   "class": "deploy/hosting",
+   "question": "How often does a hosted server sync repos with and without webhooks, and what happens if STUDIO_TOKEN_KEY is lost?",
+   "answer": "Without webhooks: git fetch every 60 s; with them, also every 6 h. Losing the key signs everyone out (stored GitHub tokens cannot be read).",
+   "source": "deploy/README.md:36,38"
+  },
+  {
+   "id": "u4-38",
+   "class": "deploy/hosting",
+   "question": "What does CI run in and how is the PlantUML jar cached?",
+   "answer": "Job timeout 15 min, inside the pinned mcr.microsoft.com/playwright:v1.65.1-noble-amd64 image (sha256-pinned) with --ipc=host; cache path /__w/.studio-cache/artifact-studio, key plantuml-1.2026.10.",
+   "source": ".github/workflows/ci.yml:14-31"
+  },
+  {
+   "id": "u4-39",
+   "class": "deploy/hosting",
+   "question": "When does the determinism workflow run and what makes it pass?",
+   "answer": "On manual dispatch and push/PR touching src/core/render/**, scripts/determinism.ts, the workflow or package-lock.json. Two jobs (20 min each) render 12 fixture frames 20 times; compare passes only if both sha256 digests are non-empty and equal.",
+   "source": ".github/workflows/determinism.yml:8-45; scripts/determinism.ts:10-31"
+  },
+  {
+   "id": "u4-40",
+   "class": "deploy/hosting",
+   "question": "What do the E3, E4 and E8 scripts fail on?",
+   "answer": "E3: images not 2880x1800, handle not 44 px wide, any Layout event or frame gap >17.5 ms over a 10 s drag, cut not reaching both ends, bad at= handling. E4: >300 elements, <50 distinct image URLs, median <30 fps (5000 frames default, E4_FRAMES). E8: mean >=150 ms per pair on 100 pairs of 2880x1800 PNGs, or ratio not within 0.01 of 0.10.",
+   "source": "scripts/e3.ts:42-110; scripts/e4.ts:15,96-98; scripts/e8.ts:8,41"
+  }
+ ]
+}

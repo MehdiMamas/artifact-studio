@@ -1,0 +1,219 @@
+{
+  "set": 4,
+  "sha": "0abf5d1",
+  "canvas": "cfd87a9",
+  "results": [
+    {
+      "id": "u4-01",
+      "grade": "full"
+    },
+    {
+      "id": "u4-02",
+      "grade": "partial",
+      "kind": "trivia",
+      "frame": "v2-ScreenTimeline",
+      "note": "Row text is user-facing copy: design frame wording differs from built \"<day> · <initials> · not compared yet\" (history.tsx:16). Same meaning, no behaviour change."
+    },
+    {
+      "id": "u4-03",
+      "grade": "miss",
+      "kind": "trivia",
+      "frame": "v2-ScreenTimeline",
+      "note": "Empty-state copy \"No commit on this branch touches the artifact.\" (history.tsx:59); the state itself is on the canvas, only the wording is missing."
+    },
+    {
+      "id": "u4-04",
+      "grade": "partial",
+      "kind": "decision gap",
+      "frame": "v2-ScreenBranches / v2-CoverageBuilt",
+      "note": "Built branch row shows \"no artifact\" (Compare disabled), \"checked out\" for the base, else \"<ahead> ahead, <behind> behind <base>\" where base is the checked-out branch (history.tsx:95,108). Canvas only plans ahead/behind vs the DEFAULT branch plus head SHA (v2-Endpoints) and shows \"(viewing)\"; a rebuilder would compute a different baseline and enable Compare on artifact-less branches."
+    },
+    {
+      "id": "u4-05",
+      "grade": "partial",
+      "kind": "trivia",
+      "frame": "v2-CoverageBuilt",
+      "note": "Disabled-control titles (\"Hi-res renders arrive with GitHub mode\" inspect.tsx:154, \"Comments need GitHub mode\" App.tsx:465, copy-link title App.tsx:491, Working tree pill App.tsx:263) are copy; the disabled controls and pill are on the canvas. Key omits Render at 3x; the taker was right."
+    },
+    {
+      "id": "u4-06",
+      "grade": "full"
+    },
+    {
+      "id": "u4-07",
+      "grade": "full"
+    },
+    {
+      "id": "u4-08",
+      "grade": "full"
+    },
+    {
+      "id": "u4-09",
+      "grade": "partial",
+      "kind": "trivia",
+      "frame": "v2-Manifest / v2-AppendixData",
+      "note": "V018 only fires when --base is given (validate.ts:40, cli index.ts). Canvas lists --base and V018 but not the condition. Residual."
+    },
+    {
+      "id": "u4-10",
+      "grade": "full"
+    },
+    {
+      "id": "u4-11",
+      "grade": "full"
+    },
+    {
+      "id": "u4-12",
+      "grade": "full"
+    },
+    {
+      "id": "u4-13",
+      "grade": "full"
+    },
+    {
+      "id": "u4-14",
+      "grade": "miss",
+      "kind": "decision gap",
+      "frame": "v2-CoverageBuilt (github/client.ts row) or v2-SeqGitHub",
+      "note": "App JWT carries iss = the GitHub App id (client.ts:51), alg RS256, iat now-60, exp now+540. Canvas has RS256 and the times but not iss; a JWT without iss is rejected by GitHub."
+    },
+    {
+      "id": "u4-15",
+      "grade": "full"
+    },
+    {
+      "id": "u4-16",
+      "grade": "full"
+    },
+    {
+      "id": "u4-17",
+      "grade": "full"
+    },
+    {
+      "id": "u4-18",
+      "grade": "full"
+    },
+    {
+      "id": "u4-19",
+      "grade": "partial",
+      "kind": "taker miss",
+      "frame": "v2-Security",
+      "note": "Git env vars are on v2-Security."
+    },
+    {
+      "id": "u4-20",
+      "grade": "full"
+    },
+    {
+      "id": "u4-21",
+      "grade": "full"
+    },
+    {
+      "id": "u4-22",
+      "grade": "partial",
+      "kind": "trivia",
+      "frame": "v2-CoverageBuiltCore",
+      "note": "Reason for the chmod before removing a mirror is Windows read-only pack files (mirror.ts:31). Behaviour (make writable first) is on the canvas; the reason is not."
+    },
+    {
+      "id": "u4-23",
+      "grade": "full"
+    },
+    {
+      "id": "u4-24",
+      "grade": "full"
+    },
+    {
+      "id": "u4-25",
+      "grade": "full"
+    },
+    {
+      "id": "u4-26",
+      "grade": "full"
+    },
+    {
+      "id": "u4-27",
+      "grade": "partial",
+      "kind": "taker miss",
+      "frame": "v2-AppendixData, v2-ErSchema",
+      "note": "UNIQUE on users.githubId and agent_tokens.tokenHash are on both frames."
+    },
+    {
+      "id": "u4-28",
+      "grade": "full"
+    },
+    {
+      "id": "u4-29",
+      "grade": "full"
+    },
+    {
+      "id": "u4-30",
+      "grade": "full"
+    },
+    {
+      "id": "u4-31",
+      "grade": "full"
+    },
+    {
+      "id": "u4-32",
+      "grade": "full"
+    },
+    {
+      "id": "u4-33",
+      "grade": "partial",
+      "kind": "taker miss",
+      "frame": "v2-AppendixData, v2-RenderSpec",
+      "note": "Stopped-artifact exit 1 (index.ts:156) in v2-AppendixData; \"(unpinned)\" in v2-RenderSpec."
+    },
+    {
+      "id": "u4-34",
+      "grade": "full"
+    },
+    {
+      "id": "u4-35",
+      "grade": "full"
+    },
+    {
+      "id": "u4-36",
+      "grade": "partial",
+      "kind": "taker miss",
+      "frame": "v2-CoverageBuilt",
+      "note": "Private key \n unescaping is in the config.ts row of v2-CoverageBuilt."
+    },
+    {
+      "id": "u4-37",
+      "grade": "full"
+    },
+    {
+      "id": "u4-38",
+      "grade": "partial",
+      "kind": "taker miss",
+      "frame": "v2-Poc, v2-Deployment",
+      "note": "Image, --ipc=host, cache path and key in v2-Poc; 15 min timeout in v2-Deployment."
+    },
+    {
+      "id": "u4-39",
+      "grade": "full"
+    },
+    {
+      "id": "u4-40",
+      "grade": "partial",
+      "kind": "taker miss",
+      "frame": "v2-Poc, v2-Diffing",
+      "note": "17.5 ms, 50 distinct image URLs, 2880x1800 in v2-Poc; 44 px hit area in v2-Diffing. E8 0.01 ratio (e8.ts) is not on the canvas: residual trivia."
+    }
+  ],
+  "totals": {
+    "questions": 40,
+    "full": 27,
+    "partial": 11,
+    "miss": 2,
+    "excludedBadReference": 0,
+    "canvasErrors": 0,
+    "decisionGaps": 2,
+    "trivia": 5,
+    "takerMisses": 6,
+    "takerMissRate": 0.15,
+    "pass": false
+  }
+}
