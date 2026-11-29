@@ -100,6 +100,15 @@ describe("local server", () => {
     expect(await status()).toBe("queued");
   }, 60_000);
 
+  it("shows a frame with a broken link as failed, with its V016", async () => {
+    appendFileSync(join(dir, "pages", "v1", "frames", "cover.md"), "\n[Gone](nope.html)\n");
+    // "Render all" is when the server reads the folder again.
+    await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { page: "v1" } });
+    const detail = (await get(`${A}/frames/cover?page=v1`)).json<FrameDetail>();
+    expect(detail.render.status).toBe("failed");
+    expect(detail.findings.map((f) => [f.code, f.message])).toEqual([["V016", expect.stringContaining("nope.html")]]);
+  });
+
   it("refuses a POST whose Origin is not loopback", async () => {
     const post = (origin: string) => srv.app.inject({ method: "POST", url: `${A}/render`, headers: { ...host, origin }, payload: { frames: [] } });
     expect((await post("https://evil.example")).statusCode).toBe(403);

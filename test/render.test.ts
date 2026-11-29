@@ -66,6 +66,8 @@ describe("render outputs", () => {
     // Markdown blocks carry their .md line.
     const cover = await r.renderFrame(plan.jobs.find((j) => j.pageId === "v2" && j.frame.id === "cover")!);
     expect(cover.snap!.nodes.find((n) => n.tag === "h1")!.src.line).toBe(1);
+    // Markdown links map to the frames they open, whatever the target's kind.
+    expect(cover.snap!.links.map((l) => l.frame)).toEqual(["v2/cart", "v2/flow-checkout"]);
   }, 120_000);
 
   it("is deterministic: every template renders to one PNG hash three times over", async () => {
@@ -142,6 +144,11 @@ describe("diagnostics", () => {
   it("D007 reports text over a gradient as not measured, not as a failure", async () => {
     const d = (await one(`<p style="background:linear-gradient(#000,#fff);color:#777">over a gradient</p>`)).result.diagnostics.filter((x) => x.code === "D007");
     expect(d.map((x) => x.measured)).toEqual([false]);
+  }, 30_000);
+
+  it("a Markdown frame that overflows reports D001", async () => {
+    const root = art({ "pages/p/f.md": "# Long\n\n" + "A paragraph.\n\n".repeat(80) });
+    expect(codes(await r.renderFrame(job(root, "f.md", 400, 300)))).toContain("D001");
   }, 30_000);
 
   it("a viewBox-only SVG fits its frame (no D001/D002)", async () => {
