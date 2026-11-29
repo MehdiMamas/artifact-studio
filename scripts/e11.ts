@@ -53,6 +53,7 @@ try {
   // No pin, no post; a click on the frame places the pin and a marker.
   must(await p.getByRole("button", { name: "Post comment" }).isDisabled(), "Post is disabled until the comment is pinned");
   await p.locator(".zoom").getByText("100%").waitFor(); // the view has finished moving to the frame
+  await p.locator("[data-testid=canvas].pinning").waitFor(); // the canvas takes the next click as the pin
   const cv = (await p.locator("[data-testid=canvas]").boundingBox())!;
   await p.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2);
   await p.locator('[data-testid=pin]').waitFor();
@@ -63,6 +64,13 @@ try {
   must(/on point x \d+, y \d+/.test((await p.locator(".cmt").innerText())), "the posted comment shows its point");
   must(!/x 0, y 0/.test(await p.locator(".cmt").innerText()), "the point is not the silent 0,0");
   must((await p.locator("[data-testid=pin]").count()) === 1, "the posted comment keeps a pin marker on the canvas");
+
+  // Approving is refused with RENDER_PENDING while the commit still renders (slow on a CI runner), so wait until it has rendered.
+  for (let i = 0; i < 240; i++) {
+    const st = (await (await fetch(`${url}api/repos/local/fixture/artifacts/fixture/reviews?ref=HEAD`)).json()) as { pending?: number };
+    if (!st.pending) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
 
   // The approve dialog counts the open comments.
   await p.getByRole("button", { name: "Review…" }).click();
