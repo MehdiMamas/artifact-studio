@@ -3,9 +3,10 @@ import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { childEnv } from "../child-env.ts";
 
 const run = promisify(execFile);
-const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
+const ENV = childEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" });
 /** GitHub names: letters, digits, dot, dash, underscore; never starts with a dash. */
 export const NAME = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}$/;
 

@@ -1,5 +1,6 @@
 // Deterministic render: one frame source -> PNG (2x, 1x, thumbnail), DOM snapshot, diagnostics.
 // One browser, a fresh context per frame, page JavaScript off, every request answered from the artifact or aborted.
+import { childEnv } from "../child-env.ts";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -194,7 +195,7 @@ export class Renderer {
   }
 
   private async launch(): Promise<Browser> {
-    this.browser = await chromium.launch({ args: CHROMIUM_ARGS });
+    this.browser = await chromium.launch({ args: CHROMIUM_ARGS, env: childEnv() as Record<string, string> });
     this.launched = 0;
     // A pinned image sets STUDIO_ENGINE (image digest); anything else is an unpinned local engine with its own id.
     this.engine = process.env.STUDIO_ENGINE ? `${process.env.STUDIO_ENGINE}+r${ENGINE_VERSION}` : `local-${process.platform}-chromium-${this.browser.version()}+r${ENGINE_VERSION}`;

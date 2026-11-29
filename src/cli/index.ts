@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { openDb } from "../core/db/db.ts";
+import { backup, openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
 import { writeFixture } from "../core/fixture/generate.ts";
 import { validate } from "../core/format/validate.ts";
@@ -50,6 +50,24 @@ if (cmd === "gc") {
   } finally {
     db.close();
   }
+  process.exit(0);
+}
+
+if (cmd === "backup") {
+  // A consistent copy of the database while the server runs; an existing target file is replaced.
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { data: { type: "string" } } });
+  const data = values.data ?? process.env.STUDIO_DATA ?? "data";
+  if (!positionals[0] || !existsSync(join(data, "studio.db"))) {
+    console.error(`studio: usage: studio backup <file> [--data <dir>]; needs ${join(data, "studio.db")}.`);
+    process.exit(2);
+  }
+  const db = openDb(join(data, "studio.db"));
+  try {
+    backup(db, resolve(positionals[0]));
+  } finally {
+    db.close();
+  }
+  console.log(`wrote ${resolve(positionals[0])}`);
   process.exit(0);
 }
 

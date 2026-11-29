@@ -1,10 +1,10 @@
 # Optional public HTTPS: docker compose -f compose.yaml -f compose.caddy.yaml up -d
-# Set STUDIO_DOMAIN in .env (a name whose DNS points here; ports 80 and 443 open). Caddy gets the certificate itself.
+# Needs Compose 2.24 or newer. Set STUDIO_DOMAIN in .env (a name whose DNS points here; ports 80 and 443 open). Caddy gets the certificate itself.
 services:
   studio:
     ports: !reset [] # only Caddy is reachable from outside
   caddy:
-    image: caddy:2
+    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     environment:
       STUDIO_DOMAIN: ${STUDIO_DOMAIN:?set STUDIO_DOMAIN in .env}
     ports:

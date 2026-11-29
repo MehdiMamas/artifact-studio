@@ -1,5 +1,10 @@
 # Reverse proxy for a public install. STUDIO_DOMAIN comes from .env; STUDIO_PUBLIC_URL must be https://<that name>.
 {$STUDIO_DOMAIN} {
 	encode zstd gzip
+	# GitHub's push payloads are small; refuse anything bigger before it reaches the app.
+	@webhook path /webhooks/github
+	request_body @webhook {
+		max_size 1MB
+	}
 	reverse_proxy studio:7420
 }

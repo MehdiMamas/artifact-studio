@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1
-# Self-hosted image: `studio server` on the pinned render engine (the same Playwright image CI renders in).
+# Self-hosted image: `studio server` on the pinned render engine (the same Playwright image CI renders in). linux/amd64 only.
+# ENGINE_IMAGE is the single source of the engine digest: STUDIO_ENGINE is derived from it, and CI checks it equals the copies in .github/workflows.
 ARG ENGINE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
+ARG NODE_IMAGE=node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 
-FROM node:24-bookworm-slim AS build
+FROM --platform=linux/amd64 ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -11,9 +13,13 @@ COPY src ./src
 COPY schema ./schema
 RUN npm run build && npm prune --omit=dev
 
-FROM ${ENGINE_IMAGE} AS runtime
+FROM --platform=linux/amd64 ${ENGINE_IMAGE} AS runtime
+ARG ENGINE_IMAGE
+# mcr.microsoft.com/playwright:<tag>@sha256:<digest>  becomes  playwright-<tag>@sha256:<digest>
+ENV STUDIO_ENGINE=playwright-${ENGINE_IMAGE#*playwright:}
+# HOME is on the writable /tmp so the root file system can be read-only.
 ENV NODE_ENV=production \
-    STUDIO_ENGINE=playwright-v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9 \
+    HOME=/tmp \
     STUDIO_DATA=/data \
     STUDIO_PLANTUML_JAR=/opt/plantuml.jar
 # Node 24 from the official image (the engine image's own Node may differ); git for the mirrors, a JRE for PlantUML.
@@ -27,7 +33,9 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/schema ./schema
-RUN mkdir /data && chown 1000:1000 /data
+# Only Chromium renders. Firefox and WebKit are removed so they cannot be launched; the base layers keep their size, so this does not shrink the image.
+RUN find /ms-playwright -maxdepth 1 \( -name 'firefox-*' -o -name 'webkit-*' \) -exec rm -rf {} + \
+    && mkdir /data && chown 1000:1000 /data
 USER 1000:1000
 VOLUME /data
 EXPOSE 7420

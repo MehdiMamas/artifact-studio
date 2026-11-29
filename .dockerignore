@@ -11,3 +11,4 @@ fixture-*
 .env.*
 compose*.yaml
 Dockerfile
+secrets
