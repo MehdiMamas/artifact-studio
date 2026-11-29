@@ -1,4 +1,6 @@
 // Compare two sides of one page: classify every frame, and count the changed pixels of the modified ones.
+import { availableParallelism } from "node:os";
+import { Worker } from "node:worker_threads";
 import pixelmatch from "pixelmatch";
 import sharp from "sharp";
 
@@ -120,13 +122,61 @@ function regionsOf(mask: Buffer, width: number, height: number, cell: number, s:
 }
 
 // Pixel stats per pair of PNG hashes, so a poll only computes pairs it has not seen. shortcut: 500 pairs kept, oldest dropped first; a disk cache if pages get very large.
-const DIFF_PARALLEL = 8;
 const statsCache = new Map<string, Pixels>();
+
+// Pixel diffs run in a pool of worker threads (decode + pixelmatch are CPU-bound); a job is handed to the first idle worker, the rest wait in a queue.
+interface Job {
+  a: Buffer;
+  b: Buffer;
+  w: number;
+  h: number;
+  resolve: (p: Pixels) => void;
+  reject: (e: Error) => void;
+}
+const poolSize = () => Math.max(1, availableParallelism() - 1);
+const workerUrl = new URL(import.meta.url.endsWith(".ts") ? "./diff-worker.ts" : "./diff-worker.js", import.meta.url);
+const idle: Worker[] = [];
+const busy = new Map<Worker, Job>();
+const queue: Job[] = [];
+
+function dispatch(): void {
+  while (queue.length) {
+    let w = idle.pop();
+    if (!w && busy.size < poolSize()) {
+      w = new Worker(workerUrl);
+      const worker = w;
+      const done = (fail?: Error, px?: Pixels) => {
+        const job = busy.get(worker)!;
+        busy.delete(worker);
+        if (fail) {
+          void worker.terminate(); // a crashed worker is replaced by a fresh one on the next job
+          job.reject(fail);
+        } else {
+          worker.unref(); // an idle pool never keeps the process alive
+          idle.push(worker);
+          job.resolve(px!);
+        }
+        dispatch();
+      };
+      worker.on("message", (m: { px?: Pixels; error?: string }) => (m.error === undefined ? done(undefined, m.px) : done(new Error(m.error))));
+      worker.on("error", (e: Error) => busy.has(worker) && done(e));
+      worker.on("exit", () => busy.has(worker) && done(new Error("diff worker exited")));
+    }
+    if (!w) return;
+    const job = queue.shift()!;
+    busy.set(w, job);
+    w.ref(); // a pending diff keeps the process alive
+    w.postMessage({ a: job.a, b: job.b, w: job.w, h: job.h });
+  }
+}
+
+const pixelStatsInPool = (a: Buffer, b: Buffer, w: number, h: number) => new Promise<Pixels>((resolve, reject) => (queue.push({ a, b, w, h, resolve, reject }), dispatch()));
+
 async function statsOf(ha: string, hb: string, pa: Buffer, pb: Buffer, w: number, h: number): Promise<Pixels> {
   const k = `${ha}:${hb}:${w}x${h}`;
   const hit = statsCache.get(k);
   if (hit) return hit;
-  const px = await pixelStats(pa, pb, w, h);
+  const px = await pixelStatsInPool(pa, pb, w, h);
   if (statsCache.size >= 500) statsCache.delete(statsCache.keys().next().value!);
   statsCache.set(k, px);
   return px;
@@ -138,11 +188,11 @@ export async function compare(base: SideFrame[], head: SideFrame[], png: (hash: 
   const bs = new Map(head.map((f) => [f.id, f]));
   const ids = [...as.keys()].filter((id) => !bs.has(id)).concat([...bs.keys()]);
   const frames: FrameResult[] = [];
-  // Pixel diffs run a few at a time (sharp decodes off the main thread); results are read back in frame order.
+  // Pixel diffs go to the worker pool; results are read back in frame order.
   const diffs = new Map<string, Pixels>();
   const todo = ids.filter((id) => needsPixels(as.get(id), bs.get(id)));
   await Promise.all(
-    Array.from({ length: Math.min(DIFF_PARALLEL, todo.length) }, async () => {
+    Array.from({ length: Math.min(2 * poolSize(), todo.length) }, async () => { // twice the pool, so a worker never waits for the next pair's PNGs to be read
       for (let id = todo.pop(); id !== undefined; id = todo.pop()) {
         const [a, b] = [as.get(id)!, bs.get(id)!];
         const [pa, pb] = [png(a.png!), png(b.png!)];

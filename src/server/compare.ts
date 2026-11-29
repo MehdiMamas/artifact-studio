@@ -106,9 +106,9 @@ export function registerCompare(c: Ctx) {
       return { info: WORK };
     }
     const g = await root();
-    const commit = await resolveCommit(g, ref);
+    const [commit, onB] = await Promise.all([resolveCommit(g, ref), onBranch(g, ref).catch(() => true)]); // the branch check takes the ref itself, so both run at once
     if (!commit) throw stop("REF_NOT_FOUND", `No such commit: ${ref}`);
-    return { info: { ...infoOf(commit), ...((await onBranch(g, commit.sha)) ? {} : { orphan: true }) }, commit };
+    return { info: { ...infoOf(commit), ...(onB ? {} : { orphan: true }) }, commit };
   };
 
   const build = async (spec: Spec, artifactId: string, rel: string): Promise<Built | undefined> => {
@@ -212,8 +212,11 @@ export function registerCompare(c: Ctx) {
     const m = c.artifactOf(artifactId);
     if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
     const rel = fwd(relative(await root(), m.root));
-    const head = await refOf(q.head, true);
-    const base = q.base === "none" ? undefined : await refOf(q.base, false);
+    const headP = refOf(q.head, true);
+    const baseP = q.base === "none" ? undefined : refOf(q.base, false);
+    baseP?.catch(() => {}); // a head error is reported first; this keeps the base's own failure from being unhandled
+    const head = await headP;
+    const base = await baseP;
     const [bb, hb] = await Promise.all([base ? build(base, artifactId, rel) : undefined, build(head, artifactId, rel)]);
     if (bb?.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${base!.info.short}.`, { details: { side: "base", sha: base!.info.sha, findings: bb.invalid } });
     if (hb?.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${head.info.short}.`, { details: { side: "head", sha: head.info.sha, findings: hb.invalid } });
@@ -229,9 +232,8 @@ export function registerCompare(c: Ctx) {
     const names = await branchNames(g, ps);
     const parents = ps.length ? { parents: ps.map((sha, i) => ({ sha, short: sha.slice(0, 7), name: names[i] ?? "" })) } : {};
     if (!base?.commit || !head.commit) return { mergeBase: null, ...parents };
-    const mb = await mergeBase(g, base.commit.sha, head.commit.sha);
+    const [mb, { aOnly, bOnly }] = await Promise.all([mergeBase(g, base.commit.sha, head.commit.sha), aheadBehind(g, base.commit.sha, head.commit.sha)]);
     if (!mb) return { mergeBase: null, ...parents };
-    const { aOnly, bOnly } = await aheadBehind(g, base.commit.sha, head.commit.sha);
     return { mergeBase: { sha: mb, short: mb.slice(0, 7), ahead: bOnly, behind: aOnly }, ...parents };
   };
 
@@ -328,6 +330,8 @@ export function registerCompare(c: Ctx) {
     { schema: { params: c.params({ artifact: c.str() }), querystring: { type: "object", required: ["base", "head"], properties: { base: ref, head: ref, page: c.str() } } } },
     guard(async (req) => {
       const { base, head, bb, hb, pageId } = await open(req.query, req.params.artifact);
+      const histP = history(base, head); // git runs while the frames are read and diffed
+      histP.catch(() => {}); // a throw below must not leave this one unhandled
       const engine = await c.engine();
       const a = frames(bb, pageId);
       const b = frames(hb, pageId);
@@ -339,7 +343,7 @@ export function registerCompare(c: Ctx) {
         : undefined;
       // A side that has no such page (or artifact): everything is added or removed, and the banner says why. Built here from this request's refs, because a cached body is shared by every commit with the same trees.
       const gap = base && a.missing ? base : b.missing ? head : undefined;
-      const meta = { base: base?.info ?? null, head: head.info, page: { id: pageId, title: pageTitle }, ...(await history(base, head)), ...(gap ? { banner: `This page does not exist at ${gap.info.short}` } : {}) };
+      const meta = { base: base?.info ?? null, head: head.info, page: { id: pageId, title: pageTitle }, ...(await histP), ...(gap ? { banner: `This page does not exist at ${gap.info.short}` } : {}) };
       if (hit) return { ...meta, status: "complete", ...JSON.parse(hit.result) } satisfies CompareResponse;
       const r = await compare(a.frames, b.frames, (h) => (c.cs.has(`sha256:${h}`) ? readFileSync(c.cs.path(`sha256:${h}`)) : undefined));
       const rows2 = (r.frames as CompareFrame[]).map((f) => {

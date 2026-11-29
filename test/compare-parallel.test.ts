@@ -1,9 +1,10 @@
+import { availableParallelism } from "node:os";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { compare } from "../src/core/compare/compare.ts";
 import type { SideFrame } from "../src/core/compare/compare.ts";
 
-const N = 20; // more than the 8 diffs that run at once
+const N = Math.min(99, 3 * availableParallelism()); // images have 100 pixels, frame i differs in i + 1 // more diffs than the worker pool (cores - 1) has workers, so jobs queue
 const blank = () => sharp({ create: { width: 10, height: 10, channels: 3, background: "#000" } });
 /** A 10x10 black image with `white` pixels set white (the first row). */
 async function image(white: number): Promise<Buffer> {

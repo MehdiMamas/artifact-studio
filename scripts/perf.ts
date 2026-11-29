@@ -221,11 +221,12 @@ async function tour(browser: Browser, e: Env) {
   await ctx.close();
 }
 
-/** Row 9: the first uncached compare of two rendered commits. Each run gets a fresh server and data folder (so no plan, checkout or stored comparison is warm); the median of 3 runs is the value. */
+/** Row 9: the first uncached compare of two rendered commits. Each run gets a fresh server and data folder (so no plan, checkout or stored comparison is warm); the median of `--runs` runs (default 3) is the value, with the runs in order, min and max in the note. */
 async function row9(n: number) {
   const times: number[] = [];
   let note = "";
-  for (let i = 0; i < 3; i++) {
+  const runs = Number(arg("runs") ?? 3);
+  for (let i = 0; i < runs; i++) {
     const e = await env(n, true);
     try {
       const t0 = performance.now();
@@ -235,7 +236,7 @@ async function row9(n: number) {
       note = body.status === "complete" ? `status complete, summary ${JSON.stringify(body.summary).slice(0, 80)}` : `status ${body.status}, not complete`;
     } finally { await e.close(); }
   }
-  put(9, n, percentile(times, 0.5), `median of 3 runs (${times.map((x) => x.toFixed(2)).join(", ")} s); ${note}`);
+  put(9, n, percentile(times, 0.5), `median of ${runs} runs, min ${Math.min(...times).toFixed(2)} s, max ${Math.max(...times).toFixed(2)} s (in run order: ${times.map((x) => x.toFixed(2)).join(", ")} s); ${note}`);
 }
 
 /** Row 11: 45 queries typed a letter at a time; the p95 of the Server-Timing value. */
@@ -299,7 +300,7 @@ function row9Line(): string {
   const cells = SIZES.map((n) => ({ n, c: results.rows[9]?.[n] }));
   const miss = cells.filter((x) => x.c && verdict(SPEC[9]!, x.n, x.c.value) === "MISS");
   const list = (xs: typeof cells) => xs.map((x) => `${x.n} frames (${x.c!.value.toFixed(2)} s against ${SPEC[9]!.limits[SIZES.indexOf(x.n)]} s)`).join(", ");
-  const head = "Row 9 is the median of 3 runs, each on a fresh server and data folder; it grows linearly (about 3 ms per frame): checkout and plan for both sides, then the 10% of frames that changed are diffed. `validate()` keeps realpath and stat results for the length of one run (plan at 1,000 frames 950 ms to 385 ms) and pixel diffs run 8 at a time.";
+  const head = "Row 9 is the median of the runs listed in its note (min and max shown), each on a fresh server and data folder in one node process, so the first run is the cold one (JIT, sharp, page cache); it grows linearly (about 3 ms per frame): checkout and plan for both sides, then the 10% of frames that changed are diffed. `validate()` keeps realpath and stat results for the length of one run (plan at 1,000 frames 950 ms to 385 ms) and pixel diffs run in a pool of worker threads (cores minus one).";
   return `- ${head} ${miss.length ? `It is a MISS at ${list(miss)}; the spec is unchanged.` : "It meets the spec at every size measured."}`;
 }
 function report() {
