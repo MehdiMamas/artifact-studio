@@ -2,6 +2,7 @@
 // One browser, a fresh context per frame, page JavaScript off, every request answered from the artifact or aborted.
 import { childEnv } from "../child-env.ts";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { extname, join, posix, relative, resolve, sep } from "node:path";
@@ -177,6 +178,8 @@ export interface RendererOptions {
   concurrency?: number;
 }
 
+const PLAYWRIGHT_VERSION = (createRequire(import.meta.url)("playwright/package.json") as { version: string }).version;
+
 export class Renderer {
   private browser: Browser | undefined;
   private launching: Promise<Browser> | undefined;
@@ -195,7 +198,11 @@ export class Renderer {
   }
 
   private async launch(): Promise<Browser> {
-    this.browser = await chromium.launch({ args: CHROMIUM_ARGS, env: childEnv() as Record<string, string> });
+    // The npm package ships no browser (no postinstall download): say how to get one instead of a raw Playwright stack.
+    this.browser = await chromium.launch({ args: CHROMIUM_ARGS, env: childEnv() as Record<string, string> }).catch((e: unknown) => {
+      if (/Executable doesn't exist/.test(String(e))) throw new Error(`Chromium is not installed. Run once: npx playwright@${PLAYWRIGHT_VERSION} install chromium (installs into your user cache).`);
+      throw e;
+    });
     this.launched = 0;
     // A pinned image sets STUDIO_ENGINE (image digest); anything else is an unpinned local engine with its own id.
     this.engine = process.env.STUDIO_ENGINE ? `${process.env.STUDIO_ENGINE}+r${ENGINE_VERSION}` : `local-${process.platform}-chromium-${this.browser.version()}+r${ENGINE_VERSION}`;

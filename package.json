@@ -1,12 +1,31 @@
 {
   "name": "artifact-studio",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Review and compare versioned design artifacts (frames, diagrams, screens) kept in a git repo: validates, renders with Chromium and PlantUML, and serves a viewer.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MehdiMamas/artifact-studio.git"
+  },
+  "homepage": "https://github.com/MehdiMamas/artifact-studio#readme",
+  "bugs": {
+    "url": "https://github.com/MehdiMamas/artifact-studio/issues"
+  },
+  "keywords": [
+    "artifact",
+    "design-review",
+    "blueprint",
+    "plantuml",
+    "playwright",
+    "mcp",
+    "visual-diff"
+  ],
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "bin": {
+    "artifact-studio": "dist/cli/index.js",
     "studio": "dist/cli/index.js"
   },
   "files": [
@@ -25,7 +44,8 @@
     "e9": "node scripts/e9.ts",
     "e10": "node scripts/e10.ts",
     "e11": "node scripts/e11.ts",
-    "screens": "node scripts/screens.ts"
+    "screens": "node scripts/screens.ts",
+    "prepublishOnly": "npm run build"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",

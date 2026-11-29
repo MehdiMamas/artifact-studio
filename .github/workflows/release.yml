@@ -1,0 +1,32 @@
+name: Release
+# Publishes to npm with trusted publishing (OIDC): no npm token is stored anywhere.
+# Needs the trusted publisher set once on npmjs.com: this repo, workflow file release.yml.
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest # trusted publishing works only on GitHub-hosted runners
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # the OIDC token npm exchanges for a publish credential
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm must be 11.5.1 or newer for trusted publishing
+        run: |
+          v=$(npm -v)
+          echo "npm $v"
+          [ "$(printf '%s\n11.5.1\n' "$v" | sort -V | head -1)" = "11.5.1" ]
+      - name: The release tag must match package.json
+        run: '[ "${GITHUB_REF_NAME#v}" = "$(node -p "require(\"./package.json\").version")" ]'
+      - run: npm ci
+      - run: npm run typecheck # CI already ran the full tests on this commit
+      # prepublishOnly runs the build.
+      - run: npm publish --provenance --access public
