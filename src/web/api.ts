@@ -11,7 +11,7 @@ export async function json<T>(url: string, init?: RequestInit): Promise<T> {
   // The server's error body is { error: { code, message, details?, requestId } }; the screens read message, code and findings from the error.
   if (!res.ok) {
     const e = (body as { error?: { code?: string; message?: string; details?: { findings?: unknown } } }).error;
-    throw Object.assign(new Error(e?.message ?? `${res.status}`), { status: res.status, body: { ...e, findings: e?.details?.findings } });
+    throw Object.assign(new Error(e?.message ?? `${res.status}`), { status: res.status, retryAfter: Number(res.headers.get("retry-after")) || undefined, body: { ...e, findings: e?.details?.findings } });
   }
   return body as T;
 }
@@ -26,6 +26,8 @@ export const api = (l: Local) => {
   const R = `/api/repos/${encodeURIComponent(l.owner)}/${encodeURIComponent(l.repo)}`;
   const A = (a: string) => `${R}/artifacts/${encodeURIComponent(a)}`;
   return {
+    /** The artifact's API root; the review screens build their own URLs from it. */
+    A,
     artifacts: () => json<{ artifacts: ArtifactRow[] }>(`${R}/artifacts`),
     snapshot: (a: string, page?: string) => json<SnapshotResponse>(`${A(a)}/snapshot${page ? `?page=${encodeURIComponent(page)}` : ""}`),
     frame: (a: string, page: string, id: string) => json<FrameDetail>(`${A(a)}/frames/${encodeURIComponent(id)}?page=${encodeURIComponent(page)}`),
@@ -51,6 +53,8 @@ export const api = (l: Local) => {
         const d = data(m);
         on({ type: "frame", artifact: d.artifact, page: d.page, frameId: d.frame, render: { status: d.status, png: d.png, reason: d.reason } });
       });
+      es.addEventListener("review.changed", (m) => on({ type: "review", artifact: data(m).artifact, sha: data(m).sha, status: data(m).status }));
+      es.addEventListener("commit.new", (m) => on({ type: "commit", sha: data(m).sha }));
       es.addEventListener("compare.ready", () => on({ type: "compare" }));
       es.addEventListener("reload", () => on({ type: "reload" }));
       // The server lost track of what this tab missed, or the connection dropped and came back: the screens fetch the snapshot again.

@@ -18,6 +18,10 @@ export function toWire(e: ServerEvent, sha: string, failed = 0): Wire {
       return { name: "render.frame", data: { sha, artifact: e.artifact, page: e.page, frame: e.frameId, status: e.render.status, png: e.render.png, ...(e.render.reason ? { reason: e.render.reason } : {}) } };
     case "compare":
       return { name: "compare.ready", data: { ...(e.base ? { base: e.base } : {}), ...(e.head ? { head: e.head } : {}), ...(e.page ? { page: e.page } : {}) } };
+    case "review":
+      return { name: "review.changed", data: { artifact: e.artifact, sha: e.sha, status: e.status } };
+    case "commit":
+      return { name: "commit.new", data: { sha: e.sha } };
     case "reload":
       return { name: "reload", data: {} };
     case "reset":

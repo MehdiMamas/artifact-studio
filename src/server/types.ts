@@ -120,6 +120,8 @@ export interface SourceDiffResponse {
   unchangedDeps: number;
 }
 
+export type ReviewStatus = "none" | "changes_requested" | "approved" | "stale";
+
 export type ServerEvent =
   | { type: "compare"; base?: string; head?: string; page?: string }
   /** Hosted: the repository moved to a new tree; fetch everything again. */
@@ -127,6 +129,10 @@ export type ServerEvent =
   /** The event stream lost events (reconnect after an error, an id the server no longer holds): fetch the snapshot again. */
   | { type: "reset" }
   | { type: "progress"; done: number; total: number }
+  /** An approval, a change request or a comment changed the review state of an artifact at a commit. */
+  | { type: "review"; artifact: string; sha: string; status: ReviewStatus }
+  /** The folder's git HEAD moved to a commit the viewer has not shown yet. */
+  | { type: "commit"; sha: string }
   | { type: "frame"; artifact: string; page: string; frameId: string; render: RenderInfo };
 
 export interface SearchHit {

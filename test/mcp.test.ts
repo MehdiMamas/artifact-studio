@@ -161,6 +161,19 @@ describe("SeqAuthor: write, check, commit, edit, compare, link", () => {
     expect(hits[0]).toMatchObject({ id: "cart", where: "title" });
 
     expect((await ok("list_review_comments")).structuredContent!.comments).toEqual([]);
+
+    // The tool reads what the HTTP API holds: a comment written there shows here with the review status.
+    const url = "/api/repos/local/shop/artifacts/shop/comments";
+    let posted = 0;
+    for (let i = 0; i < 300 && posted !== 201; i++) {
+      posted = (await mcp.studio.app.inject({ method: "POST", url, headers: { host: "127.0.0.1" }, payload: { sha: s.B, page: "p1", frame: "home", body: "Heading is too small", elementPath: "h1" } })).statusCode;
+      if (posted !== 201) await new Promise((r) => setTimeout(r, 200));
+    }
+    expect(posted).toBe(201);
+    const rc = (await ok("list_review_comments", { frame: "home" })).structuredContent!;
+    expect(rc).toMatchObject({ sha: s.B, open: 1, review: { status: "none" } });
+    expect(rc.comments[0]).toMatchObject({ frame: "home", body: "Heading is too small", anchor: { elementPath: "h1" }, state: "open" });
+    expect((await ok("list_review_comments", { frame: "home", state: "resolved" })).structuredContent!.comments).toEqual([]);
   }, 120_000);
 });
 

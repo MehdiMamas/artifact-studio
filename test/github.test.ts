@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { buildServerApp, COOKIE, IDLE_S } from "../src/server/github/app.ts";
 import type { ServerStudio } from "../src/server/github/app.ts";
 import type { GithubConfig } from "../src/server/github/config.ts";
+import { openDb } from "../src/core/db/db.ts";
 import { loadConfig } from "../src/server/github/config.ts";
 import { open, seal, sha256 } from "../src/server/github/tokens.ts";
 import { signature } from "../src/server/github/webhook.ts";
@@ -325,6 +326,27 @@ describe("hosted viewer review fixes (PR #31)", () => {
     const ok = await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
     expect(ok.statusCode).toBeLessThan(300);
     expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, body: { frames: [] } })).statusCode).toBe(403);
+  });
+
+  it("forwards PATCH on a comment to the repo Studio and records the signed-in user, not a local one (M6)", async () => {
+    await send("GET", R, { cookie: A.cookie }); // opens the repo Studio, so its database exists
+    const db = openDb(join(tmp, "data/view/100/data/studio.db"));
+    try {
+      const other = Number(db.prepare("INSERT INTO users (githubId, login, name, createdAt) VALUES (99, 'carol', 'Carol', 1)").run().lastInsertRowid);
+      const id = Number(db.prepare("INSERT INTO comments (repoId, artifactId, sha, pageId, frameId, frameHash, x, y, authorId, body) VALUES (100, 'shop-blueprint', ?, 'p', 'f', 'h', 1, 2, ?, 'hi')").run("a".repeat(40), other).lastInsertRowid);
+      const url = `/api/repos/alice/art/comments/${id}`;
+      expect((await send("PATCH", url, { cookie: A.cookie, body: { state: "resolved" } })).statusCode).toBe(403); // no CSRF header
+      expect((await send("PATCH", url, { cookie: B.cookie, csrf: B.csrf, body: { state: "resolved" } })).statusCode).toBe(404); // not a reader
+      const r = await send("PATCH", url, { cookie: A.cookie, csrf: A.csrf, body: { state: "resolved", expectedState: "open" } });
+      expect([r.statusCode, r.json<{ state: string }>().state]).toEqual([200, "resolved"]);
+      expect(r.json<{ resolvedSha: string }>().resolvedSha).toBe(git(mirrorDir(), "rev-parse", "main")); // HEAD of the mirror, not the comment's own sha
+      const row = db.prepare("SELECT u.login, u.githubId FROM comments c JOIN users u ON u.id = c.resolvedBy WHERE c.id = ?").get(id) as { login: string; githubId: number };
+      expect({ ...row }).toEqual({ login: "alice", githubId: 1 });
+      const again = await send("PATCH", url, { cookie: A.cookie, csrf: A.csrf, body: { state: "resolved", expectedState: "open" } });
+      expect([again.statusCode, again.json<{ error: { code: string } }>().error.code]).toEqual([409, "CONFLICT"]);
+    } finally {
+      db.close();
+    }
   });
 
   it("answers an image request by repo and hash without opening a tree (404 for an unknown hash)", async () => {
