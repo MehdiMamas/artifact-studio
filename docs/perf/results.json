@@ -213,29 +213,29 @@
     },
     "9": {
       "10": {
-        "value": 0.375,
-        "note": "median of 3 runs, min 0.37 s, max 0.38 s (in run order: 0.37, 0.38, 0.37 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":1,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"failed",
-        "commit": "059d46f"
+        "value": 0.366,
+        "note": "median of 3 runs, min 0.36 s, max 0.37 s (in run order: 0.37, 0.37, 0.36 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":1,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"failed",
+        "commit": "d3dd690"
       },
       "100": {
-        "value": 0.595,
-        "note": "median of 3 runs, min 0.56 s, max 0.68 s (in run order: 0.68, 0.56, 0.59 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":10,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"faile",
-        "commit": "059d46f"
+        "value": 0.578,
+        "note": "median of 3 runs, min 0.56 s, max 0.62 s (in run order: 0.62, 0.56, 0.58 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":10,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"faile",
+        "commit": "d3dd690"
       },
       "500": {
-        "value": 1.219,
-        "note": "median of 3 runs, min 1.21 s, max 1.56 s (in run order: 1.56, 1.22, 1.21 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":50,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"faile",
-        "commit": "059d46f"
+        "value": 1.247,
+        "note": "median of 3 runs, min 1.24 s, max 1.28 s (in run order: 1.28, 1.25, 1.24 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":50,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"faile",
+        "commit": "d3dd690"
       },
       "1000": {
-        "value": 1.903,
-        "note": "median of 3 runs, min 1.88 s, max 1.99 s (in run order: 1.99, 1.88, 1.90 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":100,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"fail",
-        "commit": "059d46f"
+        "value": 2.065,
+        "note": "median of 3 runs, min 2.04 s, max 2.08 s (in run order: 2.04, 2.06, 2.08 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":100,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"fail",
+        "commit": "d3dd690"
       },
       "5000": {
-        "value": 8.896,
-        "note": "median of 3 runs, min 8.53 s, max 9.07 s (in run order: 8.90, 8.53, 9.07 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":500,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"fail",
-        "commit": "059d46f"
+        "value": 9.112,
+        "note": "median of 3 runs, min 9.05 s, max 9.53 s (in run order: 9.53, 9.11, 9.05 s); status complete, summary {\"added\":0,\"removed\":0,\"modified\":500,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"fail",
+        "commit": "d3dd690"
       }
     },
     "10": {
