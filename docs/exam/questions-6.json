@@ -1,0 +1,287 @@
+{
+  "set": 6,
+  "sha": "69a753f",
+  "written": "2026-11-29",
+  "questions": [
+    {
+      "id": "u6-01",
+      "class": "UI",
+      "question": "When the compare screen opens with no a/b in the link, which two versions does it pick if the working tree is dirty, and which if it is clean (including a repo with one commit)?",
+      "answer": "Dirty tree: A is the head commit and B is the working tree. Clean tree: A is the previous commit (the literal value none when there is no previous commit) and B is the head. Short shas in a link are resolved to full ones.",
+      "source": "src/web/compare.tsx:75"
+    },
+    {
+      "id": "u6-02",
+      "class": "UI",
+      "question": "On the compare screen, what happens while a comparison answers 'pending' (frames still rendering), and how is a live change event handled?",
+      "answer": "A pending answer shows a 'Rendering done/total' busy chip and the screen asks again after 1 second until it is complete. A server 'compare' event triggers a refetch debounced by 300 ms.",
+      "source": "src/web/compare.tsx:90,105"
+    },
+    {
+      "id": "u6-03",
+      "class": "UI",
+      "question": "In the compare view which frames get the Divider (before/after slider) tab, and is the slider position kept in the link?",
+      "answer": "Only frames of class modified or resized that exist on both sides. The position is a percentage 0..100 (default 50) written to the link as at= only when it is not 50.",
+      "source": "src/web/compare.tsx:281,112"
+    },
+    {
+      "id": "u6-04",
+      "class": "UI",
+      "question": "How does the compare canvas draw moved and removed frames so a rename or move does not hide anything?",
+      "answer": "A moved frame leaves a dashed ghost outline at its old spot labelled '(was here)'. Removed frames are sorted last so they are painted on top, so an added twin at the same spot does not cover them.",
+      "source": "src/web/compare.tsx:121,123"
+    },
+    {
+      "id": "u6-05",
+      "class": "UI",
+      "question": "What text does each row of the history timeline show for an invalid manifest, a merge, the first version and an ordinary commit?",
+      "answer": "'! invalid manifest'; 'merge · N parents'; 'first version · N added'; otherwise 'date · author initials · N frames changed', or 'not compared yet' when the comparison is not cached yet.",
+      "source": "src/web/history.tsx:12-17"
+    },
+    {
+      "id": "u6-06",
+      "class": "user tasks",
+      "question": "Which keys move the compare divider and by how much?",
+      "answer": "Arrow keys move it 1 percent, Shift plus an arrow 10, Home goes to 0 and End to 100. The handle has role slider.",
+      "source": "src/web/compare.tsx:372"
+    },
+    {
+      "id": "u6-07",
+      "class": "user tasks",
+      "question": "On the history screen, what does 'Compare with previous' compare, and what does a first commit show instead?",
+      "answer": "It compares the commit's first parent (parents[0]) with the commit. A commit with no parent shows the text 'No previous commit' instead of the button.",
+      "source": "src/web/history.tsx:68"
+    },
+    {
+      "id": "u6-08",
+      "class": "user tasks",
+      "question": "Which exit codes does 'studio render' return, and what does it print per frame?",
+      "answer": "One stderr line per frame (ok or failed, page/frame, ms, diagnostic count) unless --json. Exit 1 when any frame failed, an artifact was stopped (invalid), or nothing was rendered; else 0.",
+      "source": "src/cli/index.ts:137,156"
+    },
+    {
+      "id": "u6-09",
+      "class": "user tasks",
+      "question": "An agent asks the MCP server for a link to the working tree. What does get_link answer, and what else makes it refuse?",
+      "answer": "Error NOT_COMMITTED: 'The working tree has no permanent link', also when compareBase is the working tree. A comment link without a frame gives INVALID_ARGUMENT.",
+      "source": "src/mcp/server.ts:502,503"
+    },
+    {
+      "id": "u6-10",
+      "class": "user tasks",
+      "question": "What does an agent get from get_frame_screenshot when it asks scale 3 or a large maxSide?",
+      "answer": "Renders first if needed and waits up to 30 s. Scale 3 is served as the stored 2x image (scaleApplied tells it), and the PNG is resized fit-inside without enlargement to maxSide.",
+      "source": "src/mcp/server.ts:246,377-380"
+    },
+    {
+      "id": "u6-11",
+      "class": "server/API",
+      "question": "What are the limits and defaults of the commits endpoint?",
+      "answer": "limit 1..200, default 50; ref defaults to HEAD; an 'all' flag lists every branch; paged.",
+      "source": "src/server/compare.ts:240"
+    },
+    {
+      "id": "u6-12",
+      "class": "server/API",
+      "question": "When is a comparison read from or stored in the comparisons table, and what happens while frames are still queued?",
+      "answer": "Only when neither side is the working tree. A result with queued frames is not cached; it returns status 'pending' with pending {done,total}.",
+      "source": "src/server/compare.ts:301,318,320"
+    },
+    {
+      "id": "u6-13",
+      "class": "server/API",
+      "question": "What does the source-diff endpoint compare against when there is no base commit?",
+      "answer": "The git empty tree (4b825dc...), so everything shows as added.",
+      "source": "src/server/compare.ts:68,347"
+    },
+    {
+      "id": "u6-14",
+      "class": "server/API",
+      "question": "What does MCP compare_commits refuse, and what is the size limit of any answer?",
+      "answer": "Base may not be the working tree (INVALID_ARGUMENT, only head can). Any text answer over 1 MB gives TOO_LARGE with advice to ask for less.",
+      "source": "src/mcp/server.ts:443,259"
+    },
+    {
+      "id": "u6-15",
+      "class": "server/API",
+      "question": "Which files may get_frame_source return?",
+      "answer": "Only the frame's own source file or a file its render read (a dependency); any other gives INVALID_ARGUMENT listing the allowed files.",
+      "source": "src/mcp/server.ts:361"
+    },
+    {
+      "id": "u6-16",
+      "class": "background jobs",
+      "question": "How many attempts does a job get, what is the retry delay, and what is the cap on parallel render jobs?",
+      "answer": "3 attempts (MAX_ATTEMPTS); after a failure it is requeued with runAfter = now + (5 << attempts) seconds (10 s, 20 s); at most 2 render jobs run at once (MAX_RENDERS); the error is cut to 2000 chars.",
+      "source": "src/core/db/jobs.ts:24-25,71-80"
+    },
+    {
+      "id": "u6-17",
+      "class": "background jobs",
+      "question": "What happens to jobs left 'running' by a process that died, and when are finished jobs deleted?",
+      "answer": "At start-up recover() requeues them if attempts < 3, else marks them failed (the cut-short run counts). prune() deletes done/failed rows ended more than 7 days ago.",
+      "source": "src/core/db/jobs.ts:26,82-91"
+    },
+    {
+      "id": "u6-18",
+      "class": "background jobs",
+      "question": "How does the renderer protect itself from a long batch?",
+      "answer": "renderAll works in chunks of 200 frames and closes the browser between chunks; every 50th frame is rendered twice and a different PNG adds diagnostic D014.",
+      "source": "src/core/render/render.ts:29-30,445-454"
+    },
+    {
+      "id": "u6-19",
+      "class": "background jobs",
+      "question": "How are a render timeout or browser crash handled for one frame?",
+      "answer": "Retried once, then the frame fails with D013 (page did not settle) or D016 (process exited).",
+      "source": "src/core/render/render.ts:215-226"
+    },
+    {
+      "id": "u6-20",
+      "class": "background jobs",
+      "question": "How does the mirror sync get a repository's commits, and what if the first clone fails?",
+      "answer": "Existing mirror: git fetch --prune with refspec +refs/heads/*:refs/heads/*, timeout 600 s. New: bare clone --filter=blob:none, same timeout; a failed clone deletes the half-made mirror and the token is redacted in the error.",
+      "source": "src/core/git/mirror.ts:16-30"
+    },
+    {
+      "id": "u6-21",
+      "class": "data/DB cost",
+      "question": "How is a content-store write made crash-safe, and what does writing an existing blob do?",
+      "answer": "New blobs are written to a random .tmp file then renamed into <2 hex>/<hash>. An existing blob is not rewritten but its mtime is touched so gc's grace period counts it as new.",
+      "source": "src/core/store/store.ts:25-35"
+    },
+    {
+      "id": "u6-22",
+      "class": "data/DB cost",
+      "question": "What SQLite settings does openDb apply?",
+      "answer": "busy timeout 5000 ms; WAL (retried up to 5 s because the busy timeout does not cover the switch); foreign_keys ON; synchronous NORMAL; then migrations.",
+      "source": "src/core/db/db.ts:23-43"
+    },
+    {
+      "id": "u6-23",
+      "class": "data/DB cost",
+      "question": "What happens to a snapshot frame when its render row is deleted, and how is frame text searched?",
+      "answer": "snapshot_frames.renderKey is ON DELETE SET NULL, so history keeps the frame without an image. Text lives in an fts5 table frame_text(renderKey UNINDEXED, title, text).",
+      "source": "src/core/db/migrations/001_init.sql:77,174"
+    },
+    {
+      "id": "u6-24",
+      "class": "data/DB cost",
+      "question": "What is the key of a cached comparison, and how large is the in-memory pixel-stats cache?",
+      "answer": "Primary key (repoId, pageId, baseTree, headTree, engine). Pixel stats cache: 500 pairs, oldest dropped first.",
+      "source": "src/core/db/migrations/001_init.sql:166; src/core/compare/compare.ts:122-131"
+    },
+    {
+      "id": "u6-25",
+      "class": "data/DB cost",
+      "question": "How many migrations exist and how are they applied?",
+      "answer": "Only 001_init.sql. Each runs inside a transaction with the version check inside the write lock and is recorded in schema_migrations.",
+      "source": "src/core/db/db.ts:45-59"
+    },
+    {
+      "id": "u6-26",
+      "class": "clients/installers",
+      "question": "Where does 'studio serve' or 'studio mcp' keep its data when --data is not given, and what if the viewer build is missing?",
+      "answer": "~/.artifact-studio/<folder name>-<first 8 hex of sha1 of the folder path>; a missing dist/web only warns and the API still answers.",
+      "source": "src/cli/index.ts:90-93"
+    },
+    {
+      "id": "u6-27",
+      "class": "clients/installers",
+      "question": "What are the defaults of 'studio server' (port, host, data dir)?",
+      "answer": "Port 7420, host 127.0.0.1, data from --data, then STUDIO_DATA, then ~/.artifact-studio/server.",
+      "source": "src/cli/index.ts:59,69-73"
+    },
+    {
+      "id": "u6-28",
+      "class": "clients/installers",
+      "question": "In MCP mode what goes to stdout, and what if the local port is busy?",
+      "answer": "stdout carries only the protocol; logs go to stderr. If the port is busy it listens on a free port (0) so links still work.",
+      "source": "src/cli/index.ts:97-101"
+    },
+    {
+      "id": "u6-29",
+      "class": "clients/installers",
+      "question": "What does 'studio gc' require?",
+      "answer": "An existing data/studio.db in the data dir, else it errors.",
+      "source": "src/cli/index.ts:42"
+    },
+    {
+      "id": "u6-30",
+      "class": "clients/installers",
+      "question": "What does the package publish and require?",
+      "answer": "Node >=24, bin 'studio' = dist/cli/index.js, files dist and schema.",
+      "source": "package.json:1-30"
+    },
+    {
+      "id": "u6-31",
+      "class": "deploy/hosting",
+      "question": "What does CI run and in what environment?",
+      "answer": "On push to main and PRs, read-only permissions, ubuntu-latest inside the pinned Playwright container (15 min timeout) with STUDIO_ENGINE set to that image digest, Node 24, JRE for PlantUML, then typecheck, test, build, e3, e4, e8.",
+      "source": ".github/workflows/ci.yml:3-41"
+    },
+    {
+      "id": "u6-32",
+      "class": "deploy/hosting",
+      "question": "When does the determinism workflow run and what does it compare?",
+      "answer": "Manual, or push/PR touching src/core/render/**, scripts/determinism.ts, itself or package-lock.json; two identical jobs a and b run and a compare job checks their sha256 digests.",
+      "source": ".github/workflows/determinism.yml:5-10,44-50"
+    },
+    {
+      "id": "u6-33",
+      "class": "deploy/hosting",
+      "question": "How does the hosted server learn about new commits?",
+      "answer": "With no webhook it polls with git fetch every 60 s; with webhooks it still checks every 6 h. Webhooks need a public https address.",
+      "source": "deploy/README.md:36"
+    },
+    {
+      "id": "u6-34",
+      "class": "deploy/hosting",
+      "question": "What happens if STUDIO_TOKEN_KEY is lost?",
+      "answer": "Everyone is signed out; the stored GitHub tokens can no longer be read.",
+      "source": "deploy/README.md:38"
+    },
+    {
+      "id": "u6-35",
+      "class": "deploy/hosting",
+      "question": "How does an install get its GitHub App credentials?",
+      "answer": "Each install registers its own App via the manifest page; the code in the /github-app-created?code= redirect is copied into setup, and secrets are saved under ~/.artifact-studio/secrets.",
+      "source": "deploy/README.md:8"
+    },
+    {
+      "id": "u6-36",
+      "class": "rules and limits",
+      "question": "What size limits does validation apply to frame sources and JSON files, and which extensions are frames?",
+      "answer": "Source 2 MB, JSON 1 MB; frame extensions .html .md .svg .puml.",
+      "source": "src/core/format/validate.ts:15-17"
+    },
+    {
+      "id": "u6-37",
+      "class": "rules and limits",
+      "question": "What limits does the scanner put on data URIs and assets?",
+      "answer": "Data URI 32 KB, asset 10 MB, 200 assets per frame.",
+      "source": "src/core/format/scan.ts:8-10"
+    },
+    {
+      "id": "u6-38",
+      "class": "rules and limits",
+      "question": "When does diagnostic D004 (overlap) fire?",
+      "answer": "Two content boxes overlap by more than 4 px in both axes and neither contains the other.",
+      "source": "src/core/render/diagnose.ts:116-124"
+    },
+    {
+      "id": "u6-39",
+      "class": "edge cases",
+      "question": "In what order are a frame's compare classes decided?",
+      "answer": "failed, added, removed, resized, pending, modified (by PNG hash, no tolerance), moved, source-only, unchanged.",
+      "source": "src/core/compare/compare.ts:49-58"
+    },
+    {
+      "id": "u6-40",
+      "class": "edge cases",
+      "question": "How many frames can the fixture generator make and how is it laid out?",
+      "answer": "1..5000 frames in a grid of 10 columns with 2000x1300 cells; same n gives same bytes.",
+      "source": "src/core/fixture/generate.ts:53-59"
+    }
+  ]
+}
