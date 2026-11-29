@@ -1,0 +1,156 @@
+// Generates docs/blueprint/project/v2-Appendix.dc.html from the repo (routes, codes, env vars, CLI, constants, schema, CI).
+// Run from the repo root: node docs/blueprint/gen-appendix.mjs. Literal values are never hand-copied; re-run after code changes.
+import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { execSync } from "node:child_process";
+
+const read = (p) => readFileSync(p, "utf8");
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const sha = execSync("git rev-parse --short HEAD").toString().trim();
+const lines = (p) => read(p).split("\n");
+const rows = (hd, body) => `<table><tr>${hd.map((h) => `<th>${h}</th>`).join("")}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+
+// Routes
+const routeFiles = ["src/server/app.ts", "src/server/compare.ts", "src/server/github/app.ts"];
+const routes = [];
+for (const f of routeFiles) {
+  const L = lines(f);
+  L.forEach((l, i) => {
+    const m = l.match(/app\.(get|post|delete|put|patch)(?:<[^(]*>)?\(\s*([`"])([^`"]+)\2/);
+    if (m) routes.push([m[1].toUpperCase(), m[3].replace(/\$\{R\}/g, "/api/repos/:owner/:repo").replace(/\$\{A\}/g, "/api/repos/:owner/:repo/artifacts/:artifact"), f.includes("github") ? "server mode" : "local mode", `${f}:${i + 1}`]);
+    else if (/app\.(get|post|delete)<[^]*$/.test(l) && !m) {
+      // multi-line registration: the path is on the next lines
+      for (let j = i + 1; j < Math.min(i + 4, L.length); j++) {
+        const p = L[j].match(/^\s*([`"])([^`"]+)\1/);
+        if (p) { routes.push([l.match(/app\.(\w+)/)[1].toUpperCase(), p[2].replace(/\$\{R\}/g, "/api/repos/:owner/:repo").replace(/\$\{A\}/g, "/api/repos/:owner/:repo/artifacts/:artifact"), f.includes("github") ? "server mode" : "local mode", `${f}:${j + 1}`]); break; }
+      }
+    }
+  });
+}
+// Error ids and statuses in code
+const errs = new Set();
+for (const f of [...routeFiles, "src/server/types.ts"]) {
+  const t = read(f);
+  for (const m of t.matchAll(/err\(\s*\w+,\s*(\d{3}),\s*"([A-Z_]+)",\s*"([^"]+)"/g)) errs.add(`${m[1]}|${m[2]}|${m[3]}|${f}`);
+  for (const m of t.matchAll(/code\((\d{3})\)\.send\(\{ error: "([a-z_]+)", message: "([^"]+)"/g)) errs.add(`${m[1]}|${m[2]}|${m[3]}|${f}`);
+}
+// Validator and diagnostic codes: after the code, read the first string literal (template literals keep their ${...} parts).
+const literal = (t, from) => {
+  for (let i = from; i < t.length; i++) {
+    const q = t[i];
+    if (q !== "`" && q !== '"') continue;
+    let j = i + 1, depth = 0, out = "";
+    for (; j < t.length; j++) {
+      const c = t[j];
+      if (c === "\\") { out += t[j + 1]; j++; continue; }
+      if (q === "`" && c === "$" && t[j + 1] === "{") { depth++; out += "{…}"; j++; while (depth) { j++; if (t[j] === "{") depth++; if (t[j] === "}") depth--; } continue; }
+      if (c === q) break;
+      out += c;
+    }
+    return out;
+  }
+  return "";
+};
+const codeMap = (files, re) => {
+  const m = new Map();
+  for (const f of files) {
+    const t = read(f);
+    for (const x of t.matchAll(re)) {
+      const lineEnd = t.indexOf(String.fromCharCode(10), x.index);
+      const after = t.slice(x.index + x[0].length, lineEnd < 0 ? t.length : lineEnd + 400);
+      const sev = after.slice(0, 20).match(/^, "(error|warning)"/)?.[1];
+      let msg = literal(after, sev ? after.indexOf(sev) + sev.length + 1 : 0);
+      if (msg === "error") msg = literal(after, after.indexOf('"error"') + 7).replace(/^[^]*?message: /, ""); // V021: severity key comes first
+      const k = x[1] + msg;
+      if (!m.has(k)) m.set(k, [x[1], sev ?? "error", msg]);
+    }
+  }
+  return [...m.values()].sort();
+};
+const vcodes = codeMap(["src/core/format/validate.ts", "src/core/format/scan.ts", "src/core/render/render.ts"], /"(V\d{3})"/g);
+const dcodes = codeMap(["src/core/render/diagnose.ts", "src/core/render/render.ts"], /"(D\d{3})"/g);
+// Env vars
+const env = new Set();
+for (const f of ["src/server/github/config.ts", "src/cli/index.ts", "src/core/render/render.ts", "src/core/render/plantuml.ts", ".github/workflows/ci.yml"]) for (const m of read(f).matchAll(/(?:env\.|need\(env, "|secret\(env, "|process\.env\.|^\s+)([A-Z][A-Z0-9_]{4,})(?:\b|")/gm)) if (/^(GITHUB|STUDIO)_/.test(m[1])) env.add(m[1]);
+const envList = [...env].sort();
+// CLI
+const usage = read("src/cli/index.ts").match(/const usage = "([^"]+)"/)[1].split("\\n").map((s) => s.trim());
+// Constants
+const consts = [];
+for (const f of ["src/core/db/jobs.ts", "src/core/db/gc.ts", "src/core/format/validate.ts", "src/core/format/scan.ts", "src/core/render/render.ts", "src/core/render/plantuml.ts", "src/core/render/snapshot.ts", "src/core/compare/compare.ts", "src/server/github/app.ts", "src/mcp/server.ts", "src/web/Canvas.tsx", "src/web/App.tsx"])
+  lines(f).forEach((l, i) => { const m = l.match(/^(?:export )?const ([A-Z][A-Z0-9_]+) = ([^;]+);/); if (m && !m[2].startsWith("`") && m[2].length < 90) consts.push([m[1], m[2], `${f}:${i + 1}`]); });
+// MCP tools
+const tools = [...read("src/mcp/server.ts").matchAll(/tool\("([a-z_]+)", "([^"]+)"/g)].map((m) => [m[1], m[2]]);
+// Schema and migrations
+const sql = readdirSync("src/core/db/migrations").map((f) => `-- ${f}\n${read(`src/core/db/migrations/${f}`)}`).join("\n");
+const pkg = JSON.parse(read("package.json"));
+const scripts = Object.entries(pkg.scripts);
+const deps = Object.entries({ ...pkg.dependencies, ...pkg.devDependencies });
+const ci = read(".github/workflows/ci.yml").match(/STUDIO_ENGINE: (\S+)/)[1];
+const runs = [...read(".github/workflows/ci.yml").matchAll(/- run: (.+)/g)].map((m) => m[1]);
+const manifest = read("deploy/app-manifest.json");
+
+const head = read("docs/blueprint/project/v2-Errors.dc.html").split("<div data-page")[0].replace(/<title>[^<]*<\/title>/, "<title>Appendix from the repo</title>");
+const tail = (h) => `<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":${h}}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
+`;
+const HEIGHT1 = 3850, HEIGHT2 = 7100;
+const open = (title, kicker) => `${head.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)}<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">${kicker} · v2 · created 2026-11-28 · updated 2026-11-28 · generated from commit ${sha} by docs/blueprint/gen-appendix.mjs</p>`;
+const html1 = `${open("Appendix from the repo", "Appendix part 1")}
+<h1>Appendix: every literal value, read from the code</h1>
+<p style="max-width:1180px">Nothing here is typed by hand. The script reads the repository and writes these frames, so a limit, path, flag or message is what the code says at commit ${sha}. Where a frame elsewhere in this canvas disagrees, this page wins and that frame has a bug to report. Run <code>node docs/blueprint/gen-appendix.mjs</code> after any code change. Planned (not yet built) routes are on the <a href="v2-Endpoints.dc.html">Endpoints</a> frame. <a href="v2-AppendixData.dc.html">Part 2</a> has commands, variables, constants, schema and CI.</p>
+<h2>1 · HTTP routes as built (${routes.length})</h2>
+${rows(["Method", "Path", "Mode", "Defined at"], routes.map((r) => [r[0], esc(r[1]), r[2], r[3]]))}
+
+<h2>2 · Error bodies as built</h2>
+<p>Local mode answers <code>{ error: "&lt;id&gt;", message }</code>; server mode answers <code>{ error: "&lt;CODE&gt;", code: "&lt;CODE&gt;", message }</code>. The nested <code>{ error: { code, message, hint, details, requestId } }</code> shape on the Errors frame is the target for the hosted API and is what MCP tool errors already use.</p>
+${rows(["Status", "Id", "Message", "Defined at"], [...errs].sort().map((e) => e.split("|").map(esc)))}
+
+<h2>3 · Validator codes (studio validate)</h2>
+${rows(["Code", "Severity", "Message (template)"], vcodes.map((v) => [v[0], v[1], esc(v[2])]))}
+
+<h2>4 · Render diagnostics (D codes)</h2>
+${rows(["Code", "Message (template)"], dcodes.map((v) => [v[0], esc(v[2])]))}
+
+</div>
+</x-dc>
+${tail(HEIGHT1)}`;
+const html2 = `${open("Appendix: commands, limits, schema", "Appendix part 2")}
+<h1>Appendix part 2: commands, variables, constants, schema, CI</h1>
+<p><a href="v2-Appendix.dc.html">Part 1</a> has routes and codes. Generated from the repo, never typed by hand.</p>
+<h2>5 · Command line</h2>
+<pre>${lines_(usage)}</pre>
+<h2>6 · Environment variables</h2>
+<p>A <code>_FILE</code> suffix on a secret (<code>STUDIO_TOKEN_KEY</code>, <code>GITHUB_APP_CLIENT_SECRET</code>, <code>GITHUB_WEBHOOK_SECRET</code>, <code>GITHUB_APP_PRIVATE_KEY</code>) reads it from a file. Defaults are in <code>src/server/github/config.ts</code>.</p>
+<pre>${esc(envList.join("\n"))}</pre>
+
+<h2>7 · MCP tools (${tools.length})</h2>
+${rows(["Tool", "Description"], tools.map((t) => [t[0], esc(t[1])]))}
+
+<h2>8 · Constants</h2>
+${rows(["Name", "Value", "Defined at"], consts.map((c) => [c[0], esc(c[1]), c[2]]))}
+
+<h2>9 · Database schema (migrations)</h2>
+<pre>${esc(sql)}</pre>
+
+<h2>10 · Build, test and CI</h2>
+<p>Pinned render engine (CI image digest, also <code>STUDIO_ENGINE</code>): <code>${esc(ci)}</code>. CI steps in order: ${runs.map((r) => `<code>${esc(r)}</code>`).join(", ")}.</p>
+${rows(["npm script", "Command"], scripts.map((s) => [s[0], esc(s[1])]))}
+${rows(["Package", "Version"], deps.map((d) => [d[0], esc(d[1])]))}
+
+<h2>11 · GitHub App manifest (deploy/app-manifest.json)</h2>
+<pre>${esc(manifest)}</pre>
+</div>
+</x-dc>
+${tail(HEIGHT2)}`;
+function lines_(a) { return esc(a.join("\n")); }
+writeFileSync("docs/blueprint/project/v2-Appendix.dc.html", html1);
+writeFileSync("docs/blueprint/project/v2-AppendixData.dc.html", html2);
+console.log(`routes ${routes.length}, errors ${errs.size}, V ${vcodes.length}, D ${dcodes.length}, env ${envList.length}, tools ${tools.length}, consts ${consts.length}`);

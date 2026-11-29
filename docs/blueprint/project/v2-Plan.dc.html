@@ -78,9 +78,15 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <div><h2>Out of scope for v1</h2><ul><li>Any human editing: moving, resizing, recolouring, retyping. Not later either; it is the product's premise.</li><li>Write tools in MCP. Agents edit files and use Git themselves.</li><li>Live frame HTML in the viewer, script inside frames, network inside frames.</li><li>GitLab, Bitbucket, self-hosted Git servers.</li><li>Roles and teams: v1 access equals GitHub read access.</li><li>Mermaid frames (<a href="v2-Decisions.dc.html">decision 6</a>).</li></ul></div>
 <div><h2>After v1, in likely order</h2><ul><li>"Blueprint approved" commit status on GitHub (needs one write permission, owner turns it on).</li><li>Comment notifications by email or webhook.</li><li>Difference overlay (changed pixels highlighted) as a second compare mode.</li><li>Mermaid frames once its output is deterministic in the pinned image.</li><li>Export a page as PDF or a folder of PNG files.</li><li>A second render worker on another server, only if M7 numbers demand it.</li></ul></div></div>
 
+<h2 style="margin-top:36px">As built at 0abf5d1 · milestone status</h2><p>Read from the code by <a href="v2-Appendix.dc.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Milestone</th><th>Status</th><th>Merged as</th></tr>
+<tr><td>M0 format and validator</td><td>done</td><td>#17, #19</td></tr><tr><td>M1 render</td><td>done</td><td>#20, #21</td></tr>
+<tr><td>M2 local viewer and divider</td><td>done</td><td>#22, #23</td></tr><tr><td>M3 history and inspection</td><td>done</td><td>#24, #25, #26</td></tr>
+<tr><td>M4 MCP (stdio)</td><td>done</td><td>#27</td></tr><tr><td>M5 server mode</td><td>done except hosted MCP tools, Docker image and compose, proxy example, operator backup notes</td><td>#28</td></tr>
+<tr><td>M6 reviews and phone, M7 performance, M8 move blueprint in</td><td>not started</td><td></td></tr></table>
+<p>The real layout differs from the tree above: frame comparison lives in <code>src/core/compare/</code> (not <code>diff</code>), the viewer in <code>src/web/</code>, the fixture builder in <code>src/core/fixture/</code>; there is no <code>src/core/reviews/</code>, Dockerfile, compose file or Caddyfile yet.</p>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2230}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

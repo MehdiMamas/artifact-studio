@@ -1047,7 +1047,7 @@
    "x": 2840,
    "y": 4330,
    "w": 1280,
-   "h": 800,
+   "h": 940,
    "title": "E · UML deployment diagram",
    "page": "v2"
   },
@@ -1143,7 +1143,7 @@
    "x": 5920,
    "y": 5450,
    "w": 1400,
-   "h": 2260,
+   "h": 2820,
    "title": "F · HTTP API contracts",
    "page": "v2"
   },
@@ -1151,7 +1151,7 @@
    "x": 7400,
    "y": 5450,
    "w": 1400,
-   "h": 2330,
+   "h": 2660,
    "title": "F · MCP tool contracts",
    "page": "v2"
   },
@@ -1159,7 +1159,7 @@
    "x": 8880,
    "y": 5450,
    "w": 1400,
-   "h": 1870,
+   "h": 2200,
    "title": "F · Errors, events and observability",
    "page": "v2"
   },
@@ -1167,7 +1167,7 @@
    "x": 10360,
    "y": 5450,
    "w": 1400,
-   "h": 2100,
+   "h": 2430,
    "title": "E · Security and threat model",
    "page": "v2"
   },
@@ -1231,7 +1231,7 @@
    "x": 2960,
    "y": 9690,
    "w": 1400,
-   "h": 1900,
+   "h": 2230,
    "title": "G · Roadmap, milestones, acceptance",
    "page": "v2"
   },
@@ -1255,7 +1255,7 @@
    "x": 7280,
    "y": 9690,
    "w": 1280,
-   "h": 1150,
+   "h": 1670,
    "title": "G · Deploy, operations, cost",
    "page": "v2"
   },
@@ -1263,7 +1263,7 @@
    "x": 8640,
    "y": 9690,
    "w": 1280,
-   "h": 1040,
+   "h": 1340,
    "title": "Open questions and risks",
    "page": "v2"
   },
@@ -1678,6 +1678,22 @@
    "title": "Phone · Comment and approve",
    "page": "v2",
    "is_interactive": true
+  },
+  "v2-Appendix.dc.html": {
+   "x": 0,
+   "y": 18400,
+   "w": 1400,
+   "h": 3850,
+   "title": "Appendix from the repo",
+   "page": "v2"
+  },
+  "v2-AppendixData.dc.html": {
+   "x": 1480,
+   "y": 18400,
+   "w": 1400,
+   "h": 7100,
+   "title": "Appendix part 2",
+   "page": "v2"
   }
  },
  "order": [
@@ -1874,7 +1890,9 @@
   "v1-ScreenMobileFrames.dc.html",
   "v1-ScreenMobileChanges.dc.html",
   "v1-ScreenMobileSlider.dc.html",
-  "v1-ScreenMobileComment.dc.html"
+  "v1-ScreenMobileComment.dc.html",
+  "v2-Appendix.dc.html",
+  "v2-AppendixData.dc.html"
  ],
  "notes": [],
  "designSystems": []

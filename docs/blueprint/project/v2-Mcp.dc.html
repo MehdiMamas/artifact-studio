@@ -139,9 +139,14 @@ pre b{font-weight:400;color:var(--dg-muted)}
 <p>Screenshots default to 1,568 px on the long side so a vision model reads them without downscaling; <code>crop</code> with <code>scale: 3</code> is the way to read small text. One call returns at most 2 images and 1 MB of text. Lists page with <code>limit</code> and <code>offset</code>. Tools are safe to repeat: same arguments at the same SHA return the same result. Rendering triggered by a tool uses the same queue and cache as the viewer. Which SDK line the server uses (1.x or 2.x) is settled by the M4 spike; these contracts do not depend on it.</p>
 </div>
 </div>
+<h2 style="margin-top:36px">As built at 0abf5d1 · tools and errors in the code</h2><p>Read from the code by <a href="v2-Appendix.dc.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Topic</th><th>As built</th></tr>
+<tr><td>Tools</td><td>13, all read-only (appendix section 7).</td></tr>
+<tr><td>Transports</td><td><code>studio mcp [dir] [--port N] [--data D]</code> speaks MCP over stdio and also starts the local viewer server on 127.0.0.1 (default port 7420; a free port if that is busy) so links from <code>get_link</code> open; stdout carries only the protocol, logs go to stderr. Server mode <code>POST /mcp</code> answers 501 until the hosted tools are wired.</td></tr>
+<tr><td>Tool error codes</td><td><code>ARTIFACT_NOT_FOUND</code>, <code>FRAME_NOT_FOUND</code>, <code>PAGE_NOT_FOUND</code>, <code>PROJECT_NOT_FOUND</code>, <code>REF_NOT_FOUND</code>, <code>MANIFEST_INVALID</code>, <code>INVALID_ARGUMENT</code>, <code>NOT_COMMITTED</code>, <code>RENDER_FAILED</code>, <code>RENDER_PENDING</code>, <code>TOO_LARGE</code>, <code>INTERNAL</code>. There is no <code>RATE_LIMITED</code> yet.</td></tr>
+<tr><td>Agent tokens</td><td>Prefix <code>ast_</code>, valid 90 days, created and revoked through <code>/api/tokens</code> (server mode).</td></tr></table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2330}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2660}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

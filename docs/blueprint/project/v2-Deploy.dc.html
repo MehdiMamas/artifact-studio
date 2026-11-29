@@ -69,9 +69,17 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <h2>If hosting comes back</h2>
 <p>Only if the owner decides so: it must be free and live under <code>mehdimamas.dev</code>. That domain's DNS is at Google today, not at Cloudflare, so a Cloudflare setup would first need the DNS moved. Not planned.</p></div></div>
 
+<h2 style="margin-top:36px">As built at 0abf5d1 · what exists today</h2><p>Read from the code by <a href="v2-Appendix.dc.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Topic</th><th>As built</th></tr>
+<tr><td>Run commands</td><td>Local: <code>npm run studio -- serve [dir] [--port N] [--data D]</code> (port 7420; data in <code>~/.artifact-studio/&lt;folder&gt;-&lt;8 hex of the path's sha1&gt;</code>). Server mode: <code>npm run studio -- server [--port N] [--host H] [--data D]</code> (port 7420, host 127.0.0.1, data <code>STUDIO_DATA</code> or <code>~/.artifact-studio/server</code>). The viewer needs <code>npm run build</code> first (<code>dist/web</code>).</td></tr>
+<tr><td>Not built yet</td><td>The repository has no Dockerfile, compose file or Caddyfile, no <code>studio.db.pre-vX.Y.Z</code> copy, no disk-percent thresholds and no <code>store_full</code> error. Every Docker, proxy, backup-copy and disk-pressure statement above is planned.</td></tr>
+<tr><td>Registering the GitHub App</td><td><code>deploy/register-app.html</code> runs from a file in the browser. It takes the public address, builds the manifest from <code>deploy/app-manifest.json</code> with <code>redirect_url = &lt;address&gt;/github-app-created</code> and <code>callback_urls = [&lt;address&gt;/auth/github/callback]</code>, and posts it to github.com (or an organisation's settings page). The hook block is added only when the webhooks box is ticked, because GitHub rejects any non-public hook URL even when inactive; a local App therefore has no hook and the server polls. GitHub then redirects to a page that does not exist; the operator copies the <code>code</code> from the address bar and exchanges it once (valid one hour) at <code>POST https://api.github.com/app-manifests/&lt;code&gt;/conversions</code>; the steps are in <code>deploy/README.md</code>.</td></tr>
+<tr><td>Secrets and settings</td><td>Fifteen environment variables, appendix section 6; a secret may be given as <code>NAME_FILE</code>. <code>STUDIO_TOKEN_KEY</code> is 32 bytes (64 hex characters or base64).</td></tr>
+<tr><td>Polling</td><td>Each connected repository is fetched every 60 s; with webhooks on, also every 6 hours as a safety net.</td></tr>
+<tr><td>Health and logs</td><td><code>/healthz</code> answers <code>{ "ok": true }</code>; no log output (see Errors).</td></tr>
+<tr><td>Clean-up</td><td><code>studio gc --data D [--json]</code> removes unreferenced renders, store files and finished jobs; finished jobs are kept 7 days and unreferenced files get a 1 hour grace period.</td></tr></table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1150}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1670}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

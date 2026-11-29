@@ -124,9 +124,17 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <p style="margin-top:8px">Events carry ids; the browser reconnects with <code>Last-Event-ID</code> and the server replays up to the last 500 events per repository kept in memory. After a longer gap the viewer refetches the snapshot. A comment line is sent every 25 s to keep proxies from closing the stream.</p>
 </div>
 </div>
+<h2 style="margin-top:36px">As built at 0abf5d1 · what the server really answers</h2><p>Read from the code by <a href="v2-Appendix.dc.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Topic</th><th>As built</th></tr>
+<tr><td>Routes</td><td>32 in total (appendix section 1). Local mode serves the viewer API under <code>/api/repos/:owner/:repo/...</code> plus <code>GET /api/local</code>, <code>GET /local/a/:artifact/*</code>, <code>GET /img/:repoId/:hash</code>, <code>/branches</code>, <code>/compare</code>, <code>/source-diff</code>, <code>/commits</code> and <code>frames/:frameId/snapshot|source</code>. Server mode adds <code>/auth/github/start|callback</code>, <code>POST /auth/signout</code>, <code>/api/me</code>, <code>/api/installations</code>, <code>/api/repos</code> (GET, POST, DELETE by id), <code>/api/tokens</code> (GET, POST, DELETE), <code>POST /mcp</code>, <code>POST /webhooks/github</code> and <code>GET /healthz</code>. A route above that is not in that table is planned, not built.</td></tr>
+<tr><td>Error body</td><td>Local mode <code>{ error: "&lt;id&gt;", message }</code> (ids such as <code>invalid_artifact</code>, <code>too_large</code>, <code>forbidden</code>); server mode <code>{ error: "&lt;CODE&gt;", code, message }</code> with upper-case codes. The nested shape with <code>hint</code>, <code>details</code> and <code>requestId</code> is not built for HTTP.</td></tr>
+<tr><td>Limits</td><td>Request body 1 MB (Fastify <code>bodyLimit</code>); a source file over 2 MB answers 413 <code>too_large</code>.</td></tr>
+<tr><td>Local guards</td><td>A Host header that is not loopback answers 403; a POST with a foreign Origin answers 403; the repository owner in the path must be <code>local</code>.</td></tr>
+<tr><td>Server guards</td><td>Host must be the public URL's host, <code>127.0.0.1</code> or <code>localhost</code>, else 421 <code>BAD_HOST</code>; cookie <code>__Host-studio</code>; state-changing calls need header <code>x-studio-csrf</code> (else 403 <code>CSRF</code>); agents send <code>Authorization: Bearer ast_...</code>.</td></tr>
+<tr><td>Health</td><td><code>GET /healthz</code> answers <code>{ "ok": true }</code> only; queue depth and engine version are planned.</td></tr>
+<tr><td>Hosted MCP</td><td><code>POST /mcp</code> authenticates, then answers 501 <code>NOT_IMPLEMENTED</code> ("Hosted MCP tools are not wired yet").</td></tr></table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2260}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2820}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};

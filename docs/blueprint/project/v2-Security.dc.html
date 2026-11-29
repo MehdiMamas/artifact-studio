@@ -85,9 +85,17 @@ td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top
 <p>No audit log screen (the server log has who did what). No organisation-level roles or single sign-on. No external penetration test is planned before server mode has a second user; the checks in the "Proved by" column are ours.</p>
 </div>
 </div>
+<h2 style="margin-top:36px">As built at 0abf5d1 · values in the code</h2><p>Read from the code by <a href="v2-Appendix.dc.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Setting</th><th>Value</th></tr>
+<tr><td>Session cookie</td><td><code>__Host-studio</code>; idle expiry 30 days, absolute expiry 90 days.</td></tr>
+<tr><td>Access check</td><td>Cached 60 s; an uninstalled App removes access at the next check.</td></tr>
+<tr><td>Disconnected repository</td><td>Purged after 30 days.</td></tr>
+<tr><td>Agent tokens</td><td><code>ast_</code> prefix, 90 days.</td></tr>
+<tr><td>CSRF header</td><td><code>x-studio-csrf</code> on state-changing requests.</td></tr>
+<tr><td>Webhook</td><td>Signature checked (401 <code>BAD_SIGNATURE</code>); a missing delivery id is 400 <code>NO_DELIVERY</code>.</td></tr>
+<tr><td>Stored GitHub tokens</td><td>Sealed with <code>STUDIO_TOKEN_KEY</code> (32 bytes).</td></tr></table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2100}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2430}}'>
 class Component extends DCLogic {
 renderVals() {
 return {};
