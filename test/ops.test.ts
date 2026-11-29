@@ -44,6 +44,7 @@ describe("disk pressure", () => {
     const full = await until(s, (f) => f.every((x) => x.render.status === "failed"));
     expect(full.map((x) => x.render.reason)).toEqual(full.map(() => "store_full"));
     used = 0.5;
+    expect((await snap(s)).map((x) => [x.render.status, x.render.reason])).toEqual(full.map(() => ["queued", undefined])); // not failed once space is free
     const ids = full.map((x) => x.id);
     await render(s, { frames: ids }); // an explicit retry of exactly those frames
     const after = await until(s, (f) => f.every((x) => x.render.status === "ok"));
@@ -92,54 +93,41 @@ describe("local mode collects garbage on its own", () => {
 });
 
 describe("gc by last opened", () => {
-  it("drops renders not opened for 30 days, keeps the frame, and under pressure evicts the least recently opened first", async () => {
-    const t = fresh("gc");
+  const rendered = async (name: string) => {
+    const t = fresh(name);
     const s = await buildApp({ ...t, disk: () => 0.5 });
     await render(s, { priority: "viewport" });
     await until(s, (f) => f.every((x) => x.render.status === "ok"));
     await s.close();
-    const db = openDb(join(t.data, "studio.db"));
-    try {
-      const cs = new ContentStore(join(t.data, "store"));
-      const keys = (db.prepare("SELECT renderKey FROM renders").all() as { renderKey: string }[]).map((r) => r.renderKey);
-      expect(keys.length).toBeGreaterThanOrEqual(3);
-      const day = 86400;
-      const t0 = Math.floor(Date.now() / 1000);
-      keys.forEach((k, i) => db.prepare("UPDATE renders SET openedAt = ? WHERE renderKey = ?").run(i === 0 ? t0 - 31 * day : t0 - (keys.length - i) * 60, k));
-      const frames = (db.prepare("SELECT COUNT(*) AS n FROM snapshot_frames").get() as { n: number }).n;
-      expect(gc(db, cs).renders).toBe(1);
-      expect((db.prepare("SELECT renderKey FROM renders WHERE renderKey = ?").get(keys[0]!))).toBeUndefined();
-      expect((db.prepare("SELECT COUNT(*) AS n FROM snapshot_frames").get() as { n: number }).n).toBe(frames);
+    return { db: openDb(join(t.data, "studio.db")), cs: new ContentStore(join(t.data, "store")) };
+  };
+  const count = (db: ReturnType<typeof openDb>, table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 
-      const left = () => (db.prepare("SELECT COUNT(*) AS n FROM renders").get() as { n: number }).n;
-      const old = new Date(Date.now() - 2 * 3600_000);
-      for (const f of cs.list()) utimesSync(f.file, old, old);
-      gc(db, cs, Date.now(), () => (left() > keys.length - 2 ? 0.85 : 0.5), 1); // one at a time until two are gone in all (the stale one counts)
-      expect(db.prepare("SELECT renderKey FROM renders ORDER BY openedAt").all().map((r) => (r as { renderKey: string }).renderKey)).toEqual(keys.slice(2));
+  it("drops a render not opened for 30 days only from 90% disk use, keeps its frame and the other renders", async () => {
+    const { db, cs } = await rendered("gc-stale");
+    try {
+      const keys = (db.prepare("SELECT renderKey FROM renders").all() as { renderKey: string }[]).map((r) => r.renderKey);
+      expect(keys.length).toBeGreaterThanOrEqual(2);
+      db.prepare("UPDATE renders SET openedAt = ? WHERE renderKey = ?").run(Math.floor(Date.now() / 1000) - 31 * 86400, keys[0]!);
+      const frames = count(db, "snapshot_frames");
+      expect(gc(db, cs, Date.now(), () => 0.85).renders).toBe(0);
+      expect(gc(db, cs, Date.now(), () => 0.9).renders).toBe(1);
+      expect(db.prepare("SELECT renderKey FROM renders WHERE renderKey = ?").get(keys[0]!)).toBeUndefined();
+      expect(count(db, "renders")).toBe(keys.length - 1);
+      expect(count(db, "snapshot_frames")).toBe(frames);
     } finally {
       db.close();
     }
   });
 
-  it("when the disk stays full of other things the cache is not wiped: nothing freed keeps the renders, and at most half the store goes", async () => {
-    const t = fresh("evict-cap");
-    const s = await buildApp({ ...t, disk: () => 0.5 });
-    await render(s, { priority: "viewport" });
-    await until(s, (f) => f.every((x) => x.render.status === "ok"));
-    await s.close();
-    const db = openDb(join(t.data, "studio.db"));
+  it("never empties the cache because the disk is full: recently opened renders and their files stay", async () => {
+    const { db, cs } = await rendered("gc-full");
     try {
-      const cs = new ContentStore(join(t.data, "store"));
-      const n = () => (db.prepare("SELECT COUNT(*) AS n FROM renders").get() as { n: number }).n;
-      const before = n();
-      gc(db, cs, Date.now(), () => 0.85, 1000); // files are younger than the grace period: a round frees no bytes
-      expect(n()).toBe(before);
       const old = new Date(Date.now() - 2 * 3600_000);
-      const total = [...cs.list()].reduce((a, f) => a + f.size, 0);
       for (const f of cs.list()) utimesSync(f.file, old, old);
-      const freed = gc(db, cs, Date.now(), () => 0.85, 1).bytes; // used() never drops
-      expect(n()).toBeGreaterThan(0);
-      expect(freed).toBeLessThan(total);
+      const before = [count(db, "renders"), [...cs.list()].length];
+      for (let i = 0; i < 2; i++) gc(db, cs, Date.now(), () => 0.99);
+      expect([count(db, "renders"), [...cs.list()].length]).toEqual(before);
     } finally {
       db.close();
     }
@@ -161,6 +149,8 @@ describe("redact", () => {
     for (const t of ["invalid token signature", "Bearer tokens are not accepted here", "the token expired yesterday", "missing token parameter"]) expect(redact(t)).toBe(t);
     expect(redact("fetch https://h/x?token=abcd1234efgh&y=1")).toBe("fetch https://h/x?token=***&y=1");
     expect(redact("sent token a1b2c3d4e5f6a7b8c9d0e1f2")).toBe("sent token ***");
+    expect(redact("GET /cb?access_token=gho_x1y2z3w4&a=1")).toBe("GET /cb?access_token=***&a=1");
+    expect(redact("https://h/r?refresh_token=ghr_abcdefgh12 failed")).toBe("https://h/r?refresh_token=*** failed");
   });
 
   it("a 4xx whose message carries a token is answered without it", async () => {

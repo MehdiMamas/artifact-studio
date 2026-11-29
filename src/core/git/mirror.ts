@@ -18,7 +18,7 @@ const SECRETS: [RegExp, string][] = [
   [/(extraheader=)Authorization:\s*Basic\s+[^\s"']+/gi, "$1***"],
   [/(Authorization:\s*)(Basic|Bearer|token)\s+[A-Za-z0-9+/=_.~-]+/gi, "$1$2 ***"],
   // Only a token-shaped value (token=..., or 20+ characters with a digit), so prose like "invalid token signature" stays readable.
-  [/\b(token=)[^\s"'&]{8,}/gi, "$1***"],
+  [/(token=)[^\s"'&]{8,}/gi, "$1***"],
   [/\b(Bearer|token)\s+(?=[A-Za-z0-9_.~+/=-]*\d)[A-Za-z0-9_.~+/=-]{20,}/gi, "$1 ***"],
   [/(extraheader=)[^\s"']*/gi, "$1***"],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "***"],

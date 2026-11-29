@@ -12,6 +12,7 @@ import { planRender } from "../core/render/jobs.ts";
 import { Renderer } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { buildApp } from "../server/app.ts";
+import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
@@ -46,7 +47,7 @@ if (cmd === "gc") {
   }
   const db = openDb(join(data, "studio.db"));
   try {
-    const r = gc(db, new ContentStore(join(data, "store")));
+    const r = gc(db, new ContentStore(join(data, "store")), Date.now(), () => diskUsed(data));
     console.log(values.json ? JSON.stringify(r) : `removed ${r.renders} render(s), ${r.files} store file(s) (${(r.bytes / 1e6).toFixed(1)} MB), ${r.jobs} finished job(s)`);
   } finally {
     db.close();
