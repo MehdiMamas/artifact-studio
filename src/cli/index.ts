@@ -12,8 +12,9 @@ import { planRender } from "../core/render/jobs.ts";
 import { Renderer } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { buildApp } from "../server/app.ts";
+import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>]\n       studio mcp [path] [--port <N>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -52,7 +53,7 @@ if (cmd === "gc") {
   process.exit(0);
 }
 
-if (cmd === "serve") {
+if (cmd === "serve" || cmd === "mcp") {
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: "string" }, data: { type: "string" } } });
   const dir = resolve(positionals[0] ?? ".");
   const port = Number(values.port ?? 7420);
@@ -65,6 +66,24 @@ if (cmd === "serve") {
   mkdirSync(data, { recursive: true });
   const webDir = join(import.meta.dirname, "../../dist/web");
   if (!existsSync(webDir)) console.error("studio: warning: the viewer is not built (dist/web is missing), so only the API answers; run npm run build.");
+  if (cmd === "mcp") {
+    // MCP over stdio: stdout carries the protocol, so everything else goes to stderr. The same app serves the links get_link
+    // gives. shortcut: serve and mcp on one folder at once would be two writers on one database; run one of them.
+    const { serveStdio } = await import("@modelcontextprotocol/server/stdio");
+    let origin = "";
+    const mcp = await createStudioMcp({ dir, data, webDir, origin: () => origin });
+    const listen = (p: number) => mcp.studio.app.listen({ host: "127.0.0.1", port: p });
+    await listen(port).catch(() => listen(0)); // the port is busy (a serve elsewhere): links still work from a free one
+    const a = mcp.studio.app.server.address();
+    origin = `http://127.0.0.1:${typeof a === "object" && a ? a.port : port}`;
+    console.error(`studio: MCP on stdio for ${dir}; links at ${origin}`);
+    await serveStdio(mcp.make);
+    const stop = () => void mcp.close().then(() => process.exit(0));
+    process.stdin.on("end", stop);
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
+    await new Promise(() => {});
+  }
   const { app, close } = await buildApp({ dir, data, webDir });
   await app.listen({ host: "127.0.0.1", port });
   const addr = app.server.address();
