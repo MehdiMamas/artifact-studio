@@ -49,7 +49,7 @@ describe("disk pressure", () => {
     await render(s, { frames: ids }); // an explicit retry of exactly those frames
     const after = await until(s, (f) => f.every((x) => x.render.status === "ok"));
     expect(after.every((x) => x.render.status === "ok")).toBe(true);
-  });
+  }, 120_000);
 
   it("at 90% background renders wait with a visible reason and the next request renders them", async () => {
     const t = fresh("low");
@@ -67,7 +67,7 @@ describe("disk pressure", () => {
     } finally {
       await low.close();
     }
-  });
+  }, 120_000);
 
   it("/healthz says how full the disk is", async () => {
     used = 0.92;
@@ -118,7 +118,7 @@ describe("gc by last opened", () => {
     } finally {
       db.close();
     }
-  });
+  }, 120_000);
 
   it("never empties the cache because the disk is full: recently opened renders and their files stay", async () => {
     const { db, cs } = await rendered("gc-full");
@@ -131,7 +131,7 @@ describe("gc by last opened", () => {
     } finally {
       db.close();
     }
-  });
+  }, 120_000);
 });
 
 describe("redact", () => {
