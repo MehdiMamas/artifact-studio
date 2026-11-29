@@ -112,8 +112,10 @@ export function convert(srcDir: string, outDir: string, artifactId = "artifact-s
   // The out folder is wiped below: only an earlier output (it holds artifact.json) or an empty folder may be replaced.
   if (existsSync(outDir) && readdirSync(outDir).length && !existsSync(join(outDir, "artifact.json"))) throw new Error(`${outDir} is not empty and holds no artifact.json; give a new folder`);
   const canvas = JSON.parse(readFileSync(join(srcDir, "canvas.json"), "utf8")) as Canvas;
-  for (const [k, b] of Object.entries(canvas.boards))
-    if (![b.x, b.y, b.w, b.h].every(Number.isFinite) || typeof b.title !== "string" || typeof b.page !== "string") throw new Error(`canvas.json board ${k}: needs numeric x, y, w, h and string title, page`);
+  for (const [k, b] of Object.entries(canvas.boards)) {
+    b.title ??= k.replace(/\.dc\.html$/, ""); // a board may have no title; its file name stands in
+    if (![b.x, b.y, b.w, b.h].every(Number.isFinite) || typeof b.title !== "string" || typeof b.page !== "string") throw new Error(`canvas.json board ${k}: needs numeric x, y, w, h and a string page`);
+  }
   const fontFile = (pkg: string, w: number) => join(import.meta.dirname, "../node_modules/@fontsource", pkg, "files", `${pkg}-latin-${w}-normal.woff2`);
   for (const [pkg, , weights] of FONTS) for (const w of weights) if (!existsSync(fontFile(pkg, w))) throw new Error(`missing ${fontFile(pkg, w)}; run npm ci first (nothing was deleted)`);
   rmSync(outDir, { recursive: true, force: true });
