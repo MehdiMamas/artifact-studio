@@ -25,7 +25,7 @@ td:first-child{font:12px/1.5 var(--font-mono);white-space:nowrap}
 pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
 </style>
 </helmet>
-<div data-page="v1" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="in-progress" style="width:1400px;min-height:1870px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<div data-page="v1" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="superseded" data-superseded-by="v2" style="position:relative;width:1400px;min-height:1870px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><a data-banner="superseded" href="v2-Errors.dc.html" style="position:absolute;top:0;right:0;z-index:9999;box-sizing:border-box;padding:3px 10px;background:#FFF4D6;color:#8A5A00;border:1px solid #8A5A00;border-radius:0 0 0 6px;font:600 11px/1.4 'IBM Plex Mono',ui-monospace,monospace;text-decoration:underline">Superseded by v2 → newer board</a>
 <p class="k">F · Error model · v1 · created 2026-11-28 · updated 2026-11-28</p>
 <h1>Errors: one shape, one code list, one screen each</h1>
 <p style="max-width:1180px">Three rules. A failure is as small as it can be: one bad frame never hides the other 111, one bad page never hides the artifact. Every failure the user can meet has a designed screen or banner with a next step. Nothing is retried silently for ever: each retry has a count, and the last failure is shown with the exact reason.</p>
