@@ -1,6 +1,6 @@
 // Source-only checks on one frame file: V012, V013, V014, V016, V017.
 // HTML and SVG are parsed with parse5 (WHATWG parser), so the scan sees the same tree and decoded attributes a browser does.
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, type Stats, statSync } from "node:fs";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 import { parse } from "parse5";
 import type { DefaultTreeAdapterMap } from "parse5";
@@ -26,6 +26,26 @@ export const realRoots = new Map<string, string>();
 
 /** True when the real path of p (links resolved) is inside the real artifact root. */
 export function realInside(root: string, p: string): boolean {
+  // validate() and scanFrame() both ask about every frame file; during one validate() run (synchronous) the answer is kept, never across runs.
+  const known = realMemo.map;
+  if (!known) return realInsideUncached(root, p);
+  const key = `${root}\0${p}`;
+  let ok = known.get(key);
+  if (ok === undefined) known.set(key, (ok = realInsideUncached(root, p)));
+  return ok;
+}
+export const realMemo: { map?: Map<string, boolean>; stats?: Map<string, Stats | undefined> } = {};
+
+/** stat of a path, or undefined when it is missing; kept for the length of one validate() run, like realInside. */
+function statOf(p: string): Stats | undefined {
+  const known = realMemo.stats;
+  if (known?.has(p)) return known.get(p);
+  const st = statSync(p, { throwIfNoEntry: false });
+  known?.set(p, st);
+  return st;
+}
+
+function realInsideUncached(root: string, p: string): boolean {
   try {
     // .native is one system call; the JS version lstats every path part, which made 1,000 frames take 3 s on Windows.
     let rr = realRoots.get(root);
@@ -162,7 +182,8 @@ export function scanFrame(opts: {
     }
     const target = resolve(dirname(from), rel);
     if (!inside(target)) return hit("V014", `Path "${u}" resolves outside the artifact root; keep files inside it.`);
-    if (!existsSync(target) || statSync(target).isDirectory())
+    const st = statOf(target);
+    if (!st || st.isDirectory())
       return hit("V016", `"${u}" points to a file that does not exist; add the file or fix the path.`);
     if (!realInside(root, target)) return hit("V014", `Path "${u}" resolves outside the artifact root through a link; keep files inside it.`);
     if (r.link) {
@@ -171,7 +192,7 @@ export function scanFrame(opts: {
     }
     if (assets.has(target)) return;
     assets.add(target);
-    if (statSync(target).size > ASSET_MAX) return hit("V017", `Asset "${u}" is over 10 MB; shrink it.`);
+    if (st.size > ASSET_MAX) return hit("V017", `Asset "${u}" is over 10 MB; shrink it.`);
     if (extname(target).toLowerCase() === ".css" && !seenCss.has(target)) {
       seenCss.add(target);
       const css = readFileSync(target, "utf8");

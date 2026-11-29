@@ -22,7 +22,7 @@ const wire = (i: number, w: number, h: number) => {
 };
 
 /** Marks every frame of the folder as rendered (or only those for which `only(index)` is true). Returns how many it faked. */
-export async function seedStub(dir: string, data: string, only: (i: number) => boolean = () => true): Promise<number> {
+export async function seedStub(dir: string, data: string, only: (i: number) => boolean = () => true, salt = 0): Promise<number> {
   const root = resolve(dir);
   const db = openDb(join(data, "studio.db"));
   const cs = new ContentStore(join(data, "store"));
@@ -36,7 +36,7 @@ export async function seedStub(dir: string, data: string, only: (i: number) => b
       jobs.slice(b, b + 20).map(async (_, k) => {
         const i = b + k;
         if (!only(i)) return;
-        const at = async (w: number) => cs.put(await wire(i, w, Math.round(w * 0.65)));
+        const at = async (w: number) => cs.put(await wire(i + salt, w, Math.round(w * 0.65)));
         imgs.set(i, { thumb: await at(256), png1x: await at(640), png: await at(1280) });
       }),
     );

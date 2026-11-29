@@ -1,0 +1,251 @@
+{
+  "rows": {
+    "1": {
+      "10": {
+        "value": 581.4,
+        "note": "median 530 ms, max 582 ms"
+      },
+      "100": {
+        "value": 584.1,
+        "note": "median 518 ms, max 597 ms"
+      },
+      "500": {
+        "value": 617.1,
+        "note": "median 596 ms, max 629 ms"
+      },
+      "1000": {
+        "value": 731.1,
+        "note": "median 683 ms, max 797 ms"
+      },
+      "5000": {
+        "value": 1573.6,
+        "note": "median 1449 ms, max 1629 ms"
+      }
+    },
+    "2": {
+      "10": {
+        "value": 1.329,
+        "note": "4 kB raw, all frames rendered"
+      },
+      "100": {
+        "value": 9.25,
+        "note": "32 kB raw, all frames rendered"
+      },
+      "500": {
+        "value": 44.383,
+        "note": "157 kB raw, all frames rendered"
+      },
+      "1000": {
+        "value": 88.058,
+        "note": "315 kB raw, all frames rendered"
+      },
+      "5000": {
+        "value": 438.301,
+        "note": "1582 kB raw, all frames rendered"
+      }
+    },
+    "3": {
+      "10": {
+        "value": 60.006,
+        "note": "0 of 1111 frames over 33 ms, p95 16.7 ms"
+      },
+      "100": {
+        "value": 60.006,
+        "note": "0 of 744 frames over 33 ms, p95 16.7 ms"
+      },
+      "500": {
+        "value": 60.006,
+        "note": "7 of 765 frames over 33 ms, p95 16.7 ms"
+      },
+      "1000": {
+        "value": 60.006,
+        "note": "1 of 622 frames over 33 ms, p95 16.7 ms"
+      },
+      "5000": {
+        "value": 60.006,
+        "note": "0 of 654 frames over 33 ms, p95 16.7 ms"
+      }
+    },
+    "4": {
+      "10": {
+        "value": 8
+      },
+      "100": {
+        "value": 82
+      },
+      "500": {
+        "value": 94
+      },
+      "1000": {
+        "value": 100
+      },
+      "5000": {
+        "value": 94
+      }
+    },
+    "5": {
+      "10": {
+        "value": 3.991,
+        "note": "JS heap only (measureUserAgentSpecificMemory unavailable) after a 60 s tour"
+      },
+      "100": {
+        "value": 4.395,
+        "note": "JS heap only (measureUserAgentSpecificMemory unavailable) after a 60 s tour"
+      },
+      "500": {
+        "value": 4.789,
+        "note": "JS heap only (measureUserAgentSpecificMemory unavailable) after a 60 s tour"
+      },
+      "1000": {
+        "value": 4.9,
+        "note": "JS heap only (measureUserAgentSpecificMemory unavailable) after a 60 s tour"
+      },
+      "5000": {
+        "value": 5.925,
+        "note": "JS heap only (measureUserAgentSpecificMemory unavailable) after a 60 s tour"
+      }
+    },
+    "6": {
+      "10": {
+        "value": 1.94,
+        "note": "10 frames, real renderer"
+      },
+      "100": {
+        "value": 15.999,
+        "note": "100 frames, real renderer"
+      },
+      "500": {
+        "value": 74.279,
+        "note": "500 frames, real renderer"
+      },
+      "1000": {
+        "value": 163.467,
+        "note": "1000 frames, real renderer"
+      },
+      "5000": {
+        "value": 822.69,
+        "note": "5000 frames, real renderer"
+      }
+    },
+    "7": {
+      "10": {
+        "value": 1.201,
+        "note": "5 frames at viewport priority while the rest is queued"
+      },
+      "100": {
+        "value": 5.21,
+        "note": "30 frames at viewport priority while the rest is queued"
+      },
+      "500": {
+        "value": 5.211,
+        "note": "30 frames at viewport priority while the rest is queued"
+      },
+      "1000": {
+        "value": 5.378,
+        "note": "30 frames at viewport priority while the rest is queued"
+      },
+      "5000": {
+        "value": 5.491,
+        "note": "30 frames at viewport priority while the rest is queued"
+      }
+    },
+    "8": {
+      "10": {
+        "value": 1.822,
+        "note": "render leg only: the webhook-to-plan leg and auto-render on push are not built, see report"
+      },
+      "100": {
+        "value": 3.432,
+        "note": "render leg only: the webhook-to-plan leg and auto-render on push are not built, see report"
+      },
+      "500": {
+        "value": 3.63,
+        "note": "render leg only: the webhook-to-plan leg and auto-render on push are not built, see report"
+      },
+      "1000": {
+        "value": 3.978,
+        "note": "render leg only: the webhook-to-plan leg and auto-render on push are not built, see report"
+      },
+      "5000": {
+        "value": 7.365,
+        "note": "render leg only: the webhook-to-plan leg and auto-render on push are not built, see report"
+      }
+    },
+    "9": {
+      "10": {
+        "value": 0.529,
+        "note": "status complete, summary {\"added\":0,\"removed\":0,\"modified\":1,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"failed"
+      },
+      "100": {
+        "value": 0.839,
+        "note": "status complete, summary {\"added\":0,\"removed\":0,\"modified\":10,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"faile"
+      },
+      "500": {
+        "value": 2.006,
+        "note": "status complete, summary {\"added\":0,\"removed\":0,\"modified\":50,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"faile"
+      },
+      "1000": {
+        "value": 2.992,
+        "note": "status complete, summary {\"added\":0,\"removed\":0,\"modified\":100,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"fail"
+      },
+      "5000": {
+        "value": 13.962,
+        "note": "status complete, summary {\"added\":0,\"removed\":0,\"modified\":500,\"resized\":0,\"moved\":0,\"sourceOnly\":0,\"fail"
+      }
+    },
+    "10": {
+      "10": {
+        "value": 0,
+        "note": "Layout events 0, frames over 17.5 ms 0; scripts/e3.ts, independent of frame count"
+      },
+      "100": {
+        "value": 0,
+        "note": "Layout events 0, frames over 17.5 ms 0; scripts/e3.ts, independent of frame count"
+      },
+      "500": {
+        "value": 0,
+        "note": "Layout events 0, frames over 17.5 ms 0; scripts/e3.ts, independent of frame count"
+      },
+      "1000": {
+        "value": 0,
+        "note": "Layout events 0, frames over 17.5 ms 0; scripts/e3.ts, independent of frame count"
+      },
+      "5000": {
+        "value": 0,
+        "note": "Layout events 0, frames over 17.5 ms 0; scripts/e3.ts, independent of frame count"
+      }
+    },
+    "11": {
+      "10": {
+        "value": 0.4,
+        "note": "45 queries, max 0.4 ms"
+      },
+      "100": {
+        "value": 1,
+        "note": "45 queries, max 1.0 ms"
+      },
+      "500": {
+        "value": 3.9,
+        "note": "45 queries, max 4.1 ms"
+      },
+      "1000": {
+        "value": 8.3,
+        "note": "45 queries, max 9.4 ms"
+      },
+      "5000": {
+        "value": 115.2,
+        "note": "45 queries, max 126.3 ms"
+      }
+    }
+  },
+  "machine": {
+    "date": "2026-11-29",
+    "commit": "37da67a",
+    "cpu": "AMD Ryzen 9 7900X 12-Core Processor",
+    "cores": 24,
+    "ram": 31,
+    "os": "win32 10.0.26300",
+    "node": "24.18.0",
+    "chromium": "159.0.8154.6"
+  }
+}

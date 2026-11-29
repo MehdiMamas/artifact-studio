@@ -120,6 +120,7 @@ function regionsOf(mask: Buffer, width: number, height: number, cell: number, s:
 }
 
 // Pixel stats per pair of PNG hashes, so a poll only computes pairs it has not seen. shortcut: 500 pairs kept, oldest dropped first; a disk cache if pages get very large.
+const DIFF_PARALLEL = 8;
 const statsCache = new Map<string, Pixels>();
 async function statsOf(ha: string, hb: string, pa: Buffer, pb: Buffer, w: number, h: number): Promise<Pixels> {
   const k = `${ha}:${hb}:${w}x${h}`;
@@ -137,14 +138,22 @@ export async function compare(base: SideFrame[], head: SideFrame[], png: (hash: 
   const bs = new Map(head.map((f) => [f.id, f]));
   const ids = [...as.keys()].filter((id) => !bs.has(id)).concat([...bs.keys()]);
   const frames: FrameResult[] = [];
+  // Pixel diffs run a few at a time (sharp decodes off the main thread); results are read back in frame order.
+  const diffs = new Map<string, Pixels>();
+  const todo = ids.filter((id) => needsPixels(as.get(id), bs.get(id)));
+  await Promise.all(
+    Array.from({ length: Math.min(DIFF_PARALLEL, todo.length) }, async () => {
+      for (let id = todo.pop(); id !== undefined; id = todo.pop()) {
+        const [a, b] = [as.get(id)!, bs.get(id)!];
+        const [pa, pb] = [png(a.png!), png(b.png!)];
+        if (pa && pb) diffs.set(id, await statsOf(a.png!, b.png!, pa, pb, a.w, a.h));
+      }
+    }),
+  );
   for (const id of ids) {
     const a = as.get(id);
     const b = bs.get(id);
-    let pixels: Pixels | undefined;
-    if (needsPixels(a, b)) {
-      const [pa, pb] = [png(a!.png!), png(b!.png!)];
-      if (pa && pb) pixels = await statsOf(a!.png!, b!.png!, pa, pb, a!.w, a!.h);
-    }
+    const pixels = diffs.get(id);
     const cls = classify(a, b);
     frames.push({ id, title: (b ?? a)!.title, class: cls, moved: !!a && !!b && (a.x !== b.x || a.y !== b.y), a: a && box(a), b: b && box(b), ...(cls === "modified" && pixels ? { pixels } : {}) });
   }
