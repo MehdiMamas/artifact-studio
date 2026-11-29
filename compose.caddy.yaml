@@ -1,0 +1,24 @@
+# Optional public HTTPS: docker compose -f compose.yaml -f compose.caddy.yaml up -d
+# Set STUDIO_DOMAIN in .env (a name whose DNS points here; ports 80 and 443 open). Caddy gets the certificate itself.
+services:
+  studio:
+    ports: !reset [] # only Caddy is reachable from outside
+  caddy:
+    image: caddy:2
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - studio
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+volumes:
+  caddy-data:

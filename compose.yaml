@@ -1,0 +1,21 @@
+# docker compose up -d   (settings come from .env; copy .env.example first)
+services:
+  studio:
+    build: .
+    image: artifact-studio:local
+    env_file: .env
+    # Private by default; compose.caddy.yaml is the way to a public address.
+    ports:
+      - "${STUDIO_BIND:-127.0.0.1}:${STUDIO_PORT:-7420}:7420"
+    volumes:
+      - studio-data:/data
+    ipc: host # Chromium needs it (Playwright's own advice)
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+volumes:
+  studio-data:

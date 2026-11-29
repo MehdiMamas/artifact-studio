@@ -39,3 +39,23 @@ jobs:
         run: npm run e4
       - name: E8, pixelmatch on 100 pairs of 2880x1800 PNGs
         run: npm run e8
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -t artifact-studio:ci .
+      - name: Smoke test, /healthz reports ok
+        run: |
+          docker run -d --name studio --ipc=host -p 127.0.0.1:7420:7420 \
+            -e GITHUB_APP_ID=1 -e GITHUB_APP_CLIENT_ID=ci -e GITHUB_APP_CLIENT_SECRET=ci -e GITHUB_WEBHOOK_SECRET=ci \
+            -e GITHUB_APP_PRIVATE_KEY=ci -e STUDIO_TOKEN_KEY="$(openssl rand -hex 32)" artifact-studio:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:7420/healthz | grep -q '"ok":true'; then echo "healthz ok"; ok=1; break; fi
+            sleep 2
+          done
+          docker inspect -f '{{.Config.User}}' studio
+          docker logs studio
+          docker rm -f studio
+          [ "${ok:-}" = 1 ]

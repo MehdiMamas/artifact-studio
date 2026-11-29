@@ -1,0 +1,13 @@
+.git
+.github
+.claude
+node_modules
+dist
+docs
+test
+renders
+fixture-*
+.env
+.env.*
+compose*.yaml
+Dockerfile

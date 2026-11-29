@@ -1,0 +1,5 @@
+# Reverse proxy for a public install. STUDIO_DOMAIN comes from .env; STUDIO_PUBLIC_URL must be https://<that name>.
+{$STUDIO_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy studio:7420
+}
