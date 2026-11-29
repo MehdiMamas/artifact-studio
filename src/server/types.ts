@@ -165,6 +165,6 @@ export interface Health {
   ok: boolean;
   engine: string;
   queue?: { queued: number; running: number };
-  /** `used` is the fraction of the data disk in use; state ok < 80%, warn from 80%, low from 90% (background renders wait), full from 95% (new renders fail with store_full). */
-  disk: { used: number; state: "ok" | "warn" | "low" | "full" };
+  /** `used` (left out for signed-out hosted callers) is the fraction of the data disk in use; state ok < 80%, warn from 80%, low from 90% (background renders wait), full from 95% (new renders fail with store_full). */
+  disk: { used?: number; state: "ok" | "warn" | "low" | "full" };
 }

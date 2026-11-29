@@ -207,7 +207,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey! });
       else if (same && r.state === "failed") out.set(j.frame.id, { status: "failed" });
       else if (same && r.state === "store_full") out.set(j.frame.id, { status: "failed", reason: "store_full" });
-      else out.set(j.frame.id, skipped.has(skipKey(j)) ? { status: "queued", reason: "storage_low" } : { status: "queued" });
+      else out.set(j.frame.id, skipped.has(skipKey(j)) && disk() >= 0.9 ? { status: "queued", reason: "storage_low" } : { status: "queued" });
     }
     return out;
   }
@@ -537,6 +537,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     replan: () => (plan = planRender(dir)),
     engine: () => renderer.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),
+    diskFull: () => disk() >= 0.95,
     queue: (j, priority, tree) => enqueueJob(j, priority, tree),
   });
 

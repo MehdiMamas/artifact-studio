@@ -516,10 +516,10 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     return reply.code(202).send();
   });
 
-  app.get("/healthz", async () => {
+  app.get("/healthz", async (req) => {
     const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
     const used = disk();
-    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) } } satisfies Health;
+    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: sessionOf(req) ? { used, state: diskState(used) } : { state: diskState(used) } } satisfies Health;
   });
 
   // ---- background: clone and fetch jobs, poll, purge -------------------------------------------------------------------------------

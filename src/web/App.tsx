@@ -273,7 +273,7 @@ export function App({ repo }: { repo?: Local }) {
           </select>
         )}
         <span className="pick ref" title="Local mode reads the working tree; refs arrive with GitHub mode">Working tree</span>
-        {health && health.disk.state !== "ok" && <span className="chip err" role="status" title={`${Math.round(health.disk.used * 100)}% of the disk is used`}>Storage is nearly full</span>}
+        {health && (health.disk.state === "low" || health.disk.state === "full") && <span className="chip err" role="status" title={health.disk.used === undefined ? undefined : `${Math.round(health.disk.used * 100)}% of the disk is used`}>Storage is nearly full</span>}
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{all.length} frames</span>
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>

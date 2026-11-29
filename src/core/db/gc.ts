@@ -53,11 +53,19 @@ export function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(), used?
   let renders = Number(db.prepare("DELETE FROM renders WHERE openedAt > 0 AND openedAt < ?").run(t - STALE_S).changes);
   renders += orphans();
   let r = files();
-  let evicted = true;
-  while (used && evicted && used() >= 0.8) {
-    evicted = Number(db.prepare("DELETE FROM renders WHERE renderKey IN (SELECT renderKey FROM renders ORDER BY openedAt ASC LIMIT ?)").run(batch).changes) > 0;
+  // Pressure eviction frees at most half of this store (disk full of other things must not wipe the cache) and stops when a round frees nothing.
+  let budget = [...cs.list()].reduce((n, f) => n + f.size, 0) / 2;
+  while (used && budget > 0 && used() >= 0.8) {
+    // Only renders whose png is already past the grace period: evicting one that frees nothing would lose the render for no space.
+    const age = new Map<string, number>();
+    for (const f of cs.list()) if (f.hash) age.set(f.hash, f.mtimeMs);
+    const cand = (db.prepare("SELECT renderKey, png FROM renders ORDER BY openedAt ASC LIMIT ?").all(batch) as { renderKey: string; png: string | null }[]).filter((x) => x.png && nowMs - (age.get(x.png) ?? nowMs) >= GRACE_MS);
+    if (!cand.length) break;
+    for (const x of cand) db.prepare("DELETE FROM renders WHERE renderKey = ?").run(x.renderKey);
     renders += orphans();
     const more = files();
+    if (more.bytes === 0) break; // the disk is full of other things: stop instead of emptying the cache
+    budget -= more.bytes;
     r = { n: r.n + more.n, bytes: r.bytes + more.bytes };
   }
   return { renders, files: r.n, bytes: r.bytes, jobs: prune(db, t) };

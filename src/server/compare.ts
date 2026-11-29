@@ -37,6 +37,8 @@ export interface Ctx {
   engine: () => Promise<string>;
   /** What the working tree's frames show now, from the existing render state. */
   worktree: (pageId: string, jobs: FrameJob[]) => Map<string, RenderInfo>;
+  /** The data disk is at 95% or more: renders end as store_full until space is freed. */
+  diskFull: () => boolean;
   queue: (job: FrameJob, priority: Priority, tree: string) => void;
 }
 
@@ -140,15 +142,18 @@ export function registerCompare(c: Ctx) {
       let status: SideFrame["status"] = "queued";
       let png: string | undefined;
       let key: string | undefined;
+      let reason: string | undefined;
       if (blocked.has(f.id)) status = "failed";
       else if (state) {
         const s = state.get(f.id);
         status = s?.status ?? "queued";
         png = s?.png;
         key = s?.key;
+        reason = s?.reason;
       } else {
         const r = row.get(f.id);
         if (r?.state === "failed") status = "failed";
+        else if (r?.state === "store_full" && c.diskFull()) [status, reason] = ["failed", "store_full"]; // retried once space is free
         else if (r?.rstate === "ok" && r.png) [status, png, key] = ["ok", strip(r.png), r.renderKey ?? undefined];
       }
       if (status === "queued") {
@@ -156,7 +161,7 @@ export function registerCompare(c: Ctx) {
         const j = jobs.find((x) => x.frame.id === f.id);
         if (j) c.queue(j, 0, b.tree);
       }
-      return { id: f.id, title: f.title, section: f.section, state: f.state, note: f.note, src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, status, png, key };
+      return { id: f.id, title: f.title, section: f.section, state: f.state, note: f.note, src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, status, png, key, ...(reason ? { reason } : {}) };
     });
     return { frames: out, missing: false, queued, fails };
   };

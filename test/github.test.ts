@@ -152,7 +152,10 @@ describe("sign-in", () => {
 describe("operations (#13)", () => {
   it("answers /healthz with the queue and the engine version", async () => {
     const r = await send("GET", "/healthz");
-    expect(r.json()).toEqual({ ok: true, queue: { queued: expect.any(Number), running: expect.any(Number) }, engine: expect.any(String), disk: { used: expect.any(Number), state: expect.stringMatching(/^(ok|warn|low|full)$/) } });
+    const state = expect.stringMatching(/^(ok|warn|low|full)$/);
+    // Signed out: the state only, not the exact fill level.
+    expect(r.json()).toEqual({ ok: true, queue: { queued: expect.any(Number), running: expect.any(Number) }, engine: expect.any(String), disk: { state } });
+    expect((await send("GET", "/healthz", { cookie: A.cookie })).json().disk).toEqual({ used: expect.any(Number), state });
   });
 
   it("answers 429 RATE_LIMITED with Retry-After after the session's requests per minute", async () => {

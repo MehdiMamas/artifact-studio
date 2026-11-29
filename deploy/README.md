@@ -54,7 +54,7 @@ docker compose -f compose.yaml -f compose.caddy.yaml up -d --wait
 
 Caddy fetches its own certificate (config in `deploy/Caddyfile`, which also limits webhook bodies to 1 MB). Any other proxy or tunnel works the same way: forward to port 7420.
 
-Set `STUDIO_TRUST_PROXY=1` in `.env` when you use Caddy (it sets `X-Forwarded-For` itself, replacing anything a client sent): the rate limit (600 API requests a minute per signed-in session, per address for anyone else) then counts each visitor by their real address. Without it, everyone behind the proxy shares one address. Never set it when the port is reachable without the proxy, because then a client could choose its own address.
+`compose.caddy.yaml` sets `STUDIO_TRUST_PROXY=1` for you (Caddy sets `X-Forwarded-For` itself, replacing anything a client sent): the rate limit (600 API requests a minute per signed-in session, per address for anyone else) then counts each visitor by their real address. Without it, everyone behind the proxy shares one address. With any other proxy, set it yourself in `.env`. Never set it when the port is reachable without the proxy, because then a client could choose its own address.
 
 ### Updating
 

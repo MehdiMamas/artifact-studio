@@ -242,3 +242,20 @@ describe("the first proof", () => {
     }
   }, 180_000);
 });
+
+describe("a full disk", () => {
+  it("shows store_full frames as failed (not queued forever) and renders them again once space is free", async () => {
+    let used = 0.96;
+    const s = await buildApp({ dir: join(tmp, "fixture"), data: join(tmp, "data-full"), disk: () => used });
+    try {
+      const url = `${A}/compare?base=none&head=${tags.c1}&page=p1`;
+      const full = await until(s, url); // "complete" means nothing is waiting
+      expect(full.summary.failed).toBe(6);
+      used = 0.5;
+      const after = await until(s, url);
+      expect(after.summary).toEqual({ ...zero, added: 6 });
+    } finally {
+      await s.close();
+    }
+  }, 180_000);
+});

@@ -1,5 +1,5 @@
 // PR #35 review fixes (issue #13): disk pressure end to end (store_full recovery, the 90% step, local gc and healthz), gc order, redaction, the forwarded request id.
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -58,6 +58,8 @@ describe("disk pressure", () => {
       await render(low, { priority: "all" });
       const f = await snap(low);
       expect(f.map((x) => [x.render.status, x.render.reason])).toEqual(f.map(() => ["queued", "storage_low"]));
+      used = 0.85; // below 90% the reason is gone: the frames are plainly queued again
+      expect((await snap(low)).map((x) => [x.render.status, x.render.reason])).toEqual(f.map(() => ["queued", undefined]));
       used = 0.5;
       await render(low, { priority: "all" });
       expect((await until(low, (g) => g.every((x) => x.render.status === "ok"))).every((x) => x.render.status === "ok")).toBe(true);
@@ -110,8 +112,34 @@ describe("gc by last opened", () => {
       expect((db.prepare("SELECT COUNT(*) AS n FROM snapshot_frames").get() as { n: number }).n).toBe(frames);
 
       const left = () => (db.prepare("SELECT COUNT(*) AS n FROM renders").get() as { n: number }).n;
+      const old = new Date(Date.now() - 2 * 3600_000);
+      for (const f of cs.list()) utimesSync(f.file, old, old);
       gc(db, cs, Date.now(), () => (left() > keys.length - 2 ? 0.85 : 0.5), 1); // one at a time until two are gone in all (the stale one counts)
       expect(db.prepare("SELECT renderKey FROM renders ORDER BY openedAt").all().map((r) => (r as { renderKey: string }).renderKey)).toEqual(keys.slice(2));
+    } finally {
+      db.close();
+    }
+  });
+
+  it("when the disk stays full of other things the cache is not wiped: nothing freed keeps the renders, and at most half the store goes", async () => {
+    const t = fresh("evict-cap");
+    const s = await buildApp({ ...t, disk: () => 0.5 });
+    await render(s, { priority: "viewport" });
+    await until(s, (f) => f.every((x) => x.render.status === "ok"));
+    await s.close();
+    const db = openDb(join(t.data, "studio.db"));
+    try {
+      const cs = new ContentStore(join(t.data, "store"));
+      const n = () => (db.prepare("SELECT COUNT(*) AS n FROM renders").get() as { n: number }).n;
+      const before = n();
+      gc(db, cs, Date.now(), () => 0.85, 1000); // files are younger than the grace period: a round frees no bytes
+      expect(n()).toBe(before);
+      const old = new Date(Date.now() - 2 * 3600_000);
+      const total = [...cs.list()].reduce((a, f) => a + f.size, 0);
+      for (const f of cs.list()) utimesSync(f.file, old, old);
+      const freed = gc(db, cs, Date.now(), () => 0.85, 1).bytes; // used() never drops
+      expect(n()).toBeGreaterThan(0);
+      expect(freed).toBeLessThan(total);
     } finally {
       db.close();
     }
@@ -127,6 +155,12 @@ describe("redact", () => {
     ["https://x-access-token:ghs_abcdefghijklmnopqrstuvwx@github.com", "ghs_abcdefghijklmnopqrstuvwx"],
   ])("hides the secret in %s", (text, secret) => {
     expect(redact(text)).not.toContain(secret);
+  });
+
+  it("leaves plain prose and short words after token alone, hides token= and long digit-bearing values", () => {
+    for (const t of ["invalid token signature", "Bearer tokens are not accepted here", "the token expired yesterday", "missing token parameter"]) expect(redact(t)).toBe(t);
+    expect(redact("fetch https://h/x?token=abcd1234efgh&y=1")).toBe("fetch https://h/x?token=***&y=1");
+    expect(redact("sent token a1b2c3d4e5f6a7b8c9d0e1f2")).toBe("sent token ***");
   });
 
   it("a 4xx whose message carries a token is answered without it", async () => {

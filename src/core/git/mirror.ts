@@ -17,7 +17,9 @@ export const authEnv = (token: string) =>
 const SECRETS: [RegExp, string][] = [
   [/(extraheader=)Authorization:\s*Basic\s+[^\s"']+/gi, "$1***"],
   [/(Authorization:\s*)(Basic|Bearer|token)\s+[A-Za-z0-9+/=_.~-]+/gi, "$1$2 ***"],
-  [/\b(Bearer|token)\s+[A-Za-z0-9_.~+/=-]{8,}/gi, "$1 ***"],
+  // Only a token-shaped value (token=..., or 20+ characters with a digit), so prose like "invalid token signature" stays readable.
+  [/\b(token=)[^\s"'&]{8,}/gi, "$1***"],
+  [/\b(Bearer|token)\s+(?=[A-Za-z0-9_.~+/=-]*\d)[A-Za-z0-9_.~+/=-]{20,}/gi, "$1 ***"],
   [/(extraheader=)[^\s"']*/gi, "$1***"],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "***"],
   [/(__Host-studio=)[^;\s"']+/g, "$1***"],
