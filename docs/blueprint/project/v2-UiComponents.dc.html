@@ -180,6 +180,13 @@ kbd{font:500 12px/16px var(--font-mono);padding:1px 6px;border:1px solid var(--b
 <tr><td>Events and renders</td><td>Server events are batched every 100 ms. The viewer asks for a render 150 ms after a frame comes into view, once per frame id, only for frames whose render is queued.</td></tr>
 <tr><td>Error page</td><td>Title “This artifact is not valid” on a 422, else “Could not open the artifact”; the body is the message plus at most 8 lines of <code>code file message</code>.</td></tr>
 <tr><td>Phone layout</td><td>Built with <code>@media (max-width: 760px)</code> in app.css: changes, frames and slider screens. Commenting on a phone is planned.</td></tr></table>
+<h2 style="margin-top:36px">As built at 0abf5d1 · history and branch rows</h2><p>Read from src/web/history.tsx; the screens are <a href="v2-ScreenTimeline.dc.html">Timeline</a> and <a href="v2-ScreenBranches.dc.html">Branches</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Branch row text</td><td>"no artifact" when the branch has none; "checked out" when it is the base; otherwise "N ahead, M behind BASE". BASE is the checked-out branch, or the first branch when none is checked out.</td></tr>
+<tr><td>Compare button</td><td>"Compare PICK with BASE". Shown only when a row is picked and it is not the base; disabled when the picked branch has no artifact. It compares the base tip (A) with the picked tip (B).</td></tr>
+<tr><td>Commit row line</td><td>"! invalid manifest"; "merge · N parents"; "first version · N added"; otherwise "DAY · INITIALS · N frames changed" or "not compared yet". Rows off the first-parent line are dimmed; the open commit shows a "viewing" chip; "Compare with previous" needs a first parent, else "No previous commit".</td></tr>
+<tr><td>Requests</td><td>The commit list is asked for with the branch sha, not its name. The box "All commits (not only the first-parent line)" sets all=true. The branch picker starts on the checked-out branch.</td></tr>
+<tr><td>Empty and loading</td><td>"Loading history…", "No commit on this branch touches the artifact.", "Loading branches…", "No branch matches." The filter is case-insensitive on the branch name.</td></tr></table>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2636}}'>

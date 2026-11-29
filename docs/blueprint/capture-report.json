@@ -1,0 +1,72 @@
+{
+  "ScreenCanvas": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.007,
+    "bytes": 153773
+  },
+  "ScreenSections": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.008,
+    "bytes": 164623
+  },
+  "ScreenSearch": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.031,
+    "bytes": 186686
+  },
+  "ScreenFrameSelected": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.102,
+    "bytes": 211791
+  },
+  "ScreenMobileFrames": {
+    "viewport": "390x844",
+    "mismatchPercent": 0,
+    "bytes": 32501
+  },
+  "ScreenCanvasLong": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.002,
+    "bytes": 144365
+  },
+  "ScreenCanvasLoading": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.009,
+    "bytes": 155304
+  },
+  "ScreenRenderProgress": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.011,
+    "bytes": 154833
+  },
+  "ScreenArtifactsMissing": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.001,
+    "bytes": 11929
+  },
+  "ScreenTimeline": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.014,
+    "bytes": 109059
+  },
+  "ScreenBranches": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.524,
+    "bytes": 77448
+  },
+  "ScreenSource": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.008,
+    "bytes": 72185
+  },
+  "ScreenPlay": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.075,
+    "bytes": 134023
+  },
+  "ScreenCompare": {
+    "viewport": "1440x900",
+    "mismatchPercent": 0.173,
+    "bytes": 90664
+  }
+}

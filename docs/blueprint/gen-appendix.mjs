@@ -128,7 +128,20 @@ return {};
 </body>
 </html>
 `;
-const HEIGHT1 = 3850, HEIGHT2 = 3400 + (defaults.length + exits.length + sqlite.length) * 27 + 4 * 110, HEIGHT3A = 1400 + (keyRows.length + keyHandlers.length + security.length + storeLines.length + mcpErr.length + cliMsg.length + timings.length + pkgFields.length) * 27 + 8 * 110 + 1500;
+
+// Web UI strings: row labels, titles, empty states, disabled reasons and button text, read from src/web/*.tsx.
+const uiStr = [];
+for (const f of readdirSync("src/web").filter((x) => x.endsWith(".tsx")).sort()) {
+  const seen = new Set();
+  lines("src/web/" + f).forEach((l, i) => {
+    const add = (t) => { t = t.trim(); if (t.length < 3 || !/[A-Za-z]/.test(t) || seen.has(t)) return; seen.add(t); uiStr.push([`${f}:${i + 1}`, t]); };
+    for (const m of l.matchAll(/>([^<>{}]*[A-Za-z][^<>{}]*)</g)) add(m[1]);
+    for (const m of l.matchAll(/(?:placeholder|title|aria-label|alt)="([^"]+)"/g)) add(m[1]);
+    for (const m of l.matchAll(/"([A-Z‹−+~][^"]*(?: |…)[^"]*)"/g)) add(m[1]);
+    for (const m of l.matchAll(/`([A-Z][^`$]*(?: )[^`$]*)(?:${|`)/g)) add(m[1]);
+  });
+}
+const HEIGHT1 = 3850, HEIGHT2 = 3400 + (defaults.length + exits.length + sqlite.length) * 27 + 4 * 110, HEIGHT3A = 1400 + uiStr.length * 31 + (keyRows.length + keyHandlers.length + security.length + storeLines.length + mcpErr.length + cliMsg.length + timings.length + pkgFields.length) * 27 + 8 * 110 + 1500;
 const open = (title, kicker) => `${head.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)}<div data-page="v2" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
 <p class="k">${kicker} · v2 · created 2026-11-28 · updated 2026-11-29 · generated from commit ${sha} by docs/blueprint/gen-appendix.mjs</p>`;
 const html1 = `${open("Appendix from the repo", "Appendix part 1")}
@@ -212,6 +225,9 @@ ${rows(["Field", "Value"], pkgFields.map((d) => [d[0], `<code>${esc(d[1])}</code
 
 <h2>20 · Timings and limits written as expressions</h2>
 ${rows(["Defined at", "Line"], timings.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
+
+<h2>21b · Web UI strings (src/web, ${uiStr.length} strings: labels, titles, empty states, disabled reasons, button text)</h2>
+${rows(["Defined at", "Text"], uiStr.map((d) => [d[0], `<code>${esc(d[1])}</code>`]))}
 
 <h2>21 · GitHub App manifest (deploy/app-manifest.json)</h2>
 <pre>${esc(manifest)}</pre>

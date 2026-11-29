@@ -16,13 +16,39 @@ export const GROUPS = [
     ["src/web/auth.tsx", [
       "The gate asks <code>/api/me</code> once: 200 shows the app; 401 shows the sign-in page with a link to <code>/auth/github/start</code>; 404 means local mode and there is no gate; any other failure shows \"Cannot reach the server. Reload to try again.\"",
     ]],
-    ["src/web/App.tsx, Canvas.tsx, compare.tsx", [
-      "Lists collapse above 300 rows, row height 32 px, 8 rows of overscan; the search box waits 150 ms and cuts the query to 100 characters.",
-      "Canvas keeps at most 160 frames in the DOM and none smaller than 120 px on screen; maximum zoom 8; padding 48 px; image sizes are thumb, 1x and 2x.",
-      "Compare polls a pending comparison every 1000 ms; other compare timers are 300 ms.",
+    ["src/web/App.tsx", [
+      "Lists collapse above 300 rows (<code>COLLAPSE_ABOVE</code>): every group starts shut; row height 32 px, 8 rows of overscan, so only the visible rows plus 8 above and below are in the DOM.",
+      "The search box waits 150 ms after the last key, cancels the previous request, and cuts the query to 100 characters; an empty query clears the hits. Hit frames get the mark \"hit\", all others \"dim\".",
+      "Render events are applied in one batch every 100 ms; a \"progress\" event sets done and total, a \"frame\" event only counts when it names the open artifact and page.",
+      "Key map: Esc closes the innermost thing (help dialog, then Play back to Preview, then the selected element, then Preview); Ctrl or Cmd+K and \"/\" focus search; \"?\" opens help; with a frame selected, Enter opens Preview, P toggles Play, I, S and H open the Inspect, Source and History tabs. Plain keys are ignored while typing in a field.",
+      "An invalid artifact (HTTP 422) shows \"This artifact is not valid\" with up to 8 findings as \"code file message\"; any other open failure shows \"Could not open the artifact\".",
     ]],
-    ["src/web/api.ts, history.tsx, main.tsx, app.css, tokens.css, index.html", [
-      "<code>api.ts</code> is the only caller of <code>/api</code>; <code>history.tsx</code> draws the commit timeline and branch list; <code>tokens.css</code> holds the colour and type tokens that <code>app.css</code> reads; <code>main.tsx</code> mounts the app behind the gate.",
+    ["src/web/Canvas.tsx", [
+      "Frames in the DOM: at most 160 (<code>MAX_DOM</code>) and none whose on-screen size is under 120 px (<code>MIN_DOM_PX</code>); the rest are drawn on the 2D canvas. Image sizes are thumb, 1x and 2x.",
+      "Zoom: fit padding 48 px, fit never above 1x, maximum zoom 8, minimum is the smaller of 0.001 and half the fit zoom. Ctrl or Cmd+wheel zooms at the pointer with the wheel delta clamped to plus or minus 60; keys F fits, plus or equals zooms in by 1.25, minus out by 1.25, Esc clears the selection.",
+      "The minimap is a 184 x 120 px canvas with 6 px padding; a new set of frames starts at fit; opening a frame keeps the current zoom only when the frame is 20 to 90 percent of the width and at most 90 percent of the height, else it zooms to 70 percent of the room (never above 1x).",
+    ]],
+    ["src/web/compare.tsx", [
+      "URL keys read on load: <code>compare</code> (any value turns compare on), <code>a</code> and <code>b</code> (commit, <code>none</code> or <code>WORKTREE</code>), <code>frame</code>, <code>view</code> (divider, image or source), <code>at</code> (divider position) and <code>filter</code> (comma list of classes). With no a and b the pair is the previous commit against the head, or the head against the working tree when the tree is dirty.",
+      "A pending comparison is polled every 1000 ms; a changed pair or filter re-requests after 300 ms. Swap is disabled when A is none or B is the working tree; only column A offers \"No base (everything is added)\".",
+      "Divider: the handle moves with Left and Right arrows, Home goes to 0 and End to 100; fit zoom is clamped between 0.01 and 1 with 48 px (width) and 72 px (height) taken off the room; the overview box is 144 x 64 px.",
+      "Frame status chips and the other compare strings are generated in section 21b of the appendix; the V018 banner shows when a frame has the same source as a removed frame (a rename).",
+    ]],
+    ["src/web/history.tsx", [
+      "<b>Branch rows</b> (Branches): the row text is \"no artifact\" when the branch has no artifact, \"checked out\" when it is the base, else \"N ahead, M behind BASE\"; BASE is the checked-out branch, or the first branch when none is checked out.",
+      "<b>Compare button</b>: labelled \"Compare PICK with BASE\"; shown only when a row is picked and it is not the base; disabled when the picked branch has no artifact; it compares the base tip with the picked tip.",
+      "<b>Timeline row line</b>: invalid manifest \"! invalid manifest\" (red); merge \"merge · N parents\"; first \"first version · N added\"; otherwise \"DAY · INITIALS · N frames changed\" or \"not compared yet\". A row off the first-parent line is dimmed; the open commit shows a \"viewing\" chip; \"Compare with previous\" needs a first parent, else \"No previous commit\".",
+      "The commits request uses the branch sha, not its name, because a git branch name may hold characters the server's ref check refuses; the branch picker defaults to the checked-out branch; the box \"All commits (not only the first-parent line)\" re-requests with all=true.",
+      "Messages: \"Loading history…\", \"No commit on this branch touches the artifact.\", \"Loading branches…\", \"No branch matches.\"; the filter matches the branch name case-insensitively.",
+    ]],
+    ["src/web/api.ts", [
+      "The only caller of <code>/api</code>; a failed call throws an error carrying the HTTP status and the server's message (or the status text), which App.tsx maps to the 422 and generic open-failure screens.",
+    ]],
+    ["src/web/main.tsx, index.html", [
+      "<code>main.tsx</code> mounts the app behind the auth gate; <code>index.html</code> is the single entry served for every non-API path.",
+    ]],
+    ["src/web/app.css, tokens.css", [
+      "<code>tokens.css</code> holds the colour and type tokens; <code>app.css</code> reads them for every control. Used values are listed on the design frames.",
     ]],
   ]],
   ["Local server (src/server)", [
