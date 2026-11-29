@@ -54,6 +54,8 @@ skinparam noteBackgroundColor #FFF4D6
 skinparam noteBorderColor #8A5A00
 skinparam noteFontColor #17181A
 left to right direction
+skinparam ranksep 90
+skinparam nodesep 30
 actor "Person\n(owner or reviewer)" as P
 actor "AI agent\n(author)" as A
 actor "GitHub" as G
