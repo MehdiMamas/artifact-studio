@@ -25,8 +25,8 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 pre b{font-weight:400;color:var(--dg-muted)}
 </style>
 </helmet>
-<div data-page="v3" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1400px;min-height:2050px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
-<p class="k">F · Artifact format · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<div data-page="v3" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" style="width:1400px;min-height:2050px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">F · Artifact format · v3 · created 2026-11-28 · updated 2026-11-29</p>
 <h1>Artifact format: what an agent writes into the repository</h1>
 <p style="max-width:1080px">An artifact is a folder that contains <code>artifact.json</code>. Everything in it is an ordinary file a browser, a Markdown reader or PlantUML can open without Artifact Studio. Field-by-field schema and validation codes are on <a href="v3-Manifest.dc.html">Manifest schema</a>; why this shape, on <a href="v3-Decisions.dc.html">Decisions 1 to 6</a> (1 and 4).</p>
 
@@ -72,7 +72,7 @@ pre b{font-weight:400;color:var(--dg-muted)}
 <tr><td>An HTML frame is a complete document (<code>doctype</code>, <code>charset</code>, its own <code>link</code> to shared CSS).</td><td>Opens from disk with no viewer.</td></tr>
 <tr><td>One frame shows one state. Another state is another file.</td><td>Nothing hidden; every state is comparable.</td></tr>
 <tr><td>Content must fit <code>w × h</code>. The renderer never scrolls; anything beyond the box is reported as overflow.</td><td>Layout problems cannot hide.</td></tr>
-<tr><td>No <code>script</code>, no <code>on…</code> attributes, no <code>iframe</code>, <code>object</code>, <code>embed</code>, <code>meta refresh</code>.</td><td>Decision 4.</td></tr>
+<tr><td>No <code>on…</code> attributes, no <code>iframe</code>, <code>object</code>, <code>embed</code>, <code>meta refresh</code>. Today also no <code>script</code>; v3 plans to allow script elements because live frames run them only in the sandbox (Decision 15, <a href="v3-Questions42.dc.html">Open questions</a> row 12).</td><td>Decision 4, updated by Decisions 14 and 15.</td></tr>
 <tr><td>Every URL is relative and resolves to a file inside the artifact root at the same commit. No <code>http(s):</code>, <code>//</code>, <code>data:</code> over 32 kB (V013), or <code>..</code> above the root.</td><td>Old commits rebuild forever.</td></tr>
 <tr><td>Fonts are WOFF2 files under <code>shared/fonts</code>, loaded with <code>@font-face</code>.</td><td>Deterministic text.</td></tr>
 <tr><td>A link to another frame is a normal <code>&lt;a href="other-frame.html"&gt;</code> (or a Markdown link). Play follows it.</td><td>Works in a plain browser too.</td></tr>

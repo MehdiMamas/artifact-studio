@@ -30,23 +30,36 @@ li i{font-style:normal;color:var(--muted)}
 <div data-page="v3" data-section="deploy" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:920px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
 <p class="k">P · Deploy and cost · self-hosting · v3 · created 2026-11-29 · updated 2026-11-29</p>
 <h1 style="font-size:26px">Deploy and cost: self-hosting with GitHub</h1>
-<p style="max-width:1180px">Goal from the issue: a README flow that creates the GitHub App, needs three values and one command. Designed, not built. The existing setup needs six values (src/server/github/config.ts:34-53): GITHUB_APP_ID, GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_WEBHOOK_SECRET, GITHUB_APP_PRIVATE_KEY and STUDIO_TOKEN_KEY, plus the optional STUDIO_PUBLIC_URL.</p>
+<p style="max-width:1180px">Goal from the issue: a README flow that creates the GitHub App from a manifest and starts the server. The issue's wording was "3 env vars, one command"; that is no longer true, because live frames need a second hostname and value, so the count is dropped. Designed, not built. Every variable is listed below.</p>
 <h2>The flow</h2>
 <ol>
+<li>Point two hostnames at the server in DNS: the studio (for example <code>studio.example.com</code>) and the frame origin (for example <code>frames.example.com</code>), both with TLS. Live frames need the second one so the browser treats them as another site.</li>
 <li>Run <code>studio setup-github --public-url https://studio.example.com</code>. It opens GitHub's app registration page with a manifest that already holds the permissions, webhook address and callback address.</li>
 <li>Press Create on GitHub. GitHub sends the browser back with a temporary code, valid for one hour. The command exchanges it (<code>POST /app-manifests/{code}/conversions</code>) and writes the credentials to one file with owner-only permissions.</li>
-<li>Set the three values: <code>STUDIO_PUBLIC_URL</code>, <code>STUDIO_GITHUB_CREDENTIALS</code> (the file path) and <code>STUDIO_TOKEN_KEY</code> (32 random bytes, which the command can print once).</li>
-<li>Start the server with the one command; sign in with GitHub; add the topic <code>artifact-studio</code> to a repository.</li>
+<li>Set the values (full list in the table below): at least <code>STUDIO_PUBLIC_URL</code>, <code>STUDIO_FRAME_URL</code>, <code>STUDIO_GITHUB_CREDENTIALS</code> (the file path) and <code>STUDIO_TOKEN_KEY</code> (32 random bytes, 64 hex characters, which the command can print once).</li>
+<li>Start the server; sign in with GitHub; add the topic <code>artifact-studio</code> to a repository.</li>
 </ol>
+<h2>Every environment variable</h2>
+<table>
+<tr><th>Variable</th><th>Needed</th><th>What it is</th><th>Source</th></tr>
+<tr><td><code>STUDIO_PUBLIC_URL</code></td><td>Hosted</td><td>Public address of the studio, used for sign-in callbacks and links. Default http://127.0.0.1:7420.</td><td>src/server/github/config.ts</td></tr>
+<tr><td><code>STUDIO_FRAME_URL</code></td><td>Hosted, new</td><td>Address of the frame origin that serves live frames at <code>/live/:repoId/:hash</code>. Locally the studio uses a second loopback port and needs no value.</td><td>New in this design (Decision 15)</td></tr>
+<tr><td><code>STUDIO_GITHUB_CREDENTIALS</code></td><td>Planned</td><td>Path of the owner-only file written by <code>studio setup-github</code>; replaces the five GitHub values below when set.</td><td>New in this design</td></tr>
+<tr><td><code>STUDIO_TOKEN_KEY</code> or <code>_FILE</code></td><td>Hosted</td><td>64 hex characters (32 bytes); seals tokens and, new, signs live-frame links.</td><td>src/server/github/config.ts</td></tr>
+<tr><td><code>GITHUB_APP_ID</code>, <code>GITHUB_APP_CLIENT_ID</code></td><td>Hosted, unless the credentials file is set</td><td>The GitHub App's identifiers.</td><td>src/server/github/config.ts:34-53</td></tr>
+<tr><td><code>GITHUB_APP_CLIENT_SECRET</code>, <code>GITHUB_WEBHOOK_SECRET</code>, <code>GITHUB_APP_PRIVATE_KEY</code> (each also as <code>_FILE</code>)</td><td>Hosted, unless the credentials file is set</td><td>The App's secrets and key.</td><td>src/server/github/config.ts:34-53</td></tr>
+<tr><td><code>GITHUB_APP_SLUG</code>, <code>STUDIO_WEBHOOKS=1</code>, <code>STUDIO_DATA</code>, <code>STUDIO_TRUST_PROXY=1</code></td><td>Optional</td><td>App name for install links; turn on webhooks; data folder (clones, cache); trust the reverse proxy's forwarded headers.</td><td>src/server/github/config.ts, src/cli/index.ts</td></tr>
+<tr><td><code>GITHUB_API_URL</code>, <code>GITHUB_WEB_URL</code>, <code>GITHUB_GIT_URL</code></td><td>Optional</td><td>Point at another GitHub host. Only github.com is supported in this version (Enterprise is out of scope).</td><td>src/server/github/config.ts</td></tr>
+</table>
 <h2>Facts and what is still to check</h2>
 <table>
 <tr><th style="width:300px">Fact</th><th>Source</th><th style="width:170px">Status</th></tr>
 <tr><td>GitHub supports registering an app from a manifest; the temporary code must be used within one hour.</td><td><a data-href="https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest">GitHub documentation</a>, fetched 2026-11-29.</td><td>Verified</td></tr>
 <tr><td>The conversion returns the app ID, the private key and the webhook secret; the documentation does not clearly list the client ID and secret the sign-in needs.</td><td>Same page.</td><td>TO VERIFY in the spike</td></tr>
-<tr><td>The six existing variables keep working.</td><td>src/server/github/config.ts:34-53.</td><td>Designed</td></tr>
+<tr><td>The existing variables keep working; the credentials file is an addition, not a replacement.</td><td>src/server/github/config.ts:34-53.</td><td>Designed</td></tr>
 </table>
 <h2>Cost</h2>
-<p style="max-width:1180px">One small server and one disk; clones are removed when idle (decision 18). Live frames add a second hostname but no second server. No paid service is needed beyond the host.</p>
+<p style="max-width:1180px">One small server and one disk; clones are removed when idle (decision 18). Live frames add a second hostname (and its DNS record and certificate) but no second server. No paid service is needed beyond the host.</p>
 <p style="color:var(--muted);font-size:12.5px">Updated 2026-11-29.</p>
 </div>
 </body>

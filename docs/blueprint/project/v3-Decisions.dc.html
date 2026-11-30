@@ -30,8 +30,8 @@ li i{font-style:normal;color:var(--muted)}
 .st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
 </style>
 </helmet>
-<div data-page="v3" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1400px;min-height:2270px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
-<p class="k">Decisions 1 to 6 · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<div data-page="v3" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" style="width:1400px;min-height:2270px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">Decisions 1 to 6 · v3 · created 2026-11-28 · updated 2026-11-29</p>
 <h1>Decisions 1 to 6: format, rendering, canvas, Git, stack</h1>
 <p style="max-width:1050px">Each record: the problem, the options looked at, the one chosen (green), why the others lost, what the choice costs, and how it is proven before it is relied on. Versions and facts were fetched on 2026-11-28; links are on <a href="v3-Sources.dc.html">Sources</a>. Decisions 7 to 12 are on <a href="v3-Decisions2.dc.html">the following board</a>.</p>
 
@@ -66,6 +66,7 @@ li i{font-style:normal;color:var(--muted)}
 <li data-option data-why-not="Rasterising HTML to SVG or canvas in the browser (foreignObject, html2canvas) is incomplete and varies by browser.">Client-side rasterising. <i>Inaccurate.</i></li>
 </ul>
 <h3>Costs and limits</h3>
+<p><b>Updated for v3 (Decisions 14 and 15, <a href="v3-SecuritySandbox.dc.html">Sandbox and security</a>): </b>the canvas now shows live sandboxed frames at readable size, so text there can be selected and links work. The PNG chosen here stays for thumbnails, the minimap, compare, GitHub previews and what is diffed; the 40-frame cap answers the memory objection. The rest of this paragraph describes the PNG path.</p>
 <p>Text in a frame cannot be selected on the canvas (the Source panel and snapshot text cover copying). Above 200% zoom the image blurs; preview offers "Render at 3×" on demand. Hover and animation states are not visible: each state is its own frame, which the format already requires. A first view of a new commit waits for rendering (progress screen).</p>
 <h3>Validation</h3>
 <p>M1: the same frame rendered 20 times on the pinned image gives 20 byte-identical PNGs for a 30-frame fixture set covering web fonts, images, SVG, long text and tables. M3: element boxes from the snapshot overlay the PNG within 1 px for the same fixtures.</p>
@@ -100,6 +101,7 @@ li i{font-style:normal;color:var(--muted)}
 <li data-option data-why-not="Allow-listing some CDNs (fonts, icons) still means an old commit breaks when the CDN changes or removes a file.">Allow some external hosts. <i>History stops being reproducible.</i></li>
 </ul>
 <h3>Costs and limits</h3>
+<p><b>Updated for v3 (Decisions 14 and 15, <a href="v3-SecuritySandbox.dc.html">Sandbox and security</a>): </b>this decision now covers the PNG render worker only: no script, no network (script-src 'none', src/core/render/render.ts:26). Live frames run the author's script only inside the Decision 15 sandbox (separate origin, no network). The format check V012 is planned to allow script elements for that reason and keep every other rejection (<a href="v3-Questions42.dc.html">Open questions</a>, row 12). A frame that needs script shows its no-script PNG until its live frame loads.</p>
 <p>No client-rendered charts or Mermaid-in-browser; diagrams are rendered by the pipeline from <code>.puml</code> or written as SVG. Interactive behaviour is shown as linked static frames (Play). Fonts and icons must be committed under <code>shared/</code>. The divider prototype on this canvas uses script because it is a Claude Design board, not an Artifact Studio frame.</p>
 <h3>Validation</h3>
 <p>M1 security fixtures: frames containing script, inline handlers, <code>meta refresh</code>, external images, CSS <code>@import</code> of a URL and <code>file:</code> links each produce the expected validation error and zero outbound requests (asserted in the worker's request log).</p>

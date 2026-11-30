@@ -26,8 +26,8 @@ td:first-child{font:500 12px/1.5 var(--font-mono);color:var(--muted);white-space
 .l{font:500 11px/1.4 var(--font-mono);padding:1px 6px;border-radius:4px;background:var(--warn-bg);color:var(--warn);white-space:nowrap}
 </style>
 </helmet>
-<div data-page="v3" data-section="plan" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1280px;min-height:1500px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
-<p class="k">A · Requirements · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<div data-page="v3" data-section="plan" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" style="width:1280px;min-height:1500px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">A · Requirements · v3 · created 2026-11-28 · updated 2026-11-29</p>
 <h1>Requirements and MVP scope</h1>
 <p style="max-width:980px">Each requirement has an id that issues and tests quote. The tag is the milestone that delivers it (<a href="v3-Plan.dc.html">roadmap</a>): <span class="m">M0–M4</span> local product, <span class="m">M5–M6</span> server mode and reviews, <span class="l">later</span> after first use. "Must" means the milestone is not done without it.</p>
 
@@ -37,7 +37,7 @@ td:first-child{font:500 12px/1.5 var(--font-mono);color:var(--muted);white-space
 <table>
 <tr><td>F-01</td><td>An artifact is a folder with <code>artifact.json</code>, page manifests and frame files; a validator accepts or rejects it with exact file, pointer and message.</td><td><span class="m">M0</span></td></tr>
 <tr><td>F-02</td><td>Every frame has a stable id, a kind, and integer x, y, width, height; ids are unique per artifact and never reused.</td><td><span class="m">M0</span></td></tr>
-<tr><td>F-03</td><td>Render any frame of any commit to a PNG and a layout snapshot with a pinned Chromium, no network, no script.</td><td><span class="m">M1</span></td></tr>
+<tr><td>F-03</td><td>Render any frame of any commit to a PNG and a layout snapshot with a pinned Chromium, no network, no script (the PNG path; v3 adds live frames, see Decision 15).</td><td><span class="m">M1</span></td></tr>
 <tr><td>F-04</td><td>Renders are cached by content hash; an unchanged frame is never rendered twice.</td><td><span class="m">M1</span></td></tr>
 <tr><td>F-05</td><td>Canvas view: pan, zoom, zoom to fit, zoom to selection, select a frame (M2); minimap, keyboard navigation (M3).</td><td><span class="m">M2–M3</span></td></tr>
 <tr><td>F-06</td><td>Compare two commits of a local repository with the before / after divider.</td><td><span class="m">M2</span></td></tr>
@@ -64,8 +64,8 @@ td:first-child{font:500 12px/1.5 var(--font-mono);color:var(--muted);white-space
 <h2>Non-functional</h2>
 <table>
 <tr><td>N-01</td><td><b>Determinism:</b> rendering the same commit twice with the same renderer version gives byte-identical PNGs. Measured in CI on 3 runs of the fixture set (experiment E1 runs it 20 times once, before M1).</td></tr>
-<tr><td>N-02</td><td><b>Read-only:</b> no HTTP route or MCP tool writes to a repository. Checked by a test that lists routes and tools.</td></tr>
-<tr><td>N-03</td><td><b>Isolation:</b> frame source is loaded only in the render worker (no network, no script, separate OS user, time and memory limits). The viewer origin never serves frame HTML.</td></tr>
+<tr><td>N-02</td><td><b>Read-only:</b> no HTTP route or MCP tool writes to a repository. Opening a Remote repository through the web app or MCP clones it into the server's data folder first; that is a read of GitHub and not a write to the repository. Checked by a test that lists routes and tools.</td></tr>
+<tr><td>N-03</td><td><b>Isolation:</b> in the render worker (no network, no script, separate OS user, time and memory limits) frame source is loaded for the PNG. v3 adds a second path: live frames, served only from a separate frame origin, in a sandboxed iframe without allow-same-origin, with a no-network CSP (Decision 15). The viewer origin never serves frame HTML.</td></tr>
 <tr><td>N-04</td><td><b>Least privilege:</b> GitHub App asks for Metadata read and Contents read only; the user token is stored only encrypted (AES-256-GCM) and deleted on sign-out.</td></tr>
 <tr><td>N-05</td><td><b>Performance targets</b> (to be measured, see <a href="v3-Performance.dc.html">Performance</a>): canvas usable under 2.5 s at 1,000 frames; pan and zoom at 50 frames per second or better.</td></tr>
 <tr><td>N-06</td><td><b>Accessibility:</b> WCAG 2.2 AA for the viewer chrome: keyboard reachable, visible focus, 4.5:1 text, change classes never by colour alone, reduced-motion honoured.</td></tr>
@@ -83,7 +83,7 @@ td:first-child{font:500 12px/1.5 var(--font-mono);color:var(--muted);white-space
 <p style="margin-top:10px">Reason for the cut: the earliest proof the product is worth building is "an agent commits twice and a person sees the difference with the divider". That needs no account, no server and no GitHub. Everything for server mode is added on top of a local product that already works.</p>
 
 <h2>Explicitly not required</h2>
-<p>Real-time collaboration, editing, script in frames, organisation billing, self-serve sign-up for strangers, importing other tools' files, exporting to PDF.</p>
+<p>Real-time collaboration, editing, script in frames beyond the sandboxed live frame of v3, organisation billing, self-serve sign-up for strangers, importing other tools' files, exporting to PDF.</p>
 </div>
 </div>
 </div>

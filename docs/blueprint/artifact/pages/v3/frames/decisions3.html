@@ -27,7 +27,7 @@ li i{font-style:normal;color:var(--muted)}
 </style>
 </head>
 <body>
-<div data-page="v3" data-section="decisions" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:1500px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
+<div data-page="v3" data-section="decisions" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:1560px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
 <p class="k">K · Decisions 14 to 17 · v3 · created 2026-11-29 · updated 2026-11-29</p>
 <h1 style="font-size:26px">Decisions 14 to 17</h1>
 <p style="max-width:1180px">Earlier decisions are on <a href="decisions.html">Decisions</a> and <a href="decisions2.html">Decisions 8 to 13</a>. Each record lists what was rejected and why. Decision 17 needs a group-rule change, so it is a proposal for the owner and not a choice; the chosen option is what Claude recommends.</p>
@@ -37,13 +37,13 @@ li i{font-style:normal;color:var(--muted)}
 <p><b>Problem.</b> Text in a PNG frame cannot be selected, searched or clicked, and a link inside it does nothing (issue #42, item 3).</p>
 <h3>Options</h3>
 <ul>
-<li data-option data-chosen><b>Live sandboxed iframes for frames in view at readable size (about 200 px wide on screen), at most 40 at once; PNG while loading, when zoomed out, in the minimap, in compare and in GitHub previews.</b> Real text and links; the cost stays bounded.</li>
+<li data-option data-chosen><b>Live sandboxed iframes for frames in view at readable size (about 60 px wide on screen), at most 40 at once; PNG while loading, when zoomed out, in the minimap, in compare and in GitHub previews.</b> Real text and links; the cost stays bounded.</li>
 <li data-option data-why-not="It is the problem the issue asks to remove."><b>PNG only (today).</b> Cheapest and safest, but no selectable text and no working links.</li>
 <li data-option data-why-not="The issue rules MDX out, and it would run author code in the studio origin, which the sandbox exists to avoid."><b>Convert frames to MDX and render them in the studio page.</b> Frames would share the studio page and its origin.</li>
 <li data-option data-why-not="A canvas of 100 frames would hold 100 pages in memory; the canvas already limits DOM nodes to 160 (src/web/Canvas.tsx)."><b>Every frame live all the time.</b> Simplest rule.</li>
 </ul>
 <h3>Costs and limits</h3>
-<p>Up to 40 pages in memory at once. The 200 px threshold is a proposal and is open to the owner on <a href="questions42.html">Open questions</a>.</p>
+<p>Up to 40 pages in memory at once. The 60 px threshold (the figure in the posted plan) is a proposal and is open to the owner on <a href="questions42.html">Open questions</a>.</p>
 <h3>Validation</h3>
 <p>Playwright test test/live-frame.test.ts: a visible frame is an iframe and its text can be selected; at 12% zoom no iframe exists; 60 frames in view give 40 iframes.</p>
 </article>
@@ -59,9 +59,9 @@ li i{font-style:normal;color:var(--muted)}
 <li data-option data-why-not="They inherit the parent's CSP and origin rules, so the frame cannot be given its own no-network policy."><b><code>srcdoc</code> iframes.</b> No server route.</li>
 </ul>
 <h3>Costs and limits</h3>
-<p>A second origin to host (a second loopback port locally, a second hostname hosted). Behaviour of postMessage from an opaque origin is TO VERIFY in plan step 1.</p>
+<p>A second origin to host (a second loopback port locally, a second hostname hosted). A sandboxed frame without allow-same-origin still posts messages to its parent, with origin "null" (known; the parent checks the sender window and the nonce). Only the 8 KB message cap is TO VERIFY in plan step 1. Known and accepted: the frame's own scripts can read the nonce in the URL fragment, so a frame can send a false inspector message for itself; see <a href="security-sandbox.html">Sandbox and security</a>.</p>
 <h3>Validation</h3>
-<p>Spike with a fixture frame that tries fetch, form post, top navigation, cookie read and a forged message; all must fail except the one allowed message.</p>
+<p>Spike with a fixture frame that tries fetch, form post, top navigation, self-navigation (location, meta refresh, link click, window.open), a subresource outside the artifact, cookie read, reading the fragment nonce and a forged message; all must fail except the one allowed message, and the fragment read must succeed and be harmless.</p>
 </article>
 <article data-decision="d16" data-status="proposed">
 <span class="st">proposed 2026-11-29</span>

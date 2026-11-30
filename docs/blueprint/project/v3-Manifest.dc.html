@@ -26,8 +26,8 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 .w{color:var(--warn);font:500 12px var(--font-mono)}
 </style>
 </helmet>
-<div data-page="v3" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1400px;min-height:2000px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
-<p class="k">F · Manifest schema · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<div data-page="v3" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" style="width:1400px;min-height:2000px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">F · Manifest schema · v3 · created 2026-11-28 · updated 2026-11-29</p>
 <h1>Manifest schema and validation rules</h1>
 <p style="max-width:1080px">Two JSON files describe an artifact. Both are UTF-8, no comments, unknown fields are an error (so typos are caught). The JSON Schema files ship in the package as <code>schema/artifact.v1.json</code> and <code>schema/page.v1.json</code> and are what <code>studio validate</code> runs. Layout and examples: <a href="v3-Format.dc.html">Artifact format</a>.</p>
 
@@ -119,7 +119,7 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 <tr><td>V009</td><td class="e">error</td><td>Two frames use the same <code>src</code></td><td>Both frames</td></tr>
 <tr><td>V010</td><td class="e">error</td><td><code>section</code> names an undefined section</td><td>Frame</td></tr>
 <tr><td>V011</td><td class="w">warning</td><td>Two frames' rectangles overlap on the canvas</td><td>none</td></tr>
-<tr><td>V012</td><td class="e">error</td><td>Script, event-handler attribute, <code>iframe</code>, <code>object</code>, <code>embed</code>, <code>meta refresh</code>, <code>javascript:</code> URL</td><td>Frame</td></tr>
+<tr><td>V012</td><td class="e">error</td><td>Script, event-handler attribute, <code>iframe</code>, <code>object</code>, <code>embed</code>, <code>meta refresh</code>, <code>javascript:</code> URL. Planned for v3: script elements are no longer an error, because live frames run them only in the sandbox (<a href="v3-Questions42.dc.html">Open questions</a> row 12); the rest stay errors</td><td>Frame</td></tr>
 <tr><td>V013</td><td class="e">error</td><td>External or absolute URL, or a <code>data:</code> URI over 32 kB (HTML, CSS <code>url()</code>, <code>@import</code>, SVG <code>href</code>, PlantUML include)</td><td>Frame</td></tr>
 <tr><td>V014</td><td class="e">error</td><td>Path resolves outside the artifact root</td><td>Frame</td></tr>
 <tr><td>V015</td><td class="e">error</td><td>Unsupported file extension</td><td>Frame</td></tr>
