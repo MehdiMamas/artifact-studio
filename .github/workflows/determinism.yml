@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   a: &render
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, gh-runners, light]
     timeout-minutes: 20
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
@@ -38,7 +38,7 @@ jobs:
   b: *render
   compare:
     needs: [a, b]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, gh-runners, light]
     steps:
       - run: |
           echo "a=${{ needs.a.outputs.digest }} b=${{ needs.b.outputs.digest }}"
