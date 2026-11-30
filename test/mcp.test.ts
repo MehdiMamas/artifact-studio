@@ -134,7 +134,7 @@ describe("SeqAuthor: write, check, commit, edit, compare, link", () => {
     const res = await mcp.studio.app.inject({ method: "GET", url: url.slice(ORIGIN.length), headers: { host: "127.0.0.1:7420" } });
     expect(res.statusCode).toBe(302);
     const q = new URLSearchParams(res.headers.location!.split("?")[1]);
-    expect(Object.fromEntries(q)).toEqual({ compare: "1", a: s.A, b: s.B, frame: "cart" });
+    expect(Object.fromEntries(q)).toEqual({ artifact: "shop", compare: "1", a: s.A, b: s.B, frame: "cart" });
     expect((await err("get_link", { frame: "cart" })).code).toBe("NOT_COMMITTED");
   });
 
