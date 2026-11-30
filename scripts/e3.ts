@@ -1,16 +1,17 @@
-// E3: dragging the compare divider over two 2880x1800 images (a 1440x900 frame at 2x). Serves a two-commit repo, opens the real
+// E3: dragging the compare divider over two large images (a 1440x900 frame at 2x, loaded at the exact device width the stage draws it, ~2400 px). Serves a two-commit repo, opens the real
 // divider at 1440x900 and 2x device pixels, presses the handle and drags it back and forth for 10 s while Chromium records a trace, and checks that the cut really
 // moved (clip-path reached both ends, at= is in the URL), that neither image moved or resized (first proof, criterion 3), that the keys work, that at= restores
 // the cut on reload, and that the drag caused no Layout event and no animation frame that missed its 16.7 ms slot. Headless CI evidence on a shared runner, not a laptop profile.
 // Run `npm run build` first.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { buildApp } from "../src/server/app.ts";
 
-const tmp = mkdtempSync(join(tmpdir(), "e3-"));
+// realpath: macOS tmpdir() is a /var symlink to /private/var, and git's root (the real path) would not contain the served folder.
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), "e3-")));
 const repo = join(tmp, "repo");
 mkdirSync(join(repo, "pages/p/frames"), { recursive: true });
 const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: repo, encoding: "utf8" }).trim();
@@ -37,9 +38,10 @@ try {
   await page.goto(url);
   await page.waitForSelector(".stage img", { timeout: 120_000 });
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".stage img")].every((i) => i.complete && i.naturalWidth > 0));
-  const size = await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>(".stage img")].map((i) => `${i.naturalWidth}x${i.naturalHeight}`));
-  console.log("images", size.join(" "));
-  if (size.some((s) => s !== "2880x1800")) { console.error("FAIL images are not 2880x1800"); failed = true; }
+  const imgs = await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>(".stage img")].map((i) => ({ w: i.naturalWidth, h: i.naturalHeight, drawn: Math.round(i.getBoundingClientRect().width * devicePixelRatio) })));
+  console.log("images", imgs.map((i) => `${i.w}x${i.h} (drawn ${i.drawn} px)`).join(" "));
+  // The stage asks for the device width it draws (src/web/api.ts sizedUrl): both sides the same size, never narrower than drawn, still a 16:10 frame.
+  if (imgs.length !== 2 || imgs[0].w !== imgs[1].w || imgs.some((i) => i.w < i.drawn || i.w < 1440 || Math.abs(i.w / i.h - 1.6) > 0.01)) { console.error("FAIL images are not the same, full-resolution size"); failed = true; }
   const box = (await page.locator(".stage").boundingBox())!;
   const hb = (await page.locator(".dv-handle").boundingBox())!;
   if (Math.round(hb.width) !== 44) { console.error(`FAIL the handle hit area is ${hb.width} px wide, not 44`); failed = true; }
