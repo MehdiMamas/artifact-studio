@@ -197,6 +197,9 @@ function loadStudio(rootDir, fail, opts) {
   const readJson = (rel) => { try { return JSON.parse(readFileSync(join(rootDir, ...rel.split('/')), 'utf8')); } catch { return undefined; } };
   const art = readJson('artifact.json');
   if (!isObj(art) || !Array.isArray(art.pages) || !art.pages.length || typeof art.id !== 'string') return stop('artifact.json is not valid or lists no pages');
+  // Mehdi 2026-11-30: the canvas title names the project, never a feature; topics go on the cover and in commits.
+  const norm = (x) => String(x ?? '').toLowerCase().replace(/[\s_-]+/g, '');
+  if (norm(art.title) !== norm(art.id)) fail('c0', 'artifact.json', `title ${JSON.stringify(art.title ?? '')} must be the project name only (the id "${art.id}"), never a feature or topic. Put the topic on the cover and in commit messages.`);
   const pageDefs = [];
   const pageIds = new Set();
   const boards = [];
