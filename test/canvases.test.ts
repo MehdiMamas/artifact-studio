@@ -135,6 +135,7 @@ describe("the canvas routes", () => {
 
   it("a rejected push shows, and clears once the next commit goes through; no absolute path reaches the page", async () => {
     const dir = join(hub, "alpha");
+    await wait(4500); // the commit watcher's first look only records HEAD; a commit made before it is not an event
     const work = mkdtempSync(join(tmp, "theirs-"));
     git(work, "clone", bare("me/alpha-canvas"), "c");
     const c = join(work, "c");
@@ -148,7 +149,7 @@ describe("the canvas routes", () => {
     git(dir, "commit", "-m", "mine");
     const row = async () => ((await srv.app.inject({ method: "GET", url: "/api/canvases", headers: host })).json<{ canvases: { folder: string; push?: string; pushError?: string }[] }>().canvases.find((x) => x.folder === "alpha"))!;
     await until(async () => (await row()).push === "rejected", 12000);
-    expect({ row: await row(), calls: calls.slice(-14) }).toMatchObject({ row: { push: "rejected" } });
+    expect((await row()).push).toBe("rejected");
     expect((await row()).pushError ?? "").not.toContain(hub);
     // GitHub goes back to what it had; the next commit is a plain fast-forward.
     git(bare("me/alpha-canvas"), "update-ref", "refs/heads/main", base);
