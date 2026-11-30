@@ -23,6 +23,7 @@
 // buttons; screens carry no commentary; explanations live on scenario/flow diagram frames (c20 screens, c21 one state per frame, c22 play flow).
 // Diagrams follow the owner's A2E style (c23): a flow frame has swimlanes, numbered steps, a red failure branch, a legend
 // and note cards; the cover is a "Start here" sitemap linking every screen; a product has an edge-case evidence table.
+// Screen sizes (c25, #2032): Phone 414x896 and Desktop 1920x920 presets (PRESETS), each screen in both, slash titles, one diagram width per page, a components page.
 // Palette (c24): the design page names where its colours and type come from (data-palette-source); a canvas about a product
 // uses that product's own palette, so every colour on its diagram, cover and other frames is one of the token values.
 // App screens are rebuilt markup, never a screenshot: an <img> wider than 320px fails in a screen (c20), and so does an
@@ -45,7 +46,7 @@ const STUDIO_PAGES = { // pages each kind needs (cover first); the rest are not 
   change: ['cover', 'flow', 'architecture', 'design', 'decisions', 'plan'],
   research: ['cover', 'research', 'decisions', 'plan'],
 };
-const STUDIO_ALL = ['cover', 'plan', 'flow', 'screens', 'architecture', 'design', 'decisions', 'research'];
+const STUDIO_ALL = ['cover', 'plan', 'flow', 'screens', 'components', 'architecture', 'design', 'decisions', 'research'];
 const PAGE_SECTIONS = { cover: ['cover'], screens: ['screens'], architecture: ['architecture'], design: ['design'], decisions: ['decisions', 'decision'], plan: ['plan'] };
 // Mehdi 2026-11-30: a small canvas is one page; section pages only past this many frames (extra clicks need a reason).
 const ONE_PAGE_MAX_FRAMES = 12;
@@ -54,6 +55,11 @@ const STUDIO_URL = /^https:\/\/([^/\s?#]+)\/local\/a\/([a-z0-9][a-z0-9-]*)\/c\/(
 const NA_ALLOWED = ['architecture', 'screens', 'design', 'deploy'];
 const STATUSES = ['current', 'in-progress', 'superseded', 'na'];
 const DIAGRAMS = ['flow', 'state', 'sequence', 'er', 'c4', 'usecase', 'class', 'component', 'deployment'];
+// Frame sizes are CSS-px viewports (#2032), one viewport per frame; long screens scroll inside it. Phone 414x896: most common
+// mobile size, StatCounter, fetched 2026-11-30, https://gs.statcounter.com/screen-resolution-stats/mobile/worldwide.
+// Desktop 1920x920: most common desktop viewport (1920x1080 is a screen resolution, not a viewport), ScreenSize.net 2026
+// viewport report, fetched 2026-11-30, https://zeli.app/story/49693226.
+export const PRESETS = { Phone: { w: 414, h: 896 }, Desktop: { w: 1920, h: 920 } };
 const NOT_STUDIO = 'not an Artifact Studio canvas: the folder needs artifact.json, pages/<id>/page.json and pages/<id>/frames/*.html';
 
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
@@ -555,6 +561,41 @@ export function check(rootDir, opts = {}) {
     else if (!isScreen(b) && bigImgs(b).length && !b.tags.some((t) => 'data-case' in t.attrs || 'data-evidence' in t.attrs)) fail('c20', w, 'a screenshot (<img> wider than 320px) on a frame that is not an edge-case or evidence frame. Screenshots are only evidence: put it in a data-evidence cell of the edge-case table, or rebuild what it shows as markup.');
     if (b.attrs['data-scenario'] !== undefined && (b.tags.some((t) => t.tag === 'sc-if') || /\bsetState\b/.test(b.raw))) fail('c21', w, 'a scenario frame swaps steps with <sc-if>/setState. List the steps as <a href> links to screen frames.');
   }
+  // c25 screen sizes, names, pairs, diagram widths, components (#2032). Screen frame title: `Journey / Screen / State / Device`.
+  if (studio) {
+    const declared = {}; // other devices: a design-page element data-device="Name" data-viewport="WxH" data-source="https://..."
+    for (const b of curBoards) for (const t of b.tags) {
+      const m = /^(\d+)x(\d+)$/i.exec((t.attrs['data-viewport'] || '').trim());
+      if ('data-device' in t.attrs && m && /^https:\/\//.test(t.attrs['data-source'] || '')) declared[t.attrs['data-device'].trim()] = { w: +m[1], h: +m[2] };
+    }
+    const groups = new Map();
+    for (const b of screens) {
+      const w = whereOf(b);
+      const title = String(b.entry.title ?? '');
+      const parts = title.split(' / ').map((x) => x.trim());
+      if (parts.length !== 4 || parts.some((x) => !x)) fail('c25', w, `screen frame title ${JSON.stringify(title)} is not in the form "Journey / Screen / State / Device", e.g. "Sign in / Login / Error / Phone".`);
+      else if (/\d{3,4}\s*[x×]\s*\d{3,4}|\d\s*px\b/i.test(title)) fail('c25', w, 'a screen frame title names pixels. The device name (Phone, Desktop) is enough; sizes live on the design page.');
+      // a title that is not in slash form still gets its size and pair checked: device from the title word, else from the exact size
+      const named = parts.length === 4 ? parts[3] : /\bphone\b/i.test(title) ? 'Phone' : /\bdesktop\b/i.test(title) ? 'Desktop' : Object.keys(PRESETS).find((k) => PRESETS[k].w === b.entry.w && PRESETS[k].h === b.entry.h);
+      const dev = named || '';
+      const want = dev in PRESETS ? PRESETS[dev] : declared[dev];
+      if (!dev) fail('c25', w, `a screen frame of ${b.entry.w}x${b.entry.h} is on no preset size and names no device. Use Phone ${PRESETS.Phone.w}x${PRESETS.Phone.h} or Desktop ${PRESETS.Desktop.w}x${PRESETS.Desktop.h}, or declare the device on the design page.`);
+      else if (!want) fail('c25', w, `device "${dev}" is not Phone or Desktop and the design page declares no such device. Declare it with data-device="${dev}" data-viewport="WxH" data-source="https://..." (its exact published viewport), or use Phone or Desktop.`);
+      else if (b.entry.w !== want.w || b.entry.h !== want.h) fail('c25', w, `a ${dev} screen frame is ${b.entry.w}x${b.entry.h}; it must be ${want.w}x${want.h} CSS px. Keep the frame at the viewport and let a long screen scroll inside it.`);
+      const key = (parts.length === 4 ? parts.slice(0, 3).join(' / ') : `${b.attrs['data-screen']} / ${b.attrs['data-state'] || 'default'}`).toLowerCase();
+      if (!groups.has(key)) groups.set(key, new Set());
+      if (dev) groups.get(key).add(dev);
+    }
+    for (const [key, devs] of groups) for (const need of ['Phone', 'Desktop']) if (!devs.has(need)) fail('c25', key, `this screen has no ${need} frame. Every screen exists as Desktop and as Phone: add "${key.replace(/ \/ [^/]*$/, '')} / ${need}".`);
+    const widths = new Map();
+    for (const b of curBoards.filter((x) => 'data-diagram' in x.attrs || 'data-scenario' in x.attrs)) {
+      if (!widths.has(b.pageId)) widths.set(b.pageId, new Set());
+      widths.get(b.pageId).add(b.entry.w);
+    }
+    for (const [pid, ws] of widths) if (ws.size > 1) fail('c25', `pages/${pid}`, `diagram frames of ${ws.size} different widths (${[...ws].join(', ')}). Use one width per page, free heights, on a grid with fixed gaps.`);
+    if (screens.length && !pageById('components') && !curBoards.some((b) => 'data-components' in b.attrs)) fail('c25', 'canvas', 'the canvas has screens but no components page. Add a "components" page (or, on a one-page canvas, a frame with data-components on its root) with every shared piece once and each variant state labelled.');
+  }
+
   // c22 play flow: every screen links on (or is a marked dead end), and is reachable
   for (const b of screens) {
     const w = whereOf(b);

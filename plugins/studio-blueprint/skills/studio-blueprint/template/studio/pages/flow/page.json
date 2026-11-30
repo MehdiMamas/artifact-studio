@@ -8,7 +8,7 @@
       "src": "frames/scenario-happy.html",
       "x": 0,
       "y": 0,
-      "w": 960,
+      "w": 1240,
       "h": 560
     },
     {
@@ -17,7 +17,7 @@
       "src": "frames/scenario-error.html",
       "x": 1040,
       "y": 0,
-      "w": 960,
+      "w": 1240,
       "h": 380
     },
     {
@@ -53,53 +53,98 @@
       "src": "frames/state-token.html",
       "x": 5760,
       "y": 0,
-      "w": 560,
+      "w": 1240,
       "h": 420
     },
     {
-      "id": "screen-request",
-      "title": "Screen: Forgot password",
-      "src": "frames/screen-request.html",
+      "id": "screen-request-phone",
+      "title": "Reset / Forgot password / Default / Phone",
+      "src": "frames/screen-request-phone.html",
       "x": 6400,
       "y": 0,
-      "w": 390,
-      "h": 560
+      "w": 414,
+      "h": 896
     },
     {
-      "id": "screen-sent",
-      "title": "Screen: Check your email",
-      "src": "frames/screen-sent.html",
-      "x": 6870,
-      "y": 0,
-      "w": 390,
-      "h": 560
+      "id": "screen-request-desktop",
+      "title": "Reset / Forgot password / Default / Desktop",
+      "src": "frames/screen-request-desktop.html",
+      "x": 0,
+      "y": 1000,
+      "w": 1920,
+      "h": 920
     },
     {
-      "id": "screen-new-password",
-      "title": "Screen: Choose a new password",
-      "src": "frames/screen-new-password.html",
-      "x": 7340,
+      "id": "screen-sent-phone",
+      "title": "Reset / Check your email / Default / Phone",
+      "src": "frames/screen-sent-phone.html",
+      "x": 6894,
       "y": 0,
-      "w": 390,
-      "h": 560
+      "w": 414,
+      "h": 896
     },
     {
-      "id": "screen-home",
-      "title": "Screen: Welcome back",
-      "src": "frames/screen-home.html",
-      "x": 7810,
-      "y": 0,
-      "w": 390,
-      "h": 560
+      "id": "screen-sent-desktop",
+      "title": "Reset / Check your email / Default / Desktop",
+      "src": "frames/screen-sent-desktop.html",
+      "x": 2000,
+      "y": 1000,
+      "w": 1920,
+      "h": 920
     },
     {
-      "id": "screen-expired",
-      "title": "Screen: This link has expired",
-      "src": "frames/screen-expired.html",
-      "x": 8280,
+      "id": "screen-new-password-phone",
+      "title": "Reset / Choose a new password / Default / Phone",
+      "src": "frames/screen-new-password-phone.html",
+      "x": 7388,
       "y": 0,
-      "w": 390,
-      "h": 560
+      "w": 414,
+      "h": 896
+    },
+    {
+      "id": "screen-new-password-desktop",
+      "title": "Reset / Choose a new password / Default / Desktop",
+      "src": "frames/screen-new-password-desktop.html",
+      "x": 4000,
+      "y": 1000,
+      "w": 1920,
+      "h": 920
+    },
+    {
+      "id": "screen-home-phone",
+      "title": "Reset / Welcome back / Default / Phone",
+      "src": "frames/screen-home-phone.html",
+      "x": 7882,
+      "y": 0,
+      "w": 414,
+      "h": 896
+    },
+    {
+      "id": "screen-home-desktop",
+      "title": "Reset / Welcome back / Default / Desktop",
+      "src": "frames/screen-home-desktop.html",
+      "x": 6000,
+      "y": 1000,
+      "w": 1920,
+      "h": 920
+    },
+    {
+      "id": "screen-expired-phone",
+      "title": "Reset / This link has expired / Error / Phone",
+      "src": "frames/screen-expired-phone.html",
+      "x": 8376,
+      "y": 0,
+      "w": 414,
+      "h": 896
+    },
+    {
+      "id": "screen-expired-desktop",
+      "title": "Reset / This link has expired / Error / Desktop",
+      "src": "frames/screen-expired-desktop.html",
+      "x": 8000,
+      "y": 1000,
+      "w": 1920,
+      "h": 920
     }
   ]
 }

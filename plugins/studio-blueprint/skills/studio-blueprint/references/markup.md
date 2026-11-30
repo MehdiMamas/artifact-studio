@@ -1,0 +1,16 @@
+# Markup the gate reads (read when writing or fixing frames)
+
+Frames are `.html` files listed in `pages/<page>/page.json` (`id`, `title`, `src`, `x`, `y`, `w`, `h`). The gate parses the first element in `<body>` as the frame root. No `<script>`, iframe, object or embed. A same-page link is `<a href>`, any other link `<a data-href>` (relative to the frame file, e.g. `../../flow/frames/x.html`, or https, mailto).
+
+- Root: `data-page`, `data-created`, `data-updated` (YYYY-MM-DD, `updated` shown as visible text), `data-status` (`current|in-progress|checked|na`). Cover root: `data-profile="product|change|research"`, `data-status="in-progress|checked"` (+ `data-checked`). N/A: `data-na="reason"` on every frame of the section, reason also on the cover.
+- Diagram frame: `data-diagram="flow|state|sequence|er|c4|usecase|class|component|deployment"`. Cards are absolutely placed divs with `data-node="id"` and a label span (`data-edge` marks an unhappy node); arrows are `<svg role="img" aria-label="From A to B">` with a marker id unique in the file. A flow frame also needs `data-lane` (2 or more), `data-n` on its steps, a `data-legend` and `data-card="why|never-assumed|to-verify"` notes. A flow section without a state frame needs `data-no-states="reason"` on a flow frame.
+- Screen frame: root `data-screen="Name"`, optional `data-state` (one per frame) and `data-end="reason"` for a dead end. Only app UI, no `figcaption/aside/note/caption`, no `data-scenario` or `data-diagram`, no `<img>` wider than 320px, no icon-font glyphs, no `<sc-if>`/`setState`, no `display:none`/`hidden`/`<details>`/tablist. Every real button is an `<a href>` to the frame of the state it leads to.
+- Scenario frame: root `data-scenario="id" data-kind="happy|edge|error" data-story="As a ..."`; each step is `<a href="screen-x-phone.html" data-flow="Frame:nodeId">`, optionally `data-endpoint="METHOD /path"`. Edge and error scenarios link a screen in an edge state and the flow frame they walk.
+- Endpoint row: `data-endpoint="METHOD /path" data-called-when="..."`, each used by a scenario step.
+- Edge-case table: one row per case `data-case="1"` with a tag, what happens, `data-evidence` (real log lines, counts, file:line or "not captured yet"), and the fix.
+- Token row: `data-token="--name" data-value="#hex" data-dark-value data-on="--other" data-use="text|ui" data-reason`. Contrast: text 4.5, ui 3, alpha blended over the `data-on` value. Palette source: one element on a design frame, `data-palette-source="path/in/product/repo"` (or `"own: reason"`), shown as text; every colour off the screens must be a token value.
+- Decision: `data-decision="id"` with a `data-option` per option: exactly one `data-chosen`, every other `data-why-not="..."`; an open decision is `data-status="proposed"` with no chosen option.
+- Research source: `<a data-source href="https://..." data-fetched="YYYY-MM-DD">`.
+- Device declaration (design page, only for a device other than Phone or Desktop): `data-device="Tablet" data-viewport="820x1180" data-source="https://..."`.
+- Components marker: `data-components` on the root of the components frame (a canvas with a `components` page needs none).
+- `[FILL]`, lorem ipsum, TODO and TBD fail the gate (outside pre/code).

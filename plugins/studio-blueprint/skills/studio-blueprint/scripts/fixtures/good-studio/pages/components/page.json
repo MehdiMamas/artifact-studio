@@ -1,0 +1,15 @@
+{
+  "id": "components",
+  "title": "Components",
+  "frames": [
+    {
+      "id": "components",
+      "title": "Components / Button and input / All states / Shared",
+      "src": "frames/components.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 620
+    }
+  ]
+}
