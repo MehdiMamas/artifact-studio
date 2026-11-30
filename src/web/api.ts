@@ -22,17 +22,21 @@ export interface Local {
   repoId: number;
 }
 
-export const api = (l: Local) => {
+/** `commit` reads the canvas as it was at that commit (read-only); without it, the working tree. */
+export const api = (l: Local, commit?: string) => {
   const R = `/api/repos/${encodeURIComponent(l.owner)}/${encodeURIComponent(l.repo)}`;
   const A = (a: string) => `${R}/artifacts/${encodeURIComponent(a)}`;
+  // Detail, search and source read the working tree only: at a commit they are off rather than showing the wrong files.
+  const live = <T,>(f: () => Promise<T>) => (commit ? Promise.reject(new Error("Not available when viewing a commit.")) : f());
   return {
     /** The artifact's API root; the review screens build their own URLs from it. */
     A,
     artifacts: () => json<{ artifacts: ArtifactRow[] }>(`${R}/artifacts`),
-    snapshot: (a: string, page?: string) => json<SnapshotResponse>(`${A(a)}/snapshot${page ? `?page=${encodeURIComponent(page)}` : ""}`),
-    frame: (a: string, page: string, id: string) => json<FrameDetail>(`${A(a)}/frames/${encodeURIComponent(id)}?page=${encodeURIComponent(page)}`),
+    snapshot: (a: string, page?: string) => json<SnapshotResponse>(`${A(a)}/snapshot?${new URLSearchParams({ ...(page ? { page } : {}), ...(commit ? { ref: commit } : {}) })}`),
+    frame: (a: string, page: string, id: string) => live(() => json<FrameDetail>(`${A(a)}/frames/${encodeURIComponent(id)}?page=${encodeURIComponent(page)}`)),
+    // A commit's missing frames are queued by the snapshot itself.
     render: (a: string, page: string, frames?: string[]) =>
-      json<{ queued: number; cached: number }>(`${A(a)}/render`, {
+      commit ? Promise.resolve({ queued: 0, cached: 0 }) : json<{ queued: number; cached: number }>(`${A(a)}/render`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(frames ? { page, frames } : { page, priority: "all" }),
@@ -41,9 +45,9 @@ export const api = (l: Local) => {
     branches: (a: string) => json<BranchesResponse>(`${A(a)}/branches`),
     compare: (a: string, base: string, head: string, page: string) => json<CompareResponse>(`${A(a)}/compare?${new URLSearchParams({ base, head, page })}`),
     sourceDiff: (a: string, base: string, head: string, page: string, frame: string) => json<SourceDiffResponse>(`${A(a)}/source-diff?${new URLSearchParams({ base, head, page, frame })}`),
-    search: (a: string, page: string, q: string, signal?: AbortSignal) => json<SearchResponse>(`${A(a)}/search?${new URLSearchParams({ page, q })}`, { signal }),
-    frameSnapshot: (a: string, page: string, id: string) => json<Snapshot>(`${A(a)}/frames/${encodeURIComponent(id)}/snapshot?${new URLSearchParams({ page })}`),
-    source: (a: string, page: string, id: string, file?: string) => json<SourceResponse>(`${A(a)}/frames/${encodeURIComponent(id)}/source?${new URLSearchParams({ page, ...(file ? { file } : {}) })}`),
+    search: (a: string, page: string, q: string, signal?: AbortSignal) => live(() => json<SearchResponse>(`${A(a)}/search?${new URLSearchParams({ page, q })}`, { signal })),
+    frameSnapshot: (a: string, page: string, id: string) => live(() => json<Snapshot>(`${A(a)}/frames/${encodeURIComponent(id)}/snapshot?${new URLSearchParams({ page })}`)),
+    source: (a: string, page: string, id: string, file?: string) => live(() => json<SourceResponse>(`${A(a)}/frames/${encodeURIComponent(id)}/source?${new URLSearchParams({ page, ...(file ? { file } : {}) })}`)),
     events: (on: (e: ServerEvent) => void) => {
       const es = new EventSource(`${R}/events`);
       // The wire names are the server's (render.progress, render.frame, compare.ready); the screens keep their own event shapes.

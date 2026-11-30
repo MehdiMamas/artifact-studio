@@ -6,6 +6,7 @@ import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import type { FrameRow, RenderInfo } from "../server/types.ts";
 import { bucket, imgUrl, sizedUrl, widthUrl } from "./api.ts";
 import { hitNode } from "./inspect-lib.ts";
+import type { Band } from "./stack.ts";
 
 interface View {
   x: number;
@@ -14,6 +15,9 @@ interface View {
 }
 interface Props {
   frames: FrameRow[];
+  /** All pages: a splitter band per page; a click on one opens that page on its own. Not a frame: no id, no selection. */
+  bands?: Band[];
+  onBand?: (page: string) => void;
   renders: Map<string, RenderInfo>;
   repoId: number;
   selected: string | null;
@@ -35,10 +39,11 @@ const MAX_DOM = 160;
 const MIN_DOM_PX = 120;
 const MAX_ZOOM = 8;
 const PAD = 48;
+const BAND_MIN_W = 1200;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const pct = (z: number) => `${z < 0.01 ? (z * 100).toFixed(1) : Math.round(z * 100)}%`;
 
-export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true, pins, live }: Props) {
+export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true, pins, live }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const rects = useRef<HTMLCanvasElement>(null);
@@ -73,8 +78,16 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       x1 = Math.max(x1, f.x + f.w);
       y1 = Math.max(y1, f.y + f.h);
     }
-    return frames.length ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 1, h: 1 };
-  }, [frames]);
+    // A band spans the stack's width (at least a screenful of frames wide) and counts toward the fit.
+    const bs = bands ?? [];
+    if (bs.length) {
+      x0 = Number.isFinite(x0) ? x0 : 0;
+      x1 = Math.max(x1, x0 + BAND_MIN_W);
+      y0 = Math.min(y0, ...bs.map((b) => b.y));
+      y1 = Math.max(y1, ...bs.map((b) => b.y + b.h));
+    }
+    return frames.length || bs.length ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 1, h: 1 };
+  }, [frames, bands]);
   const fitView = (): View => {
     const { w, h } = size.current;
     const z = clamp(Math.min(w / (bounds.w + PAD * 2), h / (bounds.h + PAD * 2), 1), 1e-4, 1);
@@ -119,7 +132,8 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
         if (!(sx > w || sy > h || sx + f.w * z < 0 || sy + f.h * z < 0)) flat.push(i);
       }
     }
-    // While zooming, a frame keeps its image unless it would be blown up. Once still for 180 ms it gets one exactly its width in
+    // While zooming, a frame keeps its image unless it would be blown up, then takes the stored 1x or 2x (no resize on the server, so it
+    // arrives at once and stays cached). Once still for 100 ms it gets one exactly its width in
     // device pixels, drawn pixel for pixel: the browser's own filter blurs even a same-size image at a fractional position.
     const st = still.current;
     if (z !== st.z) {
@@ -128,7 +142,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       st.timer = window.setTimeout(() => {
         st.timer = 0;
         schedule();
-      }, 180);
+      }, 100);
     }
     const list = near.map((i) => {
       const f = frames[i]!;
@@ -137,7 +151,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       const px = f.w * z * dpr;
       const was = shown.current.get(f.id);
       const exact = Math.round(px);
-      const want = !st.timer ? { px: exact, url: widthUrl(repoId, r.png, f.w, exact) } : was && was.px >= px * 0.75 ? was : { px: bucket(px * 1.3), url: sizedUrl(repoId, r.png, f.w, px * 1.3) };
+      const want = !st.timer ? { px: exact, url: widthUrl(repoId, r.png, f.w, exact) } : was && was.px >= px * 0.75 ? was : px * 1.3 <= f.w ? { px: f.w, url: imgUrl(repoId, r.png, "1x") } : { px: f.w * 2, url: imgUrl(repoId, r.png, "2x") };
       if (want.url !== was?.url && !loaded.current.has(want.url) && was?.url.includes(r.png)) {
         if (!loading.current.has(want.url)) {
           loading.current.add(want.url);
@@ -434,6 +448,8 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       const l = linkAt(lp);
       return l?.frame ? live.onLink(l.frame) : live.onEl(hitNode(live.snap.nodes, lp.x, lp.y)?.i ?? null);
     }
+    const band = bands?.find((b) => wy >= b.y && wy <= b.y + b.h && wx >= bounds.x && wx <= bounds.x + bounds.w);
+    if (band) return onBand?.(band.page);
     for (let i = frames.length - 1; i >= 0; i--) {
       const f = frames[i]!;
       if (wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h) return pins?.pinning === f.id ? pins.onPlace(f.id, Math.round(wx - f.x), Math.round(wy - f.y)) : onSelect(f.id);
@@ -446,6 +462,11 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     <div ref={box} className={`cv${drag ? " drag" : ""}${pins?.pinning ? " pinning" : ""}${hover.link ? " onlink" : hover.node ? " oninspect" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => { lift(e); gesture.current = null; }}>
       <canvas ref={rects} aria-hidden="true" />
       <div ref={layer} className="layer" data-testid="layer">
+        {bands?.map((b) => (
+          <div key={b.page} className="band" role="button" tabIndex={0} data-testid="band" title={`Click to open ${b.title} on its own.`} style={{ left: bounds.x, top: b.y, width: bounds.w, height: b.h }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onBand?.(b.page); } }}>
+            <span>{b.title}<i>frames {b.count}</i>{b.error && <i> · could not load: {b.error}</i>}</span>
+          </div>
+        ))}
         {dom.map(({ i, url, px }) => {
           const f = frames[i];
           if (!f) return null;

@@ -258,6 +258,19 @@ export function registerCompare(c: Ctx) {
     return { hashes, queued, pages };
   };
 
+  /** The canvas as it was at one commit: the same plan and render state the compare screen reads, for the normal viewer. */
+  const view = async (ref: string, artifactId: string, pageId?: string) => {
+    const m = c.artifactOf(artifactId);
+    if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
+    const spec = await refOf(ref, false);
+    const b = await build(spec, artifactId, fwd(relative(await root(), m.root)));
+    if (!b?.m) throw stop("ARTIFACT_NOT_FOUND", `The artifact does not exist at ${spec.info.short}.`);
+    if (b.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${spec.info.short}.`, { details: { sha: spec.info.sha, findings: b.invalid } });
+    const page = b.m.pages.find((p) => p.id === (pageId ?? b.m!.art.pages[0]));
+    if (!page) throw stop("PAGE_NOT_FOUND", "No such page.");
+    return { info: spec.info, m: b.m, page, frames: frames(b, page.id).frames };
+  };
+
   const ref = { type: "string", pattern: REF.source, maxLength: 100 };
 
   app.get<{ Params: { artifact: string }; Querystring: { limit?: number; ref?: string; all?: boolean; page?: string } }>(
@@ -399,5 +412,5 @@ export function registerCompare(c: Ctx) {
       } satisfies SourceDiffResponse;
     }),
   );
-  return { hashesAt, refOf, root };
+  return { hashesAt, refOf, root, view };
 }

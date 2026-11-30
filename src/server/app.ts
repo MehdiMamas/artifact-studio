@@ -15,8 +15,9 @@ import { EventLog, toWire } from "./events.ts";
 import { logger, logRequests } from "./log.ts";
 import type { Sink } from "./log.ts";
 import { closePool } from "../core/compare/compare.ts";
+import { resolveCommit } from "../core/compare/git.ts";
 import type { Ctx } from "./compare.ts";
-import { registerCompare } from "./compare.ts";
+import { guard, registerCompare } from "./compare.ts";
 import { registerReviews } from "./reviews.ts";
 import { now, openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
@@ -304,6 +305,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     if (p.owner !== undefined && (p.owner !== owner || p.repo !== repo)) return sendError(reply, "PROJECT_NOT_FOUND", "No such repository.");
   });
   const refOk = (ref?: string) => ref === undefined || ref === TREE;
+  let cmp!: ReturnType<typeof registerCompare>; // set below, once the compare routes exist
+  const atCommit = (ref?: string) => ref !== undefined && ref !== TREE;
   const artifactOf = (id: string) => plan.manifests.find((m) => m.art.id === id);
   const R = "/api/repos/:owner/:repo";
   const A = `${R}/artifacts/:artifact`;
@@ -323,7 +326,19 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   app.get<{ Params: { artifact: string }; Querystring: { ref?: string; page?: string } }>(
     `${A}/snapshot`,
     { schema: { params: params({ artifact: str() }), querystring: query } },
-    async (req, reply) => {
+    guard(async (req, reply) => {
+      // A commit: the canvas as it was then, from the same machinery as compare.
+      if (atCommit(req.query.ref)) {
+        const v = await cmp.view(req.query.ref!, req.params.artifact, req.query.page);
+        return {
+          repo: { id: repoId, fullName: `${owner}/${repo}` },
+          artifact: { id: v.m.art.id, root: basename(artifactOf(req.params.artifact)!.root), title: v.m.art.title, pages: v.m.art.pages },
+          commit: { sha: v.info.sha, short: v.info.short, date: v.info.date, message: v.info.subject },
+          page: { id: v.page.id, title: v.page.title, sections: v.page.sections ?? [] },
+          frames: v.frames.map((f): FrameRow => ({ id: f.id, title: f.title, kind: kindOf(f.src), src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, section: f.section, render: { status: f.status, png: f.png, key: f.key, ...(f.reason ? { reason: f.reason } : {}) } })),
+          findings: [],
+        } satisfies SnapshotResponse;
+      }
       const m = artifactOf(req.params.artifact);
       if (!m || !refOk(req.query.ref)) return sendError(reply, !m ? "ARTIFACT_NOT_FOUND" : "REF_NOT_FOUND", "No such artifact or ref.");
       if (!m.valid) return sendError(reply, "MANIFEST_INVALID", "The manifest is invalid.", { details: { findings: plan.findings.filter((f) => f.severity === "error") } });
@@ -344,7 +359,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         frames,
         findings: [],
       } satisfies SnapshotResponse;
-    },
+    }),
   );
 
   app.get<{ Params: { artifact: string; frameId: string }; Querystring: { ref?: string; page?: string } }>(
@@ -530,12 +545,17 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   );
 
   // Permanent links (the IA frame's routes with /local for /p/:owner/:repo) open the viewer, which keeps its state in the query.
-  // …/c/:sha leaves the base out, so the viewer compares that commit with the canvas's previous commit and the changes show at once.
+  // …/c/:sha opens the canvas as it was at that commit (a short sha of 7+ characters is made whole here); …/compare/:a...:b opens the compare screen.
   app.get<{ Params: { artifact: string; "*": string }; Querystring: { page?: string } }>("/local/a/:artifact/*", async (req, reply) => {
-    const m = /^(?:c\/([0-9a-f]{40})|compare\/([0-9a-f]{40}|none)\.\.\.([0-9a-f]{40}))(?:\/f\/([^/]{1,200}))?$/.exec(req.params["*"]);
+    const m = /^(?:c\/([0-9a-f]{7,40})|compare\/([0-9a-f]{40}|none)\.\.\.([0-9a-f]{40}))(?:\/f\/([^/]{1,200}))?$/.exec(req.params["*"]);
     if (!m) return sendError(reply, "NOT_FOUND", "No such link.");
-    const [, sha, a, b, frame] = m;
-    const q = new URLSearchParams({ artifact: req.params.artifact, ...(req.query.page ? { page: req.query.page } : {}), compare: "1", ...(a ? { a } : {}), b: (b ?? sha)!, ...(frame ? { frame } : {}) });
+    let [, sha, a, b, frame] = m;
+    if (sha && sha.length < 40) {
+      const c = await cmp.root().then((g) => resolveCommit(g, sha!), () => undefined);
+      if (!c) return sendError(reply, "NOT_FOUND", `No commit starts with ${sha}. Use the full commit id from the link Studio gave.`);
+      sha = c.sha;
+    }
+    const q = new URLSearchParams({ artifact: req.params.artifact, ...(req.query.page ? { page: req.query.page } : {}), ...(sha ? { commit: sha } : { compare: "1", ...(a ? { a } : {}), b: b! }), ...(frame ? { [sha ? "sel" : "frame"]: frame } : {}) });
     return reply.redirect(`/?${q}`);
   });
 
@@ -587,7 +607,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     diskFull: () => disk() >= 0.95,
     queue: (j, priority, tree) => enqueueJob(j, priority, tree),
   };
-  stopReviews = registerReviews(ctx, registerCompare(ctx), emit);
+  stopReviews = registerReviews(ctx, (cmp = registerCompare(ctx)), emit);
 
   if (opts.webDir && existsSync(opts.webDir)) await app.register(fastifyStatic, { root: resolve(opts.webDir), wildcard: false });
 
