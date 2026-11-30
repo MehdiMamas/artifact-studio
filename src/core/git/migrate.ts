@@ -1,5 +1,6 @@
 // #59 part 4: split the old one-repository hub into one private GitHub repository per canvas, <owner>/<id>-canvas.
 // Planning only reads the old hub. Applying works in a throwaway clone and never writes the old hub (it stays as the backup).
+// A run that stopped halfway is finished by running it again: a repository that exists but lacks main, the topic or tags is completed, never force-pushed.
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,70 +9,129 @@ import { SUFFIX, TOPIC, nameOk, run, type Run } from "./repo.ts";
 export interface PlanRow {
   id: string;
   repo: string;
-  /** Already on GitHub: left alone, never pushed over. */
   exists: boolean;
-  /** Commits that touch the folder (what the split repository gets). */
+  /** Existing repository has a main branch / the topic. A new one has neither. */
+  hasMain: boolean;
+  hasTopic: boolean;
+  /** Approximate: commits that touch the folder (merges and renames can shift it); the split repository gets the folder's own history. */
   commits: number;
-  /** Tags `<id>/*`, carried under the same names. */
+  /** Tags `<id>/*` that can be carried, under the same names. */
   tags: string[];
+  /** Carried tags the repository does not have yet (all of them for a new repository). */
+  missingTags: string[];
+  /** Tags left behind, with why: the folder did not exist at that commit, or the commit is not on the hub's branch. */
+  skippedTags: { tag: string; why: string }[];
   /** Bytes of the folder's files at HEAD. */
   bytes: number;
-  /** Why this canvas is skipped, when it is. */
+  /** Why nothing is done for this canvas, when so. */
   skip?: string;
+}
+export interface Plan {
+  branch: string;
+  /** Count of uncommitted files in the old hub. */
+  dirty: number;
+  rows: PlanRow[];
 }
 
 const lines = (s: string) => s.split("\n").filter(Boolean);
+const ghUrl = (repo: string) => `https://github.com/${repo}.git`;
 
-/** One row per canvas folder (one with artifact.json) in the old hub. Read-only: `gh repo view` and git reads only. */
-export async function plan(hub: string, owner: string, r: Run = run): Promise<PlanRow[]> {
+/** Read-only: `gh repo view`, `git ls-remote` and git reads. Nothing is created and the hub's objects are not touched. */
+export async function plan(hub: string, owner: string, r: Run = run, url = ghUrl): Promise<Plan> {
+  const branch = (await r("git", ["rev-parse", "--abbrev-ref", "HEAD"], hub)).trim();
+  const dirty = lines(await r("git", ["status", "--porcelain"], hub)).length;
   const rows: PlanRow[] = [];
   for (const e of readdirSync(hub, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!e.isDirectory() || !existsSync(join(hub, e.name, "artifact.json"))) continue;
     const id = e.name;
     const repo = `${owner}/${id}${SUFFIX}`;
-    const exists = await r("gh", ["repo", "view", repo, "--json", "name"]).then(() => true, () => false);
+    const view = await r("gh", ["repo", "view", repo, "--json", "name,repositoryTopics"]).then((o) => JSON.parse(o || "{}") as { repositoryTopics?: { name?: string; topic?: { name?: string } }[] }, () => undefined);
+    const exists = !!view;
+    const hasTopic = !!view?.repositoryTopics?.some((t) => (t.name ?? t.topic?.name) === TOPIC);
+    const refs = exists ? lines(await r("git", ["ls-remote", url(repo)])).map((l) => l.split(/\s+/)[1]!) : [];
+    const remoteTags = new Set(refs.filter((f) => f.startsWith("refs/tags/")).map((f) => f.slice(10).replace(/\^\{\}$/, "")));
     const commits = Number((await r("git", ["rev-list", "--count", "HEAD", "--", id], hub)).trim());
-    const tags = lines(await r("git", ["tag", "-l", `${id}/*`], hub));
+    const tags: string[] = [];
+    const skippedTags: PlanRow["skippedTags"] = [];
+    for (const tag of lines(await r("git", ["tag", "-l", `${id}/*`], hub))) {
+      const here = (await r("git", ["ls-tree", "--name-only", `refs/tags/${tag}`, "--", id], hub).catch(() => "")).trim();
+      const onBranch = await r("git", ["merge-base", "--is-ancestor", `refs/tags/${tag}^{commit}`, "HEAD"], hub).then(() => true, () => false);
+      if (!here) skippedTags.push({ tag, why: `${id}/ did not exist at that commit` });
+      else if (!onBranch) skippedTags.push({ tag, why: `not on ${branch}` });
+      else tags.push(tag);
+    }
+    const missingTags = exists ? tags.filter((t) => !remoteTags.has(t)) : tags;
+    const hasMain = refs.includes("refs/heads/main");
     const bytes = lines(await r("git", ["ls-tree", "-r", "-l", "HEAD", id], hub)).reduce((n, l) => n + (Number(/^\S+ \S+ \S+\s+(\d+)\t/.exec(l)?.[1]) || 0), 0);
-    const skip = !nameOk(id) ? "name is not lowercase letters, digits and dashes" : exists ? `${repo} already exists on GitHub` : commits === 0 ? "no commits touch this folder" : undefined;
-    rows.push({ id, repo, exists, commits, tags, bytes, ...(skip ? { skip } : {}) });
+    const skip = !nameOk(id) ? "name is not lowercase letters, digits and dashes" : commits === 0 ? "no commits touch this folder" : exists && hasMain && hasTopic && !missingTags.length ? "already complete on GitHub" : undefined;
+    rows.push({ id, repo, exists, hasMain, hasTopic, commits, tags, missingTags, skippedTags, bytes, ...(skip ? { skip } : {}) });
   }
-  return rows;
+  return { branch, dirty, rows };
 }
 
-export function render(rows: PlanRow[], apply: boolean): string {
-  const out = rows.map((p) => `${p.skip ? "skip" : apply ? "make" : "would make"}  ${p.repo}  exists=${p.exists}  commits=${p.commits}  tags=${p.tags.length}  ${(p.bytes / 1024).toFixed(0)} KiB${p.skip ? `  (${p.skip})` : ""}`);
-  const todo = rows.filter((p) => !p.skip);
-  out.push(`${todo.length} of ${rows.length} canvases to migrate, ${todo.reduce((n, p) => n + p.tags.length, 0)} tags.${apply ? "" : " Dry run: nothing created. Add --apply to run it."}`);
+/** Why a real run must not start, or undefined. */
+export const refusal = (p: Plan): string | undefined =>
+  p.branch !== "main" ? `the hub is on "${p.branch}", not main; switch it to main first` : p.dirty ? `the hub has ${p.dirty} uncommitted file${p.dirty === 1 ? "" : "s"}; commit them first (the split only sees committed work)` : undefined;
+
+export function render(p: Plan, applying: boolean): string {
+  const out: string[] = [];
+  const bad = refusal(p);
+  if (bad) out.push(`${applying ? "refusing" : "warning"}: ${bad}`);
+  for (const r of p.rows) {
+    const what = r.skip ?? (r.exists ? `complete it: ${[!r.hasMain && "main", !r.hasTopic && "topic", r.missingTags.length && `${r.missingTags.length} tags`].filter(Boolean).join(", ")}` : "create it");
+    out.push(`${r.skip ? "skip" : applying ? "do  " : "would"}  ${r.repo}  exists=${r.exists}  ~commits=${r.commits}  tags=${r.tags.length}  ${(r.bytes / 1024).toFixed(0)} KiB  (${what})`);
+    for (const t of r.skippedTags) out.push(`        tag ${t.tag} left behind: ${t.why}`);
+  }
+  const todo = p.rows.filter((r) => !r.skip);
+  out.push(`${todo.length} of ${p.rows.length} canvases to do, ${todo.reduce((n, r) => n + r.missingTags.length, 0)} tags to push.${applying ? "" : " Dry run: nothing created. Add --apply to run it."}`);
   return out.join("\n");
 }
 
 /**
- * The real run: per canvas that is not skipped, create the private repository with the topic, split the folder's history
- * with `git subtree split` in a throwaway clone, and push main plus every tag. A failure stops at that canvas; re-running skips the ones done (they now exist).
+ * The real run. Per canvas that is not skipped: create the private repository if missing, make sure it has the topic, split the folder's history with
+ * `git subtree split` in a throwaway clone, push main (never forced: a rejected push stops the run) and every tag it lacks.
+ * A failure names the finished canvases and the incomplete repository; running again completes it.
  */
-export async function apply(hub: string, rows: PlanRow[], r: Run = run, url = (repo: string) => `https://github.com/${repo}.git`): Promise<string[]> {
+export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Promise<{ done: string[]; skippedTags: string[] }> {
+  const bad = refusal(p);
+  if (bad) throw new Error(`refusing to migrate: ${bad}.`);
   const work = mkdtempSync(join(tmpdir(), "studio-migrate-"));
+  const clean = () => rmSync(work, { recursive: true, force: true });
+  const onInt = () => (clean(), process.exit(130));
+  process.once("SIGINT", onInt);
   const done: string[] = [];
+  const skippedTags: string[] = [];
+  let at = "";
   try {
     const clone = join(work, "hub");
     await r("git", ["clone", "--no-local", "--no-hardlinks", hub, clone]);
-    for (const p of rows) {
-      if (p.skip) continue;
-      await r("gh", ["repo", "create", p.repo, "--private"]);
-      await r("gh", ["repo", "edit", p.repo, "--add-topic", TOPIC]);
-      await r("git", ["-C", clone, "subtree", "split", `--prefix=${p.id}`, "-b", `split-${p.id}`]);
-      const to = url(p.repo);
-      await r("git", ["-C", clone, "push", to, `split-${p.id}:refs/heads/main`]);
+    for (const row of p.rows) {
+      if (row.skip) continue;
+      at = row.repo;
+      if (!row.exists) await r("gh", ["repo", "create", row.repo, "--private"]);
+      if (!row.hasTopic) await r("gh", ["repo", "edit", row.repo, "--add-topic", TOPIC]);
+      await r("git", ["-C", clone, "subtree", "split", `--prefix=${row.id}`, "-b", `split-${row.id}`]);
+      const to = url(row.repo);
+      await r("git", ["-C", clone, "push", to, `split-${row.id}:refs/heads/main`]);
       // A tag points at a hub commit; the same split of that commit is its commit in the new repository.
-      for (const t of p.tags) {
-        const sha = (await r("git", ["-C", clone, "subtree", "split", `--prefix=${p.id}`, `refs/tags/${t}`])).trim();
-        await r("git", ["-C", clone, "push", to, `${sha}:refs/tags/${t}`]);
+      for (const t of row.missingTags) {
+        try {
+          const sha = (await r("git", ["-C", clone, "subtree", "split", `--prefix=${row.id}`, `refs/tags/${t}`])).trim();
+          if (!sha) throw new Error("no commit");
+          await r("git", ["-C", clone, "push", to, `${sha}:refs/tags/${t}`]);
+        } catch (e) {
+          if (/rejected|denied|Could not resolve|unable to access/i.test((e as Error).message)) throw e; // a push problem stops the run; only a tag that cannot be split is left behind
+          skippedTags.push(t);
+        }
       }
-      done.push(p.repo);
+      done.push(row.repo);
+      at = "";
     }
+  } catch (e) {
+    throw new Error(`${(e as Error).message.split("\n")[0]}\nfinished: ${done.join(", ") || "none"}\nincomplete: ${at || "none (stopped before the first repository)"}. Run it again to complete it.`);
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    process.off("SIGINT", onInt);
+    clean();
   }
-  return done;
+  return { done, skippedTags };
 }

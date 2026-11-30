@@ -4,17 +4,21 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { apply, plan, render } from "../src/core/git/migrate.ts";
+import { apply, plan, refusal, render } from "../src/core/git/migrate.ts";
 import type { Run } from "../src/core/git/repo.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "studio-migrate-test-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, env }).toString();
+let n = 0;
 
-/** A hub with canvases `a` (2 commits, tag a/v1 on the first) and `b` (1 commit, tag b/v1), plus a folder that is not a canvas. */
+/**
+ * Canvases a (2 commits) and b (1 commit). Tags: b/old on a commit from before b/ existed, a/v1, b/v1,
+ * a/v2 on a commit that changed nothing in a/, and a/v3, an annotated tag on that same commit.
+ */
 function makeHub() {
-  const hub = join(tmp, `hub-${Math.random().toString(36).slice(2)}`);
+  const hub = join(tmp, `hub-${++n}`);
   mkdirSync(join(hub, "a"), { recursive: true });
   mkdirSync(join(hub, "b"));
   mkdirSync(join(hub, "notes"));
@@ -24,70 +28,133 @@ function makeHub() {
     git(hub, "add", "-A");
     git(hub, "commit", "-q", "-m", msg);
   };
+  commit("notes/x.txt", "x", "start");
+  git(hub, "tag", "b/old");
   commit("a/artifact.json", "{}", "a one");
   git(hub, "tag", "a/v1");
   commit("b/artifact.json", "{}", "b one");
   git(hub, "tag", "b/v1");
   commit("a/page.html", "<p>hi</p>", "a two");
-  commit("notes/x.txt", "x", "not a canvas");
+  commit("notes/x.txt", "y", "notes only");
+  git(hub, "tag", "a/v2");
+  git(hub, "tag", "-a", "a/v3", "-m", "annotated");
   return hub;
 }
 
-const ghStub = (existing: string[], created: string[] = []): Run => async (cmd, args, cwd) => {
-  if (cmd === "git") return execFileSync("git", args, { cwd, env }).toString();
-  if (args[1] === "view") {
-    if (existing.includes(args[2]!)) return "{}";
-    throw new Error("Could not resolve to a Repository");
-  }
-  if (args[1] === "create") {
-    created.push(args[2]!);
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", join(tmp, "remote", `${args[2]}.git`)], { env });
-  }
-  return "";
-};
+/** A fake GitHub: repositories by name with their topics; `failPush` makes the push of a ref containing that text fail once. */
+function fakeGh(existing: Record<string, string[]> = {}) {
+  const repos = new Map(Object.entries(existing));
+  const created: string[] = [];
+  const state = { failPush: "" };
+  const dir = `remote-${++n}`;
+  const bare = (repo: string) => join(tmp, dir, `${repo}.git`);
+  for (const repo of repos.keys()) execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare(repo)], { env });
+  const r: Run = async (cmd, args, cwd) => {
+    if (cmd === "git") {
+      if (args.includes("push") && state.failPush && args.at(-1)!.includes(state.failPush)) {
+        state.failPush = "";
+        throw new Error("remote: denied");
+      }
+      return execFileSync("git", args, { cwd, env }).toString();
+    }
+    const repo = args[2]!;
+    if (args[1] === "view") {
+      if (!repos.has(repo)) throw new Error("Could not resolve to a Repository");
+      return JSON.stringify({ name: repo, repositoryTopics: repos.get(repo)!.map((name) => ({ name })) });
+    }
+    if (args[1] === "create") {
+      created.push(repo);
+      repos.set(repo, []);
+      execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare(repo)], { env });
+    }
+    if (args[1] === "edit") repos.get(repo)!.push(args[4]!);
+    return "";
+  };
+  return { r, created, repos, url: bare, state };
+}
 
 describe("migrate plan (dry run)", () => {
-  it("splits history per folder and carries each canvas's tags", async () => {
-    const rows = await plan(makeHub(), "me", ghStub([]));
-    expect(rows.map((p) => [p.id, p.repo, p.commits, p.tags, p.exists])).toEqual([
-      ["a", "me/a-canvas", 2, ["a/v1"], false],
-      ["b", "me/b-canvas", 1, ["b/v1"], false],
+  it("splits history per folder, carries tags (also on a commit with no folder change, and annotated) and leaves behind a tag from before the folder existed", async () => {
+    const g = fakeGh();
+    const p = await plan(makeHub(), "me", g.r, g.url);
+    expect(p.rows.map((x) => [x.id, x.repo, x.commits, x.tags, x.skippedTags.map((t) => t.tag)])).toEqual([
+      ["a", "me/a-canvas", 2, ["a/v1", "a/v2", "a/v3"], []],
+      ["b", "me/b-canvas", 1, ["b/v1"], ["b/old"]],
     ]);
-    expect(rows[0]!.bytes).toBe(2 + 9);
-    expect(render(rows, false)).toContain("Dry run: nothing created");
+    expect(p.rows[0]!.bytes).toBe(2 + 9);
+    const text = render(p, false);
+    expect(text).toContain("tag b/old left behind: b/ did not exist at that commit");
+    expect(text).toContain("Dry run: nothing created");
   });
 
-  it("skips a canvas whose repository already exists on GitHub", async () => {
-    const rows = await plan(makeHub(), "me", ghStub(["me/b-canvas"]));
-    expect(rows[1]).toMatchObject({ id: "b", exists: true, skip: "me/b-canvas already exists on GitHub" });
-    expect(rows[0]!.skip).toBeUndefined();
+  it("an existing complete repository is skipped; an existing empty one is to be completed", async () => {
+    const g = fakeGh({ "me/b-canvas": ["studio-canvas"], "me/a-canvas": [] });
+    const hub = makeHub();
+    // make b complete: main and its tag are there
+    const first = await plan(hub, "me", g.r, g.url);
+    expect(first.rows[1]).toMatchObject({ id: "b", exists: true, hasMain: false });
+    await apply(hub, { ...first, rows: [first.rows[1]!] }, g.r, g.url);
+    const p = await plan(hub, "me", g.r, g.url);
+    expect(p.rows[1]).toMatchObject({ id: "b", skip: "already complete on GitHub" });
+    expect(p.rows[0]).toMatchObject({ id: "a", exists: true, hasMain: false, hasTopic: false, missingTags: ["a/v1", "a/v2", "a/v3"] });
+    expect(p.rows[0]!.skip).toBeUndefined();
   });
 
   it("creates nothing and leaves the old hub untouched", async () => {
     const hub = makeHub();
-    const created: string[] = [];
-    const before = git(hub, "rev-parse", "HEAD") + git(hub, "status", "--porcelain");
-    await plan(hub, "me", ghStub([], created));
-    expect(created).toEqual([]);
-    expect(git(hub, "rev-parse", "HEAD") + git(hub, "status", "--porcelain")).toBe(before);
+    const g = fakeGh();
+    const before = git(hub, "count-objects", "-v") + git(hub, "rev-parse", "HEAD") + git(hub, "branch", "-a");
+    await plan(hub, "me", g.r, g.url);
+    expect(g.created).toEqual([]);
+    expect(git(hub, "count-objects", "-v") + git(hub, "rev-parse", "HEAD") + git(hub, "branch", "-a")).toBe(before);
+  });
+
+  it("warns about a dirty hub and refuses to apply; refuses off main", async () => {
+    const hub = makeHub();
+    const g = fakeGh();
+    writeFileSync(join(hub, "a", "new.txt"), "wip");
+    const p = await plan(hub, "me", g.r, g.url);
+    expect(p.dirty).toBe(1);
+    expect(render(p, false)).toContain("warning: the hub has 1 uncommitted file");
+    await expect(apply(hub, p, g.r, g.url)).rejects.toThrow(/1 uncommitted file/);
+    rmSync(join(hub, "a", "new.txt"));
+    git(hub, "checkout", "-q", "-b", "other");
+    const q = await plan(hub, "me", g.r, g.url);
+    expect(refusal(q)).toMatch(/"other", not main/);
+    await expect(apply(hub, q, g.r, g.url)).rejects.toThrow(/not main/);
+    expect(g.created).toEqual([]);
   });
 });
 
 describe("migrate apply", () => {
-  it("makes one private repo per canvas with its own history and tags, skips existing ones, and leaves the hub alone", async () => {
-    mkdirSync(join(tmp, "remote", "me"), { recursive: true });
+  it("makes private repos with history, topic and tags (annotated too), leaves behind unsplittable tags, never touches the hub", async () => {
     const hub = makeHub();
-    const created: string[] = [];
-    const r = ghStub(["me/b-canvas"], created);
-    const rows = await plan(hub, "me", r);
-    const before = git(hub, "rev-parse", "HEAD");
-    const done = await apply(hub, rows, r, (repo) => join(tmp, "remote", `${repo}.git`));
-    expect(done).toEqual(["me/a-canvas"]);
-    expect(created).toEqual(["me/a-canvas"]);
-    const remote = join(tmp, "remote", "me", "a-canvas.git");
-    expect(git(remote, "rev-list", "--count", "main").trim()).toBe("2");
-    expect(git(remote, "tag", "-l").trim()).toBe("a/v1");
-    expect(git(remote, "ls-tree", "-r", "--name-only", "a/v1").trim()).toBe("artifact.json"); // the tag is the split commit, folder at the root
-    expect(git(hub, "rev-parse", "HEAD")).toBe(before);
+    const g = fakeGh();
+    const p = await plan(hub, "me", g.r, g.url);
+    const before = git(hub, "rev-parse", "HEAD") + git(hub, "tag", "-l") + git(hub, "branch", "-a");
+    const res = await apply(hub, p, g.r, g.url);
+    expect(res.done).toEqual(["me/a-canvas", "me/b-canvas"]);
+    expect(g.repos.get("me/a-canvas")).toEqual(["studio-canvas"]);
+    const a = g.url("me/a-canvas");
+    expect(git(a, "rev-list", "--count", "main").trim()).toBe("2");
+    expect(git(a, "tag", "-l").trim().split("\n")).toEqual(["a/v1", "a/v2", "a/v3"]);
+    expect(git(a, "ls-tree", "-r", "--name-only", "a/v1").trim()).toBe("artifact.json");
+    expect(git(g.url("me/b-canvas"), "tag", "-l").trim()).toBe("b/v1"); // b/old was left behind
+    expect(git(hub, "rev-parse", "HEAD") + git(hub, "tag", "-l") + git(hub, "branch", "-a")).toBe(before);
+  });
+
+  it("after a failure partway, names the finished and incomplete repositories, and a re-run completes it without a force push", async () => {
+    const hub = makeHub();
+    const g = fakeGh();
+    const p = await plan(hub, "me", g.r, g.url);
+    g.state.failPush = ":refs/tags/a/v2";
+    await expect(apply(hub, p, g.r, g.url)).rejects.toThrow(/finished: none\nincomplete: me\/a-canvas/);
+    expect(git(g.url("me/a-canvas"), "tag", "-l").trim()).toBe("a/v1"); // main and the first tag are there, the rest is not
+    const again = await plan(hub, "me", g.r, g.url);
+    expect(again.rows[0]).toMatchObject({ exists: true, hasMain: true, hasTopic: true, missingTags: ["a/v2", "a/v3"] });
+    const res = await apply(hub, again, g.r, g.url);
+    expect(res.done).toEqual(["me/a-canvas", "me/b-canvas"]);
+    expect(g.created).toEqual(["me/a-canvas", "me/b-canvas"]); // a was not created twice
+    expect(git(g.url("me/a-canvas"), "tag", "-l").trim().split("\n")).toEqual(["a/v1", "a/v2", "a/v3"]);
   });
 });

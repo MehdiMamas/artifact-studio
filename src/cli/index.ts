@@ -125,11 +125,14 @@ if (cmd === "migrate") {
   const { whoami } = await import("../core/git/repo.ts");
   const hub = resolve(values.hub ?? join(homedir(), "studio-hub"));
   try {
-    const rows = await plan(hub, values.owner ?? (await whoami()));
-    console.log(render(rows, !!values.apply));
-    if (values.apply) console.log(`studio: migrated ${(await apply(hub, rows)).length} canvases. ${hub} is unchanged.`);
+    const p = await plan(hub, values.owner ?? (await whoami()));
+    console.log(render(p, !!values.apply));
+    if (values.apply) {
+      const res = await apply(hub, p);
+      console.log(`studio: migrated ${res.done.length} canvases${res.skippedTags.length ? `; tags left behind: ${res.skippedTags.join(", ")}` : ""}. ${hub} is unchanged.`);
+    }
   } catch (e) {
-    console.error(`studio: ${(e as Error).message.split("\n")[0]}`);
+    console.error(`studio: ${(e as Error).message}`);
     process.exit(1);
   }
   process.exit(0);
