@@ -1,4 +1,5 @@
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -40,7 +41,39 @@ describe("local server", () => {
     expect(r.statusCode).toBe(302);
     const q = new URLSearchParams(r.headers.location!.split("?")[1]);
     expect(q.get("artifact")).toBe("shop-blueprint");
-    expect(q.has("a")).toBe(false); // no base: the viewer compares with the canvas's previous commit, not with nothing
+    expect(q.get("commit")).toBe("a".repeat(40)); // the canvas as it was then, not the compare screen
+    expect(q.has("compare")).toBe(false);
+  });
+
+  it("a compare link keeps opening the compare screen", async () => {
+    const r = await get(`/local/a/shop-blueprint/compare/${"a".repeat(40)}...${"b".repeat(40)}`);
+    const q = new URLSearchParams(r.headers.location!.split("?")[1]);
+    expect([q.get("compare"), q.get("a"), q.get("b"), q.has("commit")]).toEqual(["1", "a".repeat(40), "b".repeat(40), false]);
+  });
+
+  it("a short commit link is made whole, and an unknown one answers 404 with a message", async () => {
+    const repo = join(realpathSync(tmp), "gitshop"); // git reports real paths (macOS tmp is a symlink)
+    cpSync("test/fixtures/valid", join(repo, "shop"), { recursive: true });
+    const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: repo, encoding: "utf8" }).trim();
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "-m", "first");
+    const full = git("rev-parse", "HEAD");
+    const s2 = await buildApp({ dir: repo, data: join(tmp, "data2") });
+    try {
+      const get2 = (url: string) => s2.app.inject({ method: "GET", url, headers: host });
+      const ok = await get2(`/local/a/shop-blueprint/c/${full.slice(0, 7)}`);
+      expect(new URLSearchParams(ok.headers.location!.split("?")[1]).get("commit")).toBe(full);
+      const bad = await get2("/local/a/shop-blueprint/c/1234567");
+      expect(bad.statusCode).toBe(404);
+      expect(bad.json<{ error: { message: string } }>().error.message).toContain("No commit starts with 1234567");
+      // The snapshot at that commit is the canvas then: its page list and frames, read through the compare machinery.
+      const snap = (await get2(`/api/repos/local/gitshop/artifacts/shop-blueprint/snapshot?ref=${full}`)).json<SnapshotResponse>();
+      expect(snap.commit.sha).toBe(full);
+      expect(snap.frames.length).toBeGreaterThan(0);
+    } finally {
+      await s2.close();
+    }
   });
 
   it("answers 404 for another repository, artifact, page, frame or ref", async () => {
