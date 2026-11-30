@@ -20,7 +20,7 @@ import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import { buildApp } from "../server/app.ts";
 import type { Studio } from "../server/app.ts";
 import type { ErrorCode } from "../server/errors.ts";
-import type { CommitsResponse, CompareFrame, CompareResponse, SnapshotResponse, SourceDiffResponse } from "../server/types.ts";
+import type { CommitsResponse, CompareFrame, CompareResponse, SnapshotResponse, SourceDiffResponse, TopicsResponse } from "../server/types.ts";
 
 type Code = ErrorCode | "RENDER_FAILED" | "NOT_COMMITTED";
 
@@ -317,6 +317,12 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       if (r.code !== 200) throw new ToolError("ARTIFACT_NOT_FOUND", "The commits could not be listed.");
       const list = r.body.commits.filter((c) => c.sha !== before).slice(0, a.limit);
       return { data: { sha: null, git: r.body.git, commits: list.map((c) => ({ sha: c.sha, parents: c.parents, message: c.subject, author: c.author, date: c.date, valid: c.kind !== "invalid" })) } };
+    });
+
+    tool("list_tags", "Topic tags of the artifact, grouped by topic: each start and end tag with its commit. A tag name is a ref for compare_commits.", { ...where }, async (a) => {
+      const r = await call<TopicsResponse>("GET", `${api(artifactId(a, studio.replan()))}/topics`);
+      if (r.code !== 200) throw new ToolError("ARTIFACT_NOT_FOUND", "The tags could not be listed.");
+      return { data: { sha: null, topics: r.body.topics } };
     });
 
     tool("list_frames", "The frames of one page, with their render status and diagnostic counts.", { ...at, section: z.string().max(200).optional(), limit: z.number().int().min(1).max(500).default(200), offset: z.number().int().min(0).default(0) }, async (a) => {

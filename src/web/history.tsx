@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { BranchesResponse, CommitsResponse } from "../server/types.ts";
 import { json, type api } from "./api.ts";
+import { tagLabel } from "./topics.tsx";
 
 export type Client = ReturnType<typeof api>;
 type Row = CommitsResponse["commits"][number];
@@ -10,6 +11,7 @@ const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numer
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).map((w) => w[0]!.toUpperCase()).slice(0, 2).join("");
 
 function line(c: Row): string {
+  if (c.tagOnly) return "Does not touch this canvas.";
   if (c.kind === "invalid") return "! invalid manifest";
   if (c.kind === "merge") return `merge · ${c.parents.length} parents`;
   if (c.kind === "first") return `first version · ${c.frames} added`;
@@ -57,20 +59,23 @@ export function Timeline({ client, artifact, viewing, onCompare, onBranches }: {
         )}
         {onBranches && <button className="btn" onClick={onBranches}>All branches</button>}
       </div>
+      <p className="muted small">Commits of this canvas. A tag chip shows where a topic starts or ends. A commit that only carries a tag is listed grey.</p>
       <label className="small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> All commits (not only the first-parent line)</label>
       {error && <p className="small" role="alert">{error}</p>}
       {!data && !error && <p className="muted small" role="status">Loading history…</p>}
       {data?.commits.length === 0 && <p className="muted small">No commit on this branch touches the artifact.</p>}
       {data?.commits.map((c) => (
-        <div key={c.sha} className={`hrow${c.side ? " off" : ""}`}>
+        <div key={c.sha} className={`hrow${c.side ? " off" : ""}${c.tagOnly ? " tagonly" : ""}`}>
           <div className="hhead">
             <span className="mono">{c.short}</span>
             <span className="trunc">{c.subject}</span>
+            {c.tags?.map((t) => <span key={t} className="chip tg" title={t}>{tagLabel(t)}</span>)}
+            {c.tagOnly && <span className="chip">tag only</span>}
             {c.sha === viewing && <span className="chip">viewing</span>}
             {verdicts.has(c.sha) && <span className={`chip ${verdicts.get(c.sha) === "approved" ? "busy" : "err"}`}>{verdicts.get(c.sha) === "approved" ? "✓ Approved" : "Changes requested"}</span>}
           </div>
           <div className={`small ${c.kind === "invalid" ? "bad" : "muted"}`}>{line(c)}</div>
-          {c.parents[0] ? <button className="lnk" onClick={() => onCompare(c.parents[0]!, c.sha)}>Compare with previous</button> : <span className="muted small">No previous commit</span>}
+          {c.tagOnly ? null : c.parents[0] ? <button className="lnk" onClick={() => onCompare(c.parents[0]!, c.sha)}>Compare with previous</button> : <span className="muted small">No previous commit</span>}
         </div>
       ))}
     </div>

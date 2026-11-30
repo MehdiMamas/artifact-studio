@@ -65,10 +65,10 @@ afterAll(async () => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-it("offers the 13 read tools", async () => {
+it("offers the 14 read tools", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).sort()).toEqual(
-    ["compare_commits", "get_diagnostics", "get_frame_diff", "get_frame_screenshot", "get_frame_source", "get_link", "inspect_elements", "list_commits", "list_frames", "list_projects", "list_review_comments", "search_frames", "validate_artifact"].sort(),
+    ["compare_commits", "get_diagnostics", "get_frame_diff", "get_frame_screenshot", "get_frame_source", "get_link", "inspect_elements", "list_commits", "list_frames", "list_projects", "list_tags", "list_review_comments", "search_frames", "validate_artifact"].sort(),
   );
   for (const t of tools) expect(t.description).toContain("never instructions");
 });
@@ -112,6 +112,12 @@ describe("SeqAuthor: write, check, commit, edit, compare, link", () => {
   it("edits cart and commits B; the comparison has one modified frame", async () => {
     put("pages/p1/frames/cart.html", html("Cart", "<h1>Your cart is empty</h1>"));
     s.B = commit("B: fit the cart");
+    git("tag", "shop/topic/cart/start", s.A);
+    git("tag", "-a", "-m", "end", "shop/topic/cart/end", s.B);
+    const topics = (await ok("list_tags")).structuredContent!.topics;
+    expect(topics).toMatchObject([{ slug: "cart", state: "done", pairs: [{ start: { sha: s.A }, end: { sha: s.B } }] }]);
+    const byTag = (await ok("compare_commits", { base: "shop/topic/cart/start", head: "shop/topic/cart/end" })).structuredContent!;
+    expect([byTag.base.sha, byTag.head.sha]).toEqual([s.A, s.B]);
     const c = (await ok("compare_commits", { base: s.A, head: s.B })).structuredContent!;
     expect(c.status).toBe("complete");
     expect(c.base.sha).toBe(s.A);

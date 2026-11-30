@@ -57,6 +57,39 @@ export interface CommitInfo {
   subject: string;
   /** Set when no branch contains the commit (a force-push left it behind). */
   orphan?: boolean;
+  /** Topic tags (`<project>/topic/<slug>/start`) on the commit. */
+  tags?: string[];
+}
+
+export interface TopicEnd {
+  tag: string;
+  sha: string;
+  short: string;
+  date: string;
+}
+export interface TopicPair {
+  n: number;
+  start: TopicEnd;
+  /** Missing while the topic is in progress. */
+  end?: TopicEnd;
+  /** Commits of this canvas from start to end (to the newest one while open). */
+  commits: number;
+  /** The end tag sits on an older commit than the start tag. */
+  swapped?: boolean;
+}
+export interface Topic {
+  slug: string;
+  state: "done" | "open" | "check";
+  reopened: boolean;
+  pairs: TopicPair[];
+  commits: number;
+  /** Other topics whose commits overlap this one's. */
+  sharesWith: string[];
+  /** Date of the newest tagged commit, for ordering. */
+  date: string;
+}
+export interface TopicsResponse {
+  topics: Topic[];
 }
 
 export interface CompareFrame {
@@ -102,6 +135,8 @@ export interface CommitsResponse {
     changed: number | null;
     /** Only in an all-commits list: the commit is off the first-parent line. */
     side?: boolean;
+    /** Carries a topic tag but does not touch this canvas. */
+    tagOnly?: boolean;
   })[];
 }
 

@@ -6,7 +6,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { compare } from "../core/compare/compare.ts";
 import type { SideFrame } from "../core/compare/compare.ts";
-import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, gitRoot, mergeBase, onBranch, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
+import { topicsOf } from "../core/compare/topics.ts";
+import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, gitRoot, mergeBase, onBranch, REF, resolveCommit, tagsOf, treeAt, WORKTREE } from "../core/compare/git.ts";
 import type { Commit } from "../core/compare/git.ts";
 import type { Priority } from "../core/db/jobs.ts";
 import type { Finding } from "../core/format/types.ts";
@@ -16,7 +17,7 @@ import type { FrameJob } from "../core/render/render.ts";
 import type { ContentStore } from "../core/store/store.ts";
 import { sendError } from "./errors.ts";
 import type { ErrorCode, ErrorExtra } from "./errors.ts";
-import type { BranchesResponse, CommitInfo, CommitsResponse, CompareFrame, CompareResponse, RenderInfo, SourceDiffResponse } from "./types.ts";
+import type { BranchesResponse, CommitInfo, CommitsResponse, CompareFrame, CompareResponse, RenderInfo, SourceDiffResponse, TopicsResponse } from "./types.ts";
 
 export interface Ctx {
   app: FastifyInstance;
@@ -294,6 +295,8 @@ export function registerCompare(c: Ctx) {
       const engine = await c.engine();
       const cached = db.prepare("SELECT result FROM comparisons WHERE repoId = ? AND pageId = ? AND baseTree = ? AND headTree = ? AND engine = ?");
       const out: CommitsResponse["commits"] = [];
+      const tagged = new Map<string, string[]>();
+      for (const t of await tagsOf(g, m.art.id)) tagged.set(t.sha, [...(tagged.get(t.sha) ?? []), t.name]);
       // shortcut: every listed commit is checked out and planned once (both cached by tree) to count its frames and check its manifest; with long histories, do it per visible row.
       for (const x of list) {
         const b = await build({ info: infoOf(x), commit: x }, m.art.id, rel);
@@ -303,6 +306,7 @@ export function registerCompare(c: Ctx) {
         const kind = b?.invalid ? "invalid" : x.parents.length > 1 ? "merge" : !prev ? "first" : undefined;
         out.push({
           ...infoOf(x),
+          ...(tagged.has(x.sha) ? { tags: tagged.get(x.sha) } : {}),
           parents: x.parents,
           author: x.author,
           ...(kind ? { kind } : {}),
@@ -311,7 +315,28 @@ export function registerCompare(c: Ctx) {
           ...(line && !line.has(x.sha) ? { side: true } : {}),
         });
       }
+      // A commit that carries a topic tag but touches nothing here is listed too, so a tag always has a row to show it.
+      const seen = new Set(out.map((x) => x.sha));
+      for (const [sha, tags] of tagged) {
+        const x = seen.has(sha) ? undefined : await resolveCommit(g, sha);
+        if (x) out.push({ ...infoOf(x), tags, parents: x.parents, author: x.author, frames: 0, changed: null, tagOnly: true });
+      }
+      out.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
       return { git: true, dirty: await dirty(g, rel), commits: out } satisfies CommitsResponse;
+    }),
+  );
+
+  app.get<{ Params: { artifact: string } }>(
+    `${A}/topics`,
+    { schema: { params: c.params({ artifact: c.str() }) } },
+    guard(async (req) => {
+      const m = c.artifactOf(req.params.artifact);
+      if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
+      const g = await root();
+      const rel = fwd(relative(g, m.root));
+      const tags = await Promise.all((await tagsOf(g, m.art.id)).map(async (t) => ({ ...t, date: (await resolveCommit(g, t.sha))?.date ?? "" })));
+      const commits = await commitsFor(g, rel, 5000, "HEAD", true);
+      return { topics: topicsOf(tags, commits) } satisfies TopicsResponse;
     }),
   );
 
