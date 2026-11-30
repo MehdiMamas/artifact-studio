@@ -275,9 +275,11 @@ export function App({ repo }: { repo?: Local }) {
         <span className="crumb">
           {local ? `${local.owner}/${local.repo}` : ""}
           <span>›</span>
-          {artifacts && artifacts.length > 1 ? (
-            <select className="pick" aria-label="Artifact" value={artifact} onChange={(e) => { setPage(undefined); setArtifact(e.target.value); }}>
+          {artifacts && artifacts.length > 0 ? (
+            // Always shown, even with one canvas, so switching projects never depends on knowing the logo goes home.
+            <select className="pick" aria-label="Project" value={artifact} onChange={(e) => { if (!e.target.value) { location.href = "/"; return; } setPage(undefined); setArtifact(e.target.value); }}>
               {artifacts.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
+              <option value="">All projects…</option>
             </select>
           ) : (
             art?.title
