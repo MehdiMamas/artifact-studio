@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { ArtifactRow, FrameDetail, FrameRow, Health, RenderInfo, SearchResponse, SnapshotResponse } from "../server/types.ts";
-import { api, getLocal, json } from "./api.ts";
+import { api, getLocal, json, mergeRenders } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
@@ -70,7 +70,8 @@ export function App({ repo }: { repo?: Local }) {
         void json<Health>("/healthz").then(setHealth, () => {});
         const { artifacts } = await api(l).artifacts();
         setArtifacts(artifacts);
-        // ?artifact= names the canvas, so each one in a hub with several has its own link.
+        // ?artifact= names the canvas, so each one in a hub with several has its own link; local mode's bare "/" (the logo) lists them all.
+        if (!repo && !q0.get("artifact")) return;
         setArtifact(artifacts.find((a) => a.id === q0.get("artifact"))?.id ?? artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
       })
       .catch((e: Error & { status?: number }) => (e.status === 401 ? location.assign("/") : setError({ title: "The studio server did not answer", text: e.message })));
@@ -126,7 +127,7 @@ export function App({ repo }: { repo?: Local }) {
       if (e.type === "review" || e.type === "commit") setBump((n) => n + 1);
       else if (e.type === "reload") location.reload(); // the repository moved to a new tree
       else if (e.type === "reset") {
-        void client.snapshot(snap.artifact.id, snap.page.id).then((s) => setRenders(new Map(s.frames.map((f) => [f.id, f.render]))), () => {});
+        void client.snapshot(snap.artifact.id, snap.page.id).then((s) => setRenders((m) => mergeRenders(m, new Map(s.frames.map((f) => [f.id, f.render])))), () => {});
         void json<Health>("/healthz").then(setHealth, () => {});
       }
       else if (e.type === "progress") {
@@ -262,6 +263,8 @@ export function App({ repo }: { repo?: Local }) {
       />
     </Boundary>
   );
+
+  if (!repo && !q0.get("artifact") && !error) return <Projects local={local} artifacts={artifacts} />;
 
   return (
     <div className="app">
@@ -526,5 +529,31 @@ function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, o
         </div>
       )}
     </aside>
+  );
+}
+
+/** Local mode's home: every canvas the served folder holds, each opening by its own link. */
+function Projects({ local, artifacts }: { local?: Local; artifacts?: ArtifactRow[] }) {
+  return (
+    <main className="home">
+      <header className="row">
+        <h1>All projects</h1>
+        {local && <span className="muted">{local.owner}/{local.repo}</span>}
+      </header>
+      {!artifacts ? (
+        <p className="muted">Loading…</p>
+      ) : artifacts.length === 0 ? (
+        <p>No canvas in this folder yet.</p>
+      ) : (
+        <ul className="list">
+          {artifacts.map((a) => (
+            <li key={a.id}>
+              <a href={`/?${new URLSearchParams({ artifact: a.id })}`}>{a.title}</a>
+              <span className="muted">{a.valid ? `${a.pages.length} pages · ${a.frameCount} frames` : "not valid"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
   );
 }

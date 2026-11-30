@@ -57,18 +57,18 @@ export const api = (l: Local) => {
       es.addEventListener("commit.new", (m) => on({ type: "commit", sha: data(m).sha }));
       es.addEventListener("compare.ready", () => on({ type: "compare" }));
       es.addEventListener("reload", () => on({ type: "reload" }));
-      // The server lost track of what this tab missed, or the connection dropped and came back: the screens fetch the snapshot again.
+      // The server lost track of what this tab missed, or the stream (re)opened: the screens fetch the snapshot again.
       es.addEventListener("reset", () => on({ type: "reset" }));
-      let dropped = false;
-      es.onerror = () => (dropped = true);
-      es.onopen = () => {
-        if (dropped) on({ type: "reset" });
-        dropped = false;
-      };
+      // The first open too: the viewer re-subscribes after every snapshot, and renders that finished in that gap sent their events to nobody; the render route then answers "cached" with no event, so the frame would stay grey.
+      es.onopen = () => on({ type: "reset" });
       return () => es.close();
     },
   };
 };
+
+/** A snapshot fetched again after a reset: it wins, except that a frame this tab already saw finish does not go back to queued (its render event may have landed while the snapshot was in flight; a real change sends its own event). */
+export const mergeRenders = <R extends { status: string }>(now: Map<string, R>, fresh: Map<string, R>) =>
+  new Map([...fresh].map(([id, r]) => [id, r.status === "queued" && now.get(id) && now.get(id)?.status !== "queued" ? (now.get(id) as R) : r]));
 
 export const getLocal = () => json<Local>("/api/local");
 
