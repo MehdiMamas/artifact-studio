@@ -38,7 +38,9 @@ describe("local server", () => {
   it("a permanent link names its artifact, so a hub with several canvases opens the right one", async () => {
     const r = await get(`/local/a/shop-blueprint/c/${"a".repeat(40)}?page=v1`);
     expect(r.statusCode).toBe(302);
-    expect(new URLSearchParams(r.headers.location!.split("?")[1]).get("artifact")).toBe("shop-blueprint");
+    const q = new URLSearchParams(r.headers.location!.split("?")[1]);
+    expect(q.get("artifact")).toBe("shop-blueprint");
+    expect(q.has("a")).toBe(false); // no base: the viewer compares with the canvas's previous commit, not with nothing
   });
 
   it("answers 404 for another repository, artifact, page, frame or ref", async () => {

@@ -72,7 +72,11 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
         if (!head) return setError("This repository has no commits yet.");
         // A short sha in the link must match the option values, which are full.
         const full = (v: string) => c.commits.find((x) => x.sha.startsWith(v))?.sha ?? v;
-        setPair({ a: full(q.get("a") ?? (c.dirty ? head.sha : (prev?.sha ?? "none"))), b: full(q.get("b") ?? (c.dirty ? "WORKTREE" : head.sha)) });
+        const b = full(q.get("b") ?? (c.dirty ? "WORKTREE" : head.sha));
+        // No base given: the commit before b in this canvas's history, so a commit link shows what it changed.
+        const i = c.commits.findIndex((x) => x.sha === b);
+        const before = b === "WORKTREE" ? head.sha : i >= 0 ? (c.commits[i + 1]?.sha ?? "none") : (prev?.sha ?? "none");
+        setPair({ a: full(q.get("a") ?? before), b });
       })
       .catch((e: Error) => setError(e.message));
   }, [client, artifact]);

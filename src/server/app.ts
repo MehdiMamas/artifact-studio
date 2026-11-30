@@ -530,12 +530,12 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   );
 
   // Permanent links (the IA frame's routes with /local for /p/:owner/:repo) open the viewer, which keeps its state in the query.
-  // shortcut: the local viewer has no canvas at a commit, so …/c/:sha opens that commit compared with nothing (every frame shown as added); point it at a real commit canvas once the viewer has one.
+  // …/c/:sha leaves the base out, so the viewer compares that commit with the canvas's previous commit and the changes show at once.
   app.get<{ Params: { artifact: string; "*": string }; Querystring: { page?: string } }>("/local/a/:artifact/*", async (req, reply) => {
     const m = /^(?:c\/([0-9a-f]{40})|compare\/([0-9a-f]{40}|none)\.\.\.([0-9a-f]{40}))(?:\/f\/([^/]{1,200}))?$/.exec(req.params["*"]);
     if (!m) return sendError(reply, "NOT_FOUND", "No such link.");
     const [, sha, a, b, frame] = m;
-    const q = new URLSearchParams({ artifact: req.params.artifact, ...(req.query.page ? { page: req.query.page } : {}), compare: "1", a: a ?? "none", b: (b ?? sha)!, ...(frame ? { frame } : {}) });
+    const q = new URLSearchParams({ artifact: req.params.artifact, ...(req.query.page ? { page: req.query.page } : {}), compare: "1", ...(a ? { a } : {}), b: (b ?? sha)!, ...(frame ? { frame } : {}) });
     return reply.redirect(`/?${q}`);
   });
 
