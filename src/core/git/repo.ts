@@ -243,21 +243,34 @@ export async function push(root: string, r: Run = run): Promise<PushState> {
   }
 }
 
-/** Why a canvas must stay on this laptop, or undefined when removing the clone loses nothing: it is clean, every commit and tag is on GitHub, and GitHub answered. */
-export async function keepReason(root: string, r: Run = run): Promise<string | undefined> {
+/** The checks that need no network, on a folder that may be taking writes: why removing it would lose something, or undefined. Run again on the renamed folder just before it is deleted. */
+export async function localReason(root: string, r: Run = run): Promise<string | undefined> {
   if (!(await originOf(root, r))) return "it has no GitHub repo";
-  if ((await r("git", ["status", "--porcelain", "-uall"], root)).trim()) return "it has local changes";
+  if ((await r("git", ["status", "--porcelain", "--ignored", "-uall"], root)).trim()) return "it has local changes, ignored files or a nested repository"; // a nested repo shows as an untracked folder
+  if ((await r("git", ["submodule", "status"], root)).trim()) return "it has submodules";
   if ((await r("git", ["stash", "list"], root)).trim()) return "it has a stash";
+  const refs = (await r("git", ["for-each-ref", "--format=%(refname)"], root)).split("\n").filter(Boolean);
+  if (refs.some((n) => !/^refs\/(heads|tags|remotes)\//.test(n))) return "it has refs other than branches and tags (notes, replace, ...)";
   if ((await r("git", ["rev-list", "--branches", "--tags", "HEAD", "--not", "--remotes"], root)).trim()) return "it has commits GitHub does not have";
+  return undefined;
+}
+
+/** Why a canvas must stay on this laptop, or undefined when removing the clone loses nothing: the local checks pass, and GitHub itself (not what the last fetch left) has every branch head and every tag with the same SHA. */
+export async function keepReason(root: string, r: Run = run): Promise<string | undefined> {
+  const local = await localReason(root, r);
+  if (local) return local;
   let remote: string;
   try {
-    remote = await r("git", ["ls-remote", "--tags", "origin"], root); // a local tag on a pushed commit is not in the rev-list above
+    await r("git", ["fetch", "--quiet", "--prune", "--no-tags", "origin"], root); // the remote-tracking refs then say what GitHub has now: a branch it lost no longer counts as pushed
+    remote = await r("git", ["ls-remote", "origin"], root);
   } catch {
     return "GitHub did not answer";
   }
-  const there = new Set(remote.split("\n").map((l) => l.split("\t")[1]?.replace(/\^\{\}$/, "")));
-  const tags = (await r("git", ["for-each-ref", "--format=%(refname)", "refs/tags"], root)).split("\n").filter(Boolean);
-  return tags.some((t) => !there.has(t)) ? "it has tags GitHub does not have" : undefined;
+  const there = new Map(remote.split("\n").filter(Boolean).map((l) => { const [sha, ref] = l.split("\t"); return [ref, sha] as const; }));
+  const mine = (await r("git", ["for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"], root)).split("\n").filter(Boolean);
+  if (mine.some((l) => there.get(l.slice(41)) !== l.slice(0, 40))) return "it has tags GitHub does not have";
+  // The fetch above may have moved remote-tracking refs, so the commits are counted again.
+  return (await r("git", ["rev-list", "--branches", "--tags", "HEAD", "--not", "--remotes"], root)).trim() ? "it has commits GitHub does not have" : undefined;
 }
 
 /** Whether a commit is on origin: "none" when the repository has no origin at all (a local-only folder). Used before a permanent link is given out. */

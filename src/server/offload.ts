@@ -9,41 +9,97 @@ export interface OffloadSettings {
   /** Most disk the canvases may take on this laptop, in MB. */
   capMb: number;
 }
+interface Entry {
+  /** Absent until the canvas is first seen on disk. */
+  openedAt?: number;
+  pinned: boolean;
+  /** Which folder this is (inode and birth time): a folder made again by hand is a new clone and starts as opened now. */
+  id?: string;
+}
 interface File {
   settings: OffloadSettings;
-  canvases: Record<string, { openedAt: number; pinned: boolean }>;
+  canvases: Record<string, Entry>;
 }
 export const DEFAULTS: OffloadSettings = { days: 14, capMb: 2048 };
 export const DAY = 86_400_000;
+export const HOUR = 3_600_000;
 
-export function openState(path: string, now: () => number = Date.now) {
-  const read = (): File => {
+/** `idOf` names the folder on disk now (undefined when it is not there). `onError` hears every refusal to write. */
+export function openState(path: string, now: () => number = Date.now, idOf: (folder: string) => string | undefined = () => undefined, onError: (m: string) => void = () => {}) {
+  /** `corrupt`: the file exists but does not parse. Nothing is written over it, so pins are never lost to a bad write. */
+  const read = (): File & { corrupt: boolean } => {
+    let text: string;
     try {
-      const j = JSON.parse(readFileSync(path, "utf8")) as Partial<File>;
-      return { settings: { ...DEFAULTS, ...j.settings }, canvases: j.canvases ?? {} };
+      text = readFileSync(path, "utf8");
     } catch {
-      return { settings: { ...DEFAULTS }, canvases: {} }; // none yet, or unreadable
+      return { settings: { ...DEFAULTS }, canvases: {}, corrupt: false }; // none yet
+    }
+    try {
+      const j = JSON.parse(text) as Partial<File>;
+      return { settings: { ...DEFAULTS, ...j.settings }, canvases: j.canvases ?? {}, corrupt: false };
+    } catch {
+      return { settings: { ...DEFAULTS }, canvases: {}, corrupt: true };
     }
   };
-  const write = (f: File) => {
+  const write = (f: File & { corrupt: boolean }) => {
+    if (f.corrupt) {
+      onError(`${path} cannot be read, so it was left as it is. Fix or delete it.`);
+      throw new Error("The offload settings file is unreadable, so nothing was saved. Fix or delete canvas-state.json in the data folder.");
+    }
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(`${path}.tmp`, JSON.stringify(f));
+    writeFileSync(`${path}.tmp`, JSON.stringify({ settings: f.settings, canvases: f.canvases }));
     renameSync(`${path}.tmp`, path);
   };
-  /** Changes one canvas's entry; a canvas first seen counts as opened now, so nothing is offloaded the day this ships. */
-  const change = (folder: string, fn: (e: File["canvases"][string]) => void) => {
-    const f = read();
-    const e = (f.canvases[folder] ??= { openedAt: now(), pinned: false });
-    fn(e);
-    write(f);
-    return { ...e };
+  /** A folder that is not the one the entry was made for starts over: opened now, same pin. */
+  const fresh = (e: Entry, folder: string) => {
+    const id = idOf(folder);
+    if (e.openedAt === undefined || e.id !== id) {
+      e.openedAt = now();
+      e.id = id;
+      return true;
+    }
+    return false;
   };
   return {
+    /** False when the file is unreadable: a pass must not run then, because the pins are unknown. */
+    ok: () => !read().corrupt,
     settings: () => read().settings,
     setSettings: (s: OffloadSettings) => write({ ...read(), settings: s }),
-    get: (folder: string) => read().canvases[folder] ?? change(folder, () => {}),
-    touch: (folder: string) => change(folder, (e) => { e.openedAt = now(); }),
-    pin: (folder: string, pinned: boolean) => change(folder, (e) => { e.pinned = pinned; }),
+    /** Reads only. A canvas with no entry is unpinned and has no open time. */
+    peek: (folder: string): Entry => ({ pinned: false, ...read().canvases[folder] }),
+    /** Records the canvases on disk: a first sight or a different folder counts as opened now (nothing goes the day this ships); entries of folders that are gone are dropped unless pinned. */
+    seen: (present: string[]) => {
+      const f = read();
+      if (f.corrupt) return;
+      let changed = false;
+      for (const folder of present) {
+        const e = (f.canvases[folder] ??= { pinned: false });
+        changed = fresh(e, folder) || changed;
+      }
+      for (const [folder, e] of Object.entries(f.canvases)) {
+        if (present.includes(folder)) continue;
+        if (!e.pinned) {
+          delete f.canvases[folder];
+          changed = true;
+        } else if (e.openedAt !== undefined) {
+          f.canvases[folder] = { pinned: true }; // the pin stays; the open time goes with the folder
+          changed = true;
+        }
+      }
+      if (changed) write(f);
+    },
+    touch: (folder: string) => {
+      const f = read();
+      const e = (f.canvases[folder] ??= { pinned: false });
+      e.openedAt = now();
+      e.id = idOf(folder);
+      write(f);
+    },
+    pin: (folder: string, pinned: boolean) => {
+      const f = read();
+      (f.canvases[folder] ??= { pinned }).pinned = pinned;
+      write(f);
+    },
   };
 }
 

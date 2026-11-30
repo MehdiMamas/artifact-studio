@@ -76,7 +76,7 @@ function Row({ c, me, onOpen, onRelink, onSync, onPin, busy, syncing }: { c: Can
         <span>
           {c.behind > 0 && <button type="button" disabled={syncing} onClick={() => onSync(c)}>{syncing ? "Syncing…" : "Sync"}</button>}{" "}
           <button type="button" aria-pressed={c.pinned} title="A pinned canvas is never removed from this laptop to save space" onClick={() => onPin(c)}>{c.pinned ? "Unpin" : "Pin"}</button>{" "}
-          <a className="btn" href={href} onClick={() => void post(`/api/canvases/${encodeURIComponent(c.folder)}/opened`, {}).catch(() => {})}>Open</a>
+          <a className="btn" href={href}>Open</a>
         </span>
       ) : (
         <span>
