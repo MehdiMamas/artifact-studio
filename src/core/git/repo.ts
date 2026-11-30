@@ -243,10 +243,13 @@ export async function push(root: string, r: Run = run): Promise<PushState> {
   }
 }
 
+/** Files the operating system makes by itself (Finder, Explorer): they never count as work, so they must not stop an offload. A fixed list: add a name here only for such a file. */
+const NOISE = /^(!!|\?\?) (.*\/)?(\.DS_Store|Thumbs\.db|desktop\.ini)$/;
+
 /** The checks that need no network, on a folder that may be taking writes: why removing it would lose something, or undefined. Run again on the renamed folder just before it is deleted. */
 export async function localReason(root: string, r: Run = run): Promise<string | undefined> {
   if (!(await originOf(root, r))) return "it has no GitHub repo";
-  if ((await r("git", ["status", "--porcelain", "--ignored", "-uall"], root)).trim()) return "it has local changes, ignored files or a nested repository"; // a nested repo shows as an untracked folder
+  if ((await r("git", ["status", "--porcelain", "--ignored", "-uall"], root)).split("\n").some((l) => l.trim() && !NOISE.test(l))) return "it has local changes, ignored files or a nested repository"; // a nested repo shows as an untracked folder
   if ((await r("git", ["submodule", "status"], root)).trim()) return "it has submodules";
   if ((await r("git", ["stash", "list"], root)).trim()) return "it has a stash";
   const refs = (await r("git", ["for-each-ref", "--format=%(refname)"], root)).split("\n").filter(Boolean);

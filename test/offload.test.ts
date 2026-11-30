@@ -1,13 +1,15 @@
 // #59 PR3: a canvas not opened for a while is removed from this laptop, but only when that loses nothing. Bare folders stand in for GitHub.
 // Every test builds its own hub, so none depends on another.
 import { execFile, execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { randomBytes } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { Run } from "../src/core/git/repo.ts";
+import type { Renderer } from "../src/core/render/render.ts";
+import { fsOps, moveAway, openState } from "../src/server/offload.ts";
 import { buildApp } from "../src/server/app.ts";
 import type { CanvasRow } from "../src/server/canvases.ts";
 
@@ -68,14 +70,15 @@ const refusePushes = (c: string) => writeFileSync(join(bare(`me/${c}-canvas`), "
 
 let srv: Awaited<ReturnType<typeof buildApp>> | undefined;
 /** A fresh hub with these canvases (`prep` runs on them first) and a started server that has seen them once. */
-async function setup(names: string[], prep: () => void = () => {}, big = 0) {
+async function setup(names: string[], prep: () => void = () => {}, big = 0, over: { link?: boolean; renderer?: Renderer } = {}) {
   hub = join(tmp, `hub${++count}`);
   data = join(tmp, `hub${count}-data`);
   mkdirSync(hub);
   listed.length = 0;
   for (const c of names) canvas(c, big);
   prep();
-  srv = await buildApp({ dir: hub, data, log: () => {}, requireOrigin: true, run: stub });
+  if (over.link) symlinkSync(hub, `${hub}-link`); // the server is started on the link
+  srv = await buildApp({ dir: over.link ? `${hub}-link` : hub, data, log: () => {}, requireOrigin: true, run: stub, ...(over.renderer ? { renderer: over.renderer } : {}) });
   expect(await offload()).toEqual([]); // the start-up pass has recorded them as opened now
 }
 const post = (url: string, payload: object = {}) => srv!.app.inject({ method: "POST", url, headers: host, payload });
@@ -274,5 +277,166 @@ describe("offload by the size cap", { timeout: 120000 }, () => {
     await put({ days: 14, capMb: 1 });
     expect(await offload()).toEqual(["bigOld"]);
     expect(existsSync(dir("bigNow"))).toBe(true);
+  });
+});
+
+const attention = async () => (await srv!.app.inject({ method: "GET", url: "/api/canvases", headers: host })).json<{ attention: string[] }>().attention;
+const trash = () => join(data, "offload-trash");
+const inTrash = () => (existsSync(trash()) ? readdirSync(trash()) : []);
+
+describe("offload recovery (round 2)", { timeout: 120000 }, () => {
+  it("a leftover .offload-<f> is put back when <f> is absent", async () => {
+    await setup(["lost"]);
+    renameSync(dir("lost"), join(hub, ".offload-lost")); // a crash between the rename and the decision
+    expect(await offload()).toEqual([]);
+    expect(existsSync(join(dir("lost"), "artifact.json"))).toBe(true);
+    expect(dots()).toEqual([]);
+    expect(await attention()).toEqual([]);
+  });
+
+  it("when <f> exists too, both are left alone and the canvas list says so", async () => {
+    await setup(["twice"]);
+    cpSync(dir("twice"), join(hub, ".offload-twice"), { recursive: true });
+    writeFileSync(join(hub, ".offload-twice", "mark.txt"), "the aside one");
+    expect(await offload()).toEqual([]);
+    expect(existsSync(join(hub, ".offload-twice", "mark.txt"))).toBe(true);
+    expect(existsSync(join(dir("twice"), "mark.txt"))).toBe(false);
+    const a = await attention();
+    expect(a).toHaveLength(1);
+    expect(a[0]).toContain(".offload-twice");
+    expect(await offload()).toEqual([]); // still reported, still untouched
+    expect(await attention()).toEqual(a);
+  });
+
+  it("when <f> was created again during the check, the clone stays aside and nothing is merged or overwritten", async () => {
+    await setup(["raced"]);
+    openedAgo("raced", 30);
+    const aside = join(hub, ".offload-raced");
+    hook = (args, cwd) => {
+      if (args[0] === "status" && cwd === aside) {
+        writeFileSync(join(aside, "late.txt"), "work that makes the check refuse"); // so the pass would put it back
+        mkdirSync(dir("raced")); // a session made the folder again
+        writeFileSync(join(dir("raced"), "new.txt"), "new");
+      }
+    };
+    expect(await offload()).toEqual([]);
+    hook = undefined;
+    expect(readdirSync(dir("raced"))).toEqual(["new.txt"]);
+    expect(existsSync(join(aside, "late.txt"))).toBe(true);
+    expect((await attention())[0]).toContain(".offload-raced");
+  });
+
+  it("a removal that fails partway is never put back as the canvas: it stays aside, marked broken and reported", async () => {
+    await setup(["half"]);
+    openedAgo("half", 30);
+    const saved = { ...fsOps };
+    fsOps.rename = (() => { throw Object.assign(new Error("cross-device"), { code: "EXDEV" }); }) as typeof fsOps.rename; // forces the copy path
+    fsOps.rm = (() => { throw new Error("disk error"); }) as typeof fsOps.rm;
+    try {
+      expect(await offload()).toEqual([]);
+    } finally {
+      Object.assign(fsOps, saved);
+    }
+    expect(existsSync(dir("half"))).toBe(false);
+    expect(existsSync(join(hub, ".offload-half"))).toBe(true);
+    expect(existsSync(join(hub, ".broken-half"))).toBe(true);
+    expect((await attention())[0]).toContain("stopped partway");
+    expect(await offload()).toEqual([]); // the next pass does not restore it either
+    expect(existsSync(dir("half"))).toBe(false);
+    expect(existsSync(join(hub, ".offload-half"))).toBe(true);
+  });
+
+  it("moveAway renames, falls back to copy and delete only across devices, and flags a partial failure", () => {
+    const root = join(tmp, "mv");
+    const from = join(root, "from");
+    mkdirSync(from, { recursive: true });
+    writeFileSync(join(from, "f"), "x");
+    moveAway(from, join(root, "to"), join(root, "trash"));
+    expect(existsSync(join(root, "to", "f"))).toBe(true);
+    const exdev = () => { throw Object.assign(new Error("x"), { code: "EXDEV" }); };
+    const rmFails = () => { throw new Error("rm"); };
+    expect(() => moveAway(join(root, "to"), join(root, "trash", "b"), join(root, "trash"), { rename: exdev as never, cp: cpSync, rm: rmFails as never })).toThrow(expect.objectContaining({ partial: true }));
+    const enoent = () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); };
+    try {
+      moveAway(join(root, "nothing"), join(root, "trash", "c"), join(root, "trash"), { rename: enoent as never, cp: cpSync, rm: rmSync });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as { partial?: boolean }).partial).toBeUndefined(); // nothing moved: safe to put back
+    }
+  });
+
+  it("a removed clone waits in the trash; after 24 hours it is purged only if the check still passes", async () => {
+    await setup(["gone", "old1", "old2", "fresh"]);
+    openedAgo("gone", 30);
+    expect(await offload()).toEqual(["gone"]);
+    expect(existsSync(dir("gone"))).toBe(false);
+    expect(inTrash().filter((n) => n.startsWith("gone-"))).toHaveLength(1); // not deleted yet: the late-write window
+    // Three removed clones from earlier passes: a day old and clean, a day old with a late write, and from just now.
+    const old = Date.now() - DAY - 1000;
+    for (const [c, t] of [["old1", old], ["old2", old], ["fresh", Date.now()]] as const) renameSync(dir(c), join(trash(), `${c}-${t}`));
+    const late = inTrash().find((n) => n.startsWith("old2-"))!;
+    writeFileSync(join(trash(), late, "late.txt"), "written after the move");
+    await offload();
+    const left = inTrash();
+    expect(left.some((n) => n.startsWith("old1-"))).toBe(false); // purged
+    expect(left.some((n) => n.startsWith("old2-"))).toBe(true); // kept: it shows local work
+    expect(left.some((n) => n.startsWith("fresh-"))).toBe(true);
+    expect(left.some((n) => n.startsWith("gone-"))).toBe(true);
+    expect(readFileSync(join(trash(), late, "late.txt"), "utf8")).toBe("written after the move");
+    expect((await attention()).join()).toContain(late);
+  });
+
+  it("OS files (.DS_Store, Thumbs.db, desktop.ini) do not block an offload, but a real untracked file still does", async () => {
+    await setup(["ds", "real"]);
+    for (const c of ["ds", "real"]) {
+      mkdirSync(join(dir(c), "sub"));
+      for (const f of [".DS_Store", "Thumbs.db", join("sub", "desktop.ini"), join("sub", ".DS_Store")]) writeFileSync(join(dir(c), f), "noise");
+      openedAgo(c, 30);
+    }
+    writeFileSync(join(dir("real"), "sub", "notes.txt"), "mine");
+    expect(await offload()).toEqual(["ds"]);
+    expect(existsSync(join(dir("real"), "sub", "notes.txt"))).toBe(true);
+  });
+
+  it("limits that are not finite positive numbers fall back to the defaults, and each problem is told once", () => {
+    const told: string[] = [];
+    const f = join(tmp, "settings-bad.json");
+    writeFileSync(f, JSON.stringify({ settings: { days: -1, capMb: "x" }, canvases: {} }));
+    const s = openState(f, Date.now, () => undefined, (m) => told.push(m));
+    for (let i = 0; i < 3; i++) expect(s.settings()).toEqual({ days: 14, capMb: 2048 });
+    expect(told).toHaveLength(2); // one per limit, not one per read
+    for (const bad of [{ days: 0, capMb: 5 }, { days: null, capMb: 5 }, { days: 3, capMb: 5 }]) {
+      writeFileSync(f, JSON.stringify({ settings: bad, canvases: {} }));
+      expect(s.settings().days).toBe(bad.days ? bad.days : 14);
+    }
+  });
+
+  it("an unreadable state file is told once, not on every write attempt", () => {
+    const told: string[] = [];
+    const f = join(tmp, "settings-corrupt.json");
+    writeFileSync(f, "{ nope");
+    const s = openState(f, Date.now, () => undefined, (m) => told.push(m));
+    for (let i = 0; i < 3; i++) expect(() => s.touch("x")).toThrow();
+    expect(told).toHaveLength(1);
+  });
+
+  it("a canvas being rendered is in use also when the hub is reached through a symlink", async () => {
+    const release: (() => void)[] = [];
+    let open = false; // once true, every frame finishes at once, so the server can close
+    const slow = { engineId: async () => "x", renderFrame: () => new Promise((r) => (open ? r({ status: "ok" }) : release.push(() => r({ status: "ok" })))), close: async () => {} } as unknown as Renderer;
+    await setup(["drawing"], () => {}, 0, { link: true, renderer: slow });
+    openedAgo("drawing", 30);
+    const local = (await srv!.app.inject({ method: "GET", url: "/api/local", headers: host })).json<{ owner: string; repo: string }>();
+    try {
+    const res = await srv!.app.inject({ method: "POST", url: `/api/repos/${local.owner}/${local.repo}/artifacts/drawing/render`, headers: host, payload: { priority: "viewport" } });
+    expect(res.statusCode).toBe(202);
+    for (let i = 0; i < 100 && !release.length; i++) await new Promise((r) => setTimeout(r, 50)); // wait until the worker has taken a frame
+    expect(release.length).toBeGreaterThan(0);
+    expect(await offload()).toEqual([]);
+    expect(existsSync(dir("drawing"))).toBe(true);
+    } finally {
+      open = true;
+      for (const r of release) r();
+    }
   });
 });

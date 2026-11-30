@@ -1,6 +1,6 @@
 // Offload (#59): a canvas not opened for a while is removed from this laptop when removing it loses nothing; GitHub keeps it and the next open clones it again.
 // Last-opened times, pins and the two limits live in one small file in the data folder, read on each use (a few hundred bytes).
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
 export interface OffloadSettings {
@@ -25,7 +25,20 @@ export const DAY = 86_400_000;
 export const HOUR = 3_600_000;
 
 /** `idOf` names the folder on disk now (undefined when it is not there). `onError` hears every refusal to write. */
-export function openState(path: string, now: () => number = Date.now, idOf: (folder: string) => string | undefined = () => undefined, onError: (m: string) => void = () => {}) {
+export function openState(path: string, now: () => number = Date.now, idOf: (folder: string) => string | undefined = () => undefined, tellEach: (m: string) => void = () => {}) {
+  const told = new Set<string>(); // one process says each problem once, not on every snapshot or pass
+  const onError = (m: string) => {
+    if (told.has(m)) return;
+    told.add(m);
+    tellEach(m);
+  };
+  /** A limit that is not a finite positive number would make every canvas look old (or none): the default is used instead. */
+  const sane = (v: unknown, name: keyof OffloadSettings) => {
+    if (v === undefined) return DEFAULTS[name];
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return v;
+    onError(`canvas-state.json has an invalid "${name}" (${JSON.stringify(v)}): the default ${DEFAULTS[name]} is used.`);
+    return DEFAULTS[name];
+  };
   /** `corrupt`: the file exists but does not parse. Nothing is written over it, so pins are never lost to a bad write. */
   const read = (): File & { corrupt: boolean } => {
     let text: string;
@@ -36,7 +49,7 @@ export function openState(path: string, now: () => number = Date.now, idOf: (fol
     }
     try {
       const j = JSON.parse(text) as Partial<File>;
-      return { settings: { ...DEFAULTS, ...j.settings }, canvases: j.canvases ?? {}, corrupt: false };
+      return { settings: { days: sane(j.settings?.days, "days"), capMb: sane(j.settings?.capMb, "capMb") }, canvases: j.canvases ?? {}, corrupt: false };
     } catch {
       return { settings: { ...DEFAULTS }, canvases: {}, corrupt: true };
     }
@@ -113,9 +126,30 @@ export function dirSize(dir: string): number {
   return n;
 }
 
-/** Removes one canvas clone, only when it is a folder inside the hub. */
-export function removeClone(hub: string, dir: string) {
-  const root = realpathSync(hub);
-  if (!existsSync(dir) || !realpathSync(dir).startsWith(root + sep)) throw new Error("not a folder inside the hub");
+/** The file operations `moveAway` uses; a test replaces them to make the delete fail partway. */
+export const fsOps = { rename: renameSync, cp: cpSync, rm: rmSync };
+
+/** Moves a clone to `to` (inside `root`, made if needed): a rename, and a copy then delete only across devices.
+ *  Throws `{ partial: true }` when the copy path failed partway, so the caller must not treat `from` as a whole clone. */
+export function moveAway(from: string, to: string, root: string, io = fsOps) {
+  mkdirSync(root, { recursive: true });
+  try {
+    io.rename(from, to);
+    return;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e; // nothing moved: the caller can put it back
+  }
+  try {
+    io.cp(from, to, { recursive: true, verbatimSymlinks: true });
+    io.rm(from, { recursive: true });
+  } catch (e) {
+    throw Object.assign(new Error((e as Error).message), { partial: true });
+  }
+}
+
+/** Removes a folder, only when it is inside `root`. */
+export function removeInside(root: string, dir: string) {
+  const real = realpathSync(root);
+  if (!existsSync(dir) || !realpathSync(dir).startsWith(real + sep)) throw new Error(`not a folder inside ${root}`);
   rmSync(dir, { recursive: true });
 }

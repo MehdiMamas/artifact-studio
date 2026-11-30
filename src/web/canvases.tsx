@@ -223,6 +223,7 @@ export function MyCanvases() {
         <button type="button" onClick={() => setCreating(true)}>New canvas</button>
       </header>
       {err && <p className="err" role="alert">{err}</p>}
+      {data?.attention.map((m) => <p key={m} className="err" role="alert">Needs attention: {m}</p>)}
       {data?.offline && <p className="muted">Offline. Canvases on this laptop open from their copy; the others need a network.</p>}
       {creating && (
         <form onSubmit={(e) => { e.preventDefault(); void create(); }}>
