@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design direction</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:22px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.45}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+</style>
+</helmet>
+<div data-page="v3" data-section="design" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" style="width:1280px;min-height:920px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">C · Design direction · v3 · created 2026-11-28 · updated 2026-11-29</p>
+<h1>The chrome stays quiet so the blueprint is the loudest thing on screen</h1>
+<p data-palette-source="docs/blueprint/tokens.css">Palette and type from: <b>docs/blueprint/tokens.css (until M8; then artifact-studio-blueprint/shared/tokens.css)</b>. The product has no code yet, so this file is created with the blueprint and becomes the token file the web app imports unchanged (<code style="font-family:var(--font-mono)">src/web/tokens.css</code>). This is a new look chosen for this product, not the look of any other app.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:40px">
+<div>
+<h2>Direction: a drawing office, not a dashboard</h2>
+<p>The viewer is a table that other people's work is laid on. Frames arrive in any colour, so the surrounding interface is near-neutral paper grey with ink text and a single accent. The product's own voice shows in two places only: monospace metadata (SHAs, dimensions, coordinates, file paths), which is what makes this tool different from a design viewer, and the change colours.</p>
+<table>
+<tr><th style="width:32%">Choice</th><th>Reason</th></tr>
+<tr><td>Warm light grey canvas, white panels</td><td>A neutral ground does not tint the reviewer's judgement of a frame's colours; frames with white backgrounds stay visible against grey.</td></tr>
+<tr><td>Dark backdrop in compare mode only</td><td>Entering comparison is a mode change; the dark stage tells the reviewer "these are two images", and makes the frame edge unmistakable when sizes differ.</td></tr>
+<tr><td>One accent, cobalt blue</td><td>Selection, links, primary action and "moved". Blue is the one hue that does not collide with added green, removed red or modified amber.</td></tr>
+<tr><td>Four change colours, always with symbol and word</td><td>＋ Added, − Removed, ~ Modified, → Moved. Colour is the third signal, never the only one (WCAG 1.4.1).</td></tr>
+<tr><td>IBM Plex Sans and Plex Mono</td><td>One family with a true monospace partner, so a SHA next to a sentence shares proportions. Open licence, complete weights, free to self-host.</td></tr>
+<tr><td>Borders, not shadows</td><td>Shadows around frames would be mistaken for part of the frame. Panels use a 1 px border; only dialogs and menus cast a shadow.</td></tr>
+<tr><td>Square-ish corners (4 to 8 px)</td><td>Frames are exact rectangles with visible dimensions; rounded chrome would blur where a frame ends.</td></tr>
+</table>
+</div>
+<div>
+<h2>What is avoided, and why</h2>
+<table>
+<tr><th style="width:38%">Avoided</th><th>Because</th></tr>
+<tr><td>Gradients, glass, coloured panel backgrounds</td><td>They compete with frame content and age quickly.</td></tr>
+<tr><td>Big numbers and hero cards on the dashboard</td><td>The dashboard is a list of repositories; nothing there needs a headline figure.</td></tr>
+<tr><td>Icon-only toolbars</td><td>Rarely used actions (Compare, Play) carry a text label; icons alone are used only for zoom and close, with a tooltip and accessible name.</td></tr>
+<tr><td>Animation as decoration</td><td>Motion <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span> is used for three things: panel open and close (120 ms), zoom to selection (200 ms), toast in and out. All off under reduced motion. The divider itself never animates.</td></tr>
+<tr><td>Dark theme in version 1</td><td>One theme halves the states to design and test. The dark tokens exist for the compare stage, code and diagrams, so a later dark theme reuses them.</td></tr>
+</table>
+<h2>Voice of the interface text</h2>
+<p>Plain verbs, the object named, no blame. A button says what happens ("Compare with previous commit", not "OK"). An error says what failed, at which file and line where known, and what the reader or the agent can do next. Empty states say how content gets there ("Push a commit that contains artifact.json"). The product never claims certainty it does not have: a diagnostic is "Text overflows its box by 14 px", a judgement such as "looks crowded" is never generated.</p>
+<h2>Where the details are</h2>
+<p><a href="v3-DesignTokens.dc.html">Colour tokens with contrast</a> · <a href="v3-DesignType.dc.html">Type, spacing, icons, motion, breakpoints</a> · <a href="v3-UiComponents.dc.html">Components and their states</a></p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

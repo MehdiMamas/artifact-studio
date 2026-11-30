@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sandbox and security of live frames</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</helmet>
+<div data-page="v3" data-section="architecture" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:890px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
+<p class="k">I · Security · live frames · v3 · created 2026-11-29 · updated 2026-11-29</p>
+<h1 style="font-size:26px">Sandbox and security of live frames</h1>
+<p style="max-width:1180px">A live frame runs the author's own HTML and scripts inside the studio page. That is the one new danger in v3, so every layer below is on by default and none relies on the frame being friendly. Designed, not built: the table says what to check in the spike (plan step 1) before any of it is trusted.</p>
+<table>
+<tr><th style="width:230px">Layer</th><th>What it stops</th><th>Where it comes from</th><th style="width:210px">Status</th></tr>
+<tr><td>iframe <code>sandbox="allow-scripts"</code>, never <code>allow-same-origin</code></td><td>The frame gets an opaque origin: no cookies, no storage, no reading the studio page, no top navigation, no popups, no forms.</td><td>Browser feature; the flag list is the design choice.</td><td>TO VERIFY in spike</td></tr>
+<tr><td>Separate frame origin (<code>STUDIO_FRAME_URL</code>)</td><td>Even if a flag is wrong, the frame is another site to the browser, so the session cookie is not sent to it.</td><td>New environment value; local mode uses a second loopback port.</td><td>Designed</td></tr>
+<tr><td>CSP <code>default-src 'none'; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'</code> on <code>/live/...</code></td><td>The frame cannot call out, so it cannot leak what it sees; no nested frames or plugins. Styles, images and fonts come from the same artifact only (listed in the policy at build time).</td><td>Same idea as the render CSP in src/core/render/render.ts:26, which also bans scripts; here scripts are allowed and the network is not.</td><td>Designed</td></tr>
+<tr><td>Message check in the parent</td><td>Only the frame's own window, with the right nonce, can fill the inspector; size capped; shown as text, never as markup.</td><td>See the <a href="v3-SeqInspect.dc.html">inspect sequence</a>.</td><td>Designed</td></tr>
+<tr><td>Link handling</td><td>An in-artifact link only pans the canvas. An outside link is opened by the parent with <code>noopener,noreferrer</code>; the frame never navigates itself.</td><td>The frame bridge sends <code>studio.nav</code>; the parent decides.</td><td>Designed</td></tr>
+<tr><td>Cap and fallback</td><td>At most 40 live frames at once; a frame that does not load shows its PNG, so one slow page cannot freeze the canvas.</td><td>Today the canvas keeps at most 160 elements and drops frames under 120 px (src/web/Canvas.tsx, MAX_DOM and MIN_DOM_PX).</td><td>Designed</td></tr>
+</table>
+<h2>What stays true</h2>
+<ul>
+<li>The studio still does not run the author's code on the server: the server only sends the file.</li>
+<li>A frame that cannot be shown live is still reviewed from its PNG and snapshot, exactly as in v2.</li>
+<li>The hosted server's own headers stay as they are (<code>frame-ancestors 'none'</code> on studio pages, src/server/github/app.ts:130). The frame origin needs its own header set, which is the opposite: it must be allowed to be framed by the studio origin only.</li>
+</ul>
+<p style="max-width:1180px;color:var(--muted);font-size:12.5px">Updated 2026-11-29. Open point for the owner: whether live frames should be on by default in hosted mode or opt in per artifact, see <a href="v3-Questions42.dc.html">Open questions</a>.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":890}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

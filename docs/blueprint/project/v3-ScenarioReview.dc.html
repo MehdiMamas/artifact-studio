@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Comment, get it fixed, approve</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 30px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:0 0 4px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:11.5px/1.5 var(--font-mono);white-space:pre-wrap}
+.dk{background:var(--dg-bg);color:var(--dg-ink)}
+.dk a{color:var(--dg-accent)}
+.dk .k,.dk th{color:var(--dg-muted)}
+.dk td{border-bottom:1px solid var(--dg-node)}
+.dk th{border-bottom:1px solid var(--dg-line)}
+</style>
+</helmet>
+<div data-page="v3" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" data-section="play" data-scenario="ScenarioReview" data-kind="happy" data-story="As a reviewer, I want to comment on a frame and approve a commit, so that the agent knows what to fix and what is accepted." style="width:960px;box-sizing:border-box;font-family:var(--font-body);font-size:14px;line-height:1.55;min-height:700px;padding:32px 36px;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
+<p class="k">B · Scenario · happy · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<h1 style="font-size:24px">Comment, get it fixed, approve</h1>
+<p style="font-size:14px"><b>Story.</b> As a reviewer, I want to comment on a frame and approve a commit, so that the agent knows what to fix and what is accepted.</p>
+<div style="display:grid;grid-template-columns:1.55fr 1fr;gap:28px">
+<div><h2 style="margin-top:6px">Steps (each opens the screen that shows it)</h2>
+<ol>
+<li style="margin:0 0 7px"><a href="v3-ScreenComments.dc.html" data-flow="v3-FlowReview:open-link" data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/comments">Open the review link at a3f9c21</a><br><span style="color:var(--muted);font-size:12px">System: returns the threads for this commit and its ancestors. <code>GET /api/repos/:owner/:repo/artifacts/:artifact/comments</code></span></li>
+<li style="margin:0 0 7px"><a href="v3-ScreenComments.dc.html" data-flow="v3-StateApproval:none" data-endpoint="GET /api/repos/:owner/:repo/artifacts/:artifact/reviews">See the chip "Not reviewed"</a><br><span style="color:var(--muted);font-size:12px">System: returns no review for this line of commits. <code>GET /api/repos/:owner/:repo/artifacts/:artifact/reviews</code></span></li>
+<li style="margin:0 0 7px"><a href="v3-ScreenCommentNew.dc.html" data-flow="v3-FlowReview:comment" data-endpoint="POST /api/repos/:owner/:repo/artifacts/:artifact/comments">Click the promo field and write a comment</a><br><span style="color:var(--muted);font-size:12px">System: stores it with the SHA, frame id, image hash and element path. <code>POST /api/repos/:owner/:repo/artifacts/:artifact/comments</code></span></li>
+<li style="margin:0 0 7px"><a href="v3-ScreenComments.dc.html" data-flow="v3-StateApproval:changes-requested" data-endpoint="POST /api/repos/:owner/:repo/artifacts/:artifact/reviews">Press "Request changes"</a><br><span style="color:var(--muted);font-size:12px">System: stores a review with verdict changes_requested. <code>POST /api/repos/:owner/:repo/artifacts/:artifact/reviews</code></span></li>
+<li style="margin:0 0 7px"><a href="v3-ScreenComments.dc.html" data-flow="v3-FlowReview:resolve" data-endpoint="PATCH /api/comments/:id">After the fix is pushed, press Resolve</a><br><span style="color:var(--muted);font-size:12px">System: marks the thread resolved at the fixing commit. <code>PATCH /api/comments/:id</code></span></li>
+<li style="margin:0 0 7px"><a href="v3-ScreenApprove.dc.html" data-flow="v3-FlowReview:approve" data-endpoint="POST /api/repos/:owner/:repo/artifacts/:artifact/reviews">Press Approve and confirm</a><br><span style="color:var(--muted);font-size:12px">System: stores verdict approved with every frame hash. <code>POST /api/repos/:owner/:repo/artifacts/:artifact/reviews</code></span></li>
+<li style="margin:0 0 7px"><a href="v3-ScreenApproved.dc.html" data-flow="v3-FlowReview:approved" data-endpoint="GET /api/repos/:owner/:repo/events">See "Approved at a3f9c21"</a><br><span style="color:var(--muted);font-size:12px">System: sends review.changed to every open tab of this project. <code>GET /api/repos/:owner/:repo/events</code></span></li>
+<li style="margin:0 0 7px"><a href="v3-ScreenApproved.dc.html" data-flow="v3-StateApproval:approved">The timeline row shows the same chip</a><br><span style="color:var(--muted);font-size:12px">System: no request.</span></li>
+</ol></div>
+<div><h2 style="margin-top:6px">Accepted when</h2>
+<ul><li>A comment link opens the exact commit, frame and pin.</li><li>Nothing is written to the repository.</li><li>The approve dialog names the commit and the number of open comments.</li><li>Another signed-in reader sees the new status without reloading.</li></ul>
+<h2>Diagrams this walks</h2>
+<p><a href="v3-FlowReview.dc.html">FlowReview</a> · <a href="v3-StateApproval.dc.html">StateApproval</a></p></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":700}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

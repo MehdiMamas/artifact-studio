@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rendering and diagnostics</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:12px/1.5 var(--font-mono);white-space:pre-wrap}
+.o{font:500 11px var(--font-mono);color:var(--ok)}
+.h{font:500 11px var(--font-mono);color:var(--warn)}
+</style>
+</helmet>
+<div data-page="v3" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1400px;min-height:2656px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">F · Rendering and diagnostics · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Rendering pipeline, snapshot, diagnostics</h1>
+<p style="max-width:1080px">One function, <code>renderFrame(source, frame) → RenderResult</code>, is used by the CLI, the server and the MCP tools. "Source" is either a commit (files read from Git objects) or the working tree (files read from disk, for work not yet committed). Job states are on <a href="v3-StateRender.dc.html">Render job states</a>; the call order on <a href="v3-SeqRender.dc.html">Sequence: render</a>.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>Steps for one frame</h2>
+<table>
+<tr><th>#</th><th>Step</th><th>Detail</th></tr>
+<tr><td>1</td><td>Validate</td><td>Source checks V001–V020 (V021, compile, is raised in step 2). A frame-level error stops here with status <code>failed</code>.</td></tr>
+<tr><td>2</td><td>Pre-compile</td><td><code>.md</code> → HTML (markdown-it, <code>html: false</code>, each block tagged <code>data-src-line</code>). <code>.puml</code> → SVG (PlantUML jar, <code>-tsvg</code>, no network, 10 s limit). <code>.svg</code> → wrapped in a centring page.</td></tr>
+<tr><td>3</td><td>Open</td><td>New browser context: viewport <code>w × h</code>, device pixel ratio 2, locale <code>en-US</code>, time zone <code>UTC</code>, light colour scheme, reduced motion, JavaScript disabled, permissions none.</td></tr>
+<tr><td>4</td><td>Serve</td><td>Every request is intercepted. <code>http://frame.invalid/&lt;path in artifact&gt;</code> is answered from the source with header <code>Content-Security-Policy: script-src 'none'; form-action 'none'; frame-src 'none'</code>; anything else is aborted and logged. Each answered path and its blob SHA goes into the request log.</td></tr>
+<tr><td>5</td><td>Settle</td><td>Wait for <code>load</code>, then <code>document.fonts.ready</code>; page JavaScript is off, so there is no animation-frame wait. Limit 10 s total (D013).</td></tr>
+<tr><td>6</td><td>Capture</td><td><code>page.screenshot</code> clipped to <code>0,0,w,h</code>, PNG, <code>animations: "disabled"</code>, <code>caret: "hide"</code>.</td></tr>
+<tr><td>7</td><td>Snapshot</td><td>The collector runs with <code>page.evaluate</code> in a JavaScript-disabled context (platform fonts are read through a CDP session) and returns the structure on the right. Source lines are joined in Node by parsing the same HTML with parse5 and matching element paths.</td></tr>
+<tr><td>8</td><td>Diagnose</td><td>D-codes are computed in Node from the snapshot and the PNG.</td></tr>
+<tr><td>9</td><td>Store</td><td>PNG at 2×, a 1× copy and a 256 px-wide thumbnail (made with sharp), and the snapshot JSON gzip, each written under its SHA-256. One row in <code>renders</code> keyed by render key.</td></tr>
+</table>
+
+<h2>Render key (the cache)</h2>
+<pre>renderKey = sha256(
+  "engine:" + engineId + "\n" +   // engineId = STUDIO_ENGINE or "local-" + platform + "-chromium-" + browserVersion, then "+r" + ENGINE_VERSION
+  "size:" + w + "x" + h + "@2\n" +
+  "src:" + blobSha(frame.src) + "\n" +
+  sorted(requestLog).map(r => r.path + ":" + r.blobSha).join("\n")
+)</pre>
+<p>Before rendering, a frame whose source blob and manifest size match an earlier render has that render's request log replayed against the new commit: if every logged path has the same blob SHA now, the key is equal and nothing is rendered. Otherwise it renders, and the new log is stored. <code>ENGINE_VERSION</code> (the string "1", render.ts:22) is appended to the engine id as <code>+r1</code> and is raised whenever the container image digest, Chromium flags, bundled fonts, PlantUML version, Markdown sheet or collector changes.</p>
+
+<h2>Determinism settings (starting set, proven in M1)</h2>
+<table>
+<tr><th>Setting</th><th>Value</th></tr>
+<tr><td>Image</td><td><code>mcr.microsoft.com/playwright</code> pinned by digest; local runs without Docker are marked "unpinned" and their hashes are never mixed with server-mode ones (separate engine id <code>local-&lt;os&gt;-&lt;chromium version&gt;</code>).</td></tr>
+<tr><td>Chromium flags</td><td><code>--font-render-hinting=none --disable-lcd-text --disable-gpu --hide-scrollbars --force-color-profile=srgb</code></td></tr>
+<tr><td>Fonts</td><td>Only the artifact's own fonts plus the image's fixed fallback set; a fallback in use raises D006.</td></tr>
+<tr><td>Concurrency</td><td>One browser, a fresh context per frame, 2 frames in parallel in server mode (CPU count − 1 locally), browser restarted every 200 frames.</td></tr>
+<tr><td>Self-check</td><td>1 frame in 50 is rendered twice; a different hash raises D014 and marks the engine build as suspect in the logs.</td></tr>
+</table>
+<p style="margin-top:8px"><b>Verified (built):</b> the context runs with JavaScript disabled, and both the collector and <code>document.fonts.ready</code> run in it (render.ts attempt() and settle()).</p>
+
+<h2>Snapshot (stored JSON, schema version 1)</h2>
+<pre>{
+  "v": 1,
+  "frame": { "w": 1440, "h": 900, "scrollW": 1440, "scrollH": 1012 },
+  "nodes": [
+    { "i": 17, "parent": 9, "tag": "a", "path": "main > div > a:nth-child(2)",
+      "box": [640, 470, 160, 40],
+      "text": "Browse products",
+      "src": { "file": "pages/v2/frames/cart-empty.html", "line": 16 },
+      "style": { "fontFamily": "IBM Plex Sans", "fontSize": 14,
+        "fontWeight": 500, "lineHeight": 20, "color": "#ffffff",
+        "background": "#2f4bd8", "padding": [10, 16, 10, 16],
+        "margin": [0, 0, 0, 0], "border": [0, 0, 0, 0],
+        "radius": 6, "display": "inline-flex", "gap": 0, "opacity": 1,
+        "overflow": "visible" },
+      "a11y": { "role": "link", "name": "Browse products" },
+      "lines": 1, "clipped": false }
+  ],
+  "links": [ { "node": 17, "href": "catalog.html",
+      "frame": "v2/catalog", "box": [640, 470, 160, 40] } ],
+  "requests": [ { "path": "shared/tokens.css",
+      "blob": "9c1f…", "status": "ok" } ],
+  "fonts": [ { "family": "IBM Plex Sans", "weight": 500,
+      "status": "loaded" } ],
+  "truncated": false
+}</pre>
+<p>Boxes are CSS pixels relative to the frame's top-left, rounded to 0.5. Only rendered elements are included; at most 5,000 nodes (then <code>truncated: true</code>, D015). <code>background</code> is the effective colour behind the text after walking up ancestors.</p>
+</div>
+
+<div>
+<h2>Diagnostic codes</h2>
+<p><span class="o">objective</span> = a measured fact that is wrong whatever the design intent. <span class="h">heuristic</span> = measured, but may be intended; shown as "check". Taste (is it good-looking, is the hierarchy right) is never scored: that is the human review.</p>
+<table>
+<tr><th>Code</th><th>Kind</th><th>Finding</th><th>How it is measured</th></tr>
+<tr><td>D001</td><td class="o">objective</td><td>Content overflows the frame</td><td><code>scrollW &gt; w</code> or <code>scrollH &gt; h</code>; message gives the excess in px.</td></tr>
+<tr><td>D002</td><td class="o">objective</td><td>Element outside the frame</td><td>A node with text or an image whose box is partly beyond <code>0,0,w,h</code>.</td></tr>
+<tr><td>D003</td><td class="o">objective</td><td>Text clipped</td><td>Node with text where content size exceeds its box and overflow is hidden or clip (ellipsis counts).</td></tr>
+<tr><td>D004</td><td class="h">heuristic</td><td>Overlapping content</td><td>Two text or image nodes, neither inside the other, intersect by more than 4 px in both axes.</td></tr>
+<tr><td>D005</td><td class="o">objective</td><td>Asset missing</td><td>Request log entry with status other than <code>ok</code>, or an image with natural size 0.</td></tr>
+<tr><td>D006</td><td class="o">objective</td><td>Font not loaded</td><td>A used family whose face status is not <code>loaded</code>; text rendered in fallback.</td></tr>
+<tr><td>D007</td><td class="o">objective</td><td>Low contrast</td><td>Text colour against effective background below 4.5:1 (below 3:1 for text ≥ 24 px or ≥ 19 px bold). Skipped over images and gradients, reported as "not measured".</td></tr>
+<tr><td>D008</td><td class="o">objective</td><td>Accessibility basics</td><td>Image without alternative text, link or button without name, form control without label, missing <code>lang</code>, duplicate <code>id</code>.</td></tr>
+<tr><td>D009</td><td class="h">heuristic</td><td>Text wraps differently</td><td>Comparison only: same node path and text, more lines than in the base commit.</td></tr>
+<tr><td>D010</td><td class="h">heuristic</td><td>Small touch target</td><td>Frames with <code>w ≤ 480</code>: link or button box under 24 × 24 px.</td></tr>
+<tr><td>D011</td><td class="h">heuristic</td><td>Near-miss alignment</td><td>Sibling boxes whose left or top edges differ by 1 to 3 px.</td></tr>
+<tr><td>D012</td><td class="h">heuristic</td><td>Blank render</td><td>Every pixel of the PNG has one colour.</td></tr>
+<tr><td>D013</td><td class="o">objective</td><td>Render timed out</td><td>Step 5 exceeded 10 s; retried once, then <code>failed</code>.</td></tr>
+<tr><td>D014</td><td class="o">objective</td><td>Not deterministic</td><td>Self-check renders differ.</td></tr>
+<tr><td>D015</td><td class="h">heuristic</td><td>Very large frame</td><td>More than 5,000 rendered nodes; inspection is partial.</td></tr>
+<tr><td>D016</td><td class="o">objective</td><td>Engine crash</td><td>Browser or PlantUML process exited; retried once, then <code>failed</code>.</td></tr>
+</table>
+<p style="margin-top:8px">Each diagnostic: <code>code</code>, <code>kind</code>, <code>frameId</code>, <code>node</code> (index, when it concerns an element), <code>box</code>, <code>file</code>, <code>line</code>, <code>message</code>. Broken links between frames are caught earlier as V016.</p>
+
+<h2>RenderResult</h2>
+<pre>{
+  "page": "v2", "frameId": "cart-empty",
+  "status": "ok",            // ok | failed
+  "renderKey": "5b0e…",
+  "engine": 1,
+  "png": "sha256:71aa…",     // 2x; also png1x, thumb
+  "snapshot": "sha256:c29d…",
+  "width": 1440, "height": 900,
+  "diagnostics": [ … ],
+  "cached": true,
+  "ms": 0
+}</pre>
+
+<h2>Store on disk</h2>
+<pre>data/
+  studio.db                     SQLite (schema on the ER board)
+  repos/&lt;repoId&gt;.git            bare partial clones (server mode only)
+  store/71/71aa… (64 hex)       content-addressed, immutable, no file extension
+  store/c2/c29d…                (<b>planned</b> showed .png and .json.gz and a tmp/ folder; neither is built)</pre>
+<p><b>Planned</b>: files are written to <code>tmp/</code> then renamed, and <code>studio gc</code> runs weekly in server mode and also deletes <code>renders</code> rows older than 90 days. <b>As built</b> none of those three is true; see the table below.</p>
+
+<h2>Batch rendering (one commit)</h2>
+<pre>renderCommit(repo, sha, artifact, page):
+  manifest = validate(read(sha, page.json))      // V-codes
+  for frame in manifest.frames:                  // manifest order
+    hit = findRenderByReplay(frame, sha)         // see render key
+    if hit: link(sha, frame, hit); continue
+    enqueue(job(sha, frame))
+  // viewer polls progress: done / total, failed
+  // priority: frames in the requester's viewport first,
+  // then changed frames, then the rest</pre>
+<p>Rendering is lazy in server mode: a push only fetches and validates; frames are rendered when someone (a person or an agent) first opens that commit, except branch heads of connected artifacts, which are rendered on push so the first view is warm.</p>
+</div>
+</div>
+<h2 style="margin-top:36px">Store, gc and PlantUML As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v3-AppendixData.dc.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Store path</td><td><code>&lt;dir&gt;/&lt;first 2 hex&gt;/&lt;64 hex&gt;</code>, no extension; the hash is written <code>sha256:&lt;hex&gt;</code>. Data folder: <code>studio.db</code>, <code>repos/&lt;id&gt;.git</code> (server mode), <code>store/</code>. There is no <code>tmp/</code> folder.</td></tr>
+<tr><td>Atomic write</td><td>Temp file <code>&lt;path&gt;.&lt;12 hex&gt;.tmp</code> next to the target, then renameSync. A repeat put of the same hash touches the mtime. <code>list()</code> also returns leftover .tmp files.</td></tr>
+<tr><td>gc trigger</td><td>Only the CLI <code>studio gc --data &lt;dir&gt;</code>; no timer is built. Exit 2 when there is no <code>&lt;data&gt;/studio.db</code>.</td></tr>
+<tr><td>gc deletes</td><td>Renders with no snapshot_frames row; frame_text rows (FTS5, no foreign key) of gone renders; comparisons with an unrendered side; webhook deliveries older than 7 days; finished jobs older than 7 days; store files no row references (png, png1x, thumb, snapshot, review frames) and older than the 1 hour grace (GRACE_MS). The 90-day renders rule is not built.</td></tr>
+<tr><td>PlantUML jar</td><td>Version 1.2026.10, SHA-256 pinned. <code>STUDIO_PLANTUML_JAR</code> names a jar (not hash-checked; an error if missing); otherwise <code>$XDG_CACHE_HOME</code> or <code>~/.cache</code> plus <code>/artifact-studio/plantuml-mit-1.2026.10.jar</code>, downloaded to a .part file then renamed.</td></tr>
+<tr><td>PlantUML run</td><td><code>java -DPLANTUML_SECURITY_PROFILE=SANDBOX -Djava.awt.headless=true -jar … --svg --pipe --no-error-image</code>, 10 s timeout. The Java version is not pinned in code; CI installs the distro's default-jre-headless.</td></tr>
+</table>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2656}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decisions 18 to 20</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</helmet>
+<div data-page="v3" data-section="decisions" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:1270px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
+<p class="k">L · Decisions 18 to 20 · v3 · created 2026-11-29 · updated 2026-11-29</p>
+<h1 style="font-size:26px">Decisions 18 to 20</h1>
+<p style="max-width:1180px">Continues <a href="v3-Decisions3.dc.html">Decisions 14 to 17</a>. The one-repository question (16) is there because it decides what repo detection looks for.</p>
+<article data-decision="d18" data-status="proposed">
+<span class="st">proposed 2026-11-29</span>
+<h2>18. Remove a clone after 20 minutes idle, only when it is clean</h2>
+<p><b>Problem.</b> Cloned repositories use disk on a self-hosted server and nobody removes them.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Idle for 20 minutes (no client connected, no job running), and clean (empty <code>git status --porcelain</code>, no unpushed commit, no stash): remove the local copy.</b> Checked on the existing tick (src/server/github/app.ts:569-593).</li>
+<li data-option data-why-not="Disk grows without bound on a small server."><b>Never remove.</b> No risk to work.</li>
+<li data-option data-why-not="Could lose unpushed work."><b>Remove after a fixed time, whatever its state.</b></li>
+<li data-option data-why-not="A refresh would clone again; slow and wasteful."><b>Remove at once when the last client leaves.</b></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Reopening after cleanup repeats the clone. The 20 minutes is the issue's number.</p>
+<h3>Validation</h3>
+<p>Tests for each dirty case (uncommitted, unpushed, stash) keep the clone; a clean one is removed after 20 minutes using a fake clock.</p>
+</article>
+<article data-decision="d19" data-status="proposed">
+<span class="st">proposed 2026-11-29</span>
+<h2>19. Phone layout: drawers under 768 px</h2>
+<p><b>Problem.</b> The grid of 48 px bar, 264 px list, canvas and 360 px panel leaves no room on a phone (src/web/app.css).</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>One-row 48 px top bar with a menu button; the frame list slides in from the left (86% wide, at most 320 px) and the inspector from the right (92%, at most 360 px); 44 px tap targets.</b></li>
+<li data-option data-why-not="Hides the canvas, which is the main thing on screen."><b>Bottom sheet for both panels.</b> Thumb-friendly.</li>
+<li data-option data-why-not="Two things to keep in step; a media query is enough."><b>Separate mobile app or page.</b></li>
+<li data-option data-why-not="The two panels alone are wider than a phone."><b>Do nothing; zoom out.</b></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Pan and pinch must not fight the drawer gestures; the drawer opens from buttons only, not from edge swipes.</p>
+<h3>Validation</h3>
+<p>Playwright at 390 by 844: three states match the phone screens; every control is at least 44 px.</p>
+</article>
+<article data-decision="d20" data-status="proposed">
+<span class="st">proposed 2026-11-29</span>
+<h2>20. Find artifact repositories by topic, then check the manifest</h2>
+<p><b>Problem.</b> The studio must list only repositories that are artifacts, without scanning every repository.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>GitHub topic <code>artifact-studio</code> narrows the list; the root <code>artifact.json</code> is checked when a repository is opened.</b> Cheap list, certain result.</li>
+<li data-option data-why-not="One request per repository; slow and rate-limited."><b>Scan every repository for artifact.json.</b></li>
+<li data-option data-why-not="Forces a naming scheme on the owner."><b>A name prefix.</b></li>
+<li data-option data-why-not="Another thing to maintain; the topic is already that list."><b>A list the owner keeps by hand.</b></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>A repository with the topic but no manifest shows as Not an artifact; one with a manifest but no topic is not listed until the topic is added (the empty screen says so).</p>
+<h3>Validation</h3>
+<p>Stub tests: topic and manifest, topic only, manifest only.</p>
+</article>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1270}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

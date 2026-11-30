@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Artifact Studio Blueprint</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.grid{display:grid;gap:8px}
+.s{display:block;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:13px;line-height:1.3;color:var(--ink);text-decoration:none}
+.s b{display:block;font:500 11px/1.3 var(--font-mono);color:var(--muted)}
+.s.e{border-color:var(--error);background:var(--error-bg)}
+.g{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.g h3{margin:0 0 8px;font:600 15px/1.3 var(--font-display)}
+.g p{margin:0;font-size:14px;line-height:1.7}
+</style>
+</helmet>
+<div data-page="v3" data-section="cover" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" data-profile="product" style="width:1440px;min-height:1770px;box-sizing:border-box;padding:56px 64px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.55">
+<p class="k">Blueprint · v3 · awaiting the owner's yes · updated 2026-11-29</p>
+<h1 style="margin:0 0 12px;font:600 52px/1.1 var(--font-display);letter-spacing:-.02em">Artifact Studio</h1>
+<p style="margin:0 0 8px;font-size:20px;max-width:900px">A read-only canvas for blueprints that AI agents write and Git stores. Agents edit plain files in a repository; people open any commit, walk the frames, and drag one divider to see exactly what changed.</p>
+<p style="margin:0 0 32px;font-size:14px;color:var(--muted);max-width:900px">For: the owner (review and approval) and any coding agent that builds the product from this canvas alone. Every frame carries a status label: “Planned — not built” marks a design that does not exist yet, “As built” marks what the code does at 0abf5d1 (the local viewer, comparison and CLI are built; hosted mode, comments and review are not). Every number is a target until a milestone measures it, unless it sits in an As built block. Build status: <a href="v3-Progress.dc.html">progress frame</a>.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin:0 0 40px">
+<div class="g"><h3>How to read this canvas</h3><p>Each row is one section. Screens are static frames: one state each, real buttons link to the next frame, so Play walks the product. Explanations live on scenario and diagram frames, never on a screen.<br>Quick facts: <a href="v3-Diffing.dc.html">divider only for modified or resized frames; modified = PNG hash, no tolerance; class list incl. pending</a> · <a href="v3-CoverageBuiltCore.dc.html">CLI: one stderr line per frame, exit 1 on a failed frame, a stopped artifact or nothing rendered; webhooks need a public https address</a> · <a href="v3-Mcp.dc.html">get_link: NOT_COMMITTED for the working tree, INVALID_ARGUMENT for a comment link without a frame</a> · <a href="v3-CoverageBuilt.dc.html">no base = the git empty tree, so every frame is added</a> · <a href="v3-RenderSpec.dc.html">chunks of 200 frames, self-check, D014</a> · <a href="v3-Deployment.dc.html">CI workflows: triggers, container, engine digest</a> · <a href="v3-Deploy.dc.html">GitHub App redirect /github-app-created?code=, token key</a>.</p></div>
+<div class="g"><h3>Colour legend</h3><p><span style="color:var(--ok);font-weight:600">＋ Added</span> · <span style="color:var(--error);font-weight:600">− Removed</span> · <span style="color:var(--warn);font-weight:600">~ Modified</span> · <span style="color:var(--accent);font-weight:600">→ Moved</span> · <span style="color:var(--muted)">Unchanged</span>. Every change colour also carries a symbol and a word, so it never depends on colour alone. Red boxes below are error or edge states.</p></div>
+<div class="g"><h3>The one interaction to try</h3><p>Open the <a href="v3-SliderPrototype.dc.html">working before / after divider</a>: two stationary images, one vertical line, dragging only moves the clip. It is a prototype inside this canvas, not the product.</p></div>
+</div>
+
+<p class="k">Start here · every screen, click a box to open it</p>
+<svg role="img" aria-label="Sitemap: sign in leads to projects, then the canvas, then history and compare, then review" width="1312" height="34" viewBox="0 0 1312 34" style="display:block;margin:0 0 8px"><g font-family="IBM Plex Mono, monospace" font-size="12" fill="#5C6066"><text x="0" y="14">1 GET IN</text><text x="270" y="14">2 PROJECTS</text><text x="540" y="14">3 CANVAS</text><text x="810" y="14">4 HISTORY AND COMPARE</text><text x="1080" y="14">5 REVIEW</text></g><path d="M0 26 H1312" stroke="#898C92" stroke-width="2"/><path d="M1304 21 L1312 26 L1304 31" fill="none" stroke="#898C92" stroke-width="2"/></svg>
+<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin:0 0 16px;align-items:start">
+<div class="grid">
+<a class="s" href="v3-ScreenSignIn.dc.html"><b>auth</b>Sign in</a>
+<a class="s" href="v3-ScreenWelcome.dc.html"><b>onboarding</b>Welcome</a>
+<a class="s" href="v3-ScreenConnect.dc.html"><b>github</b>Connect GitHub</a>
+<a class="s" href="v3-ScreenRepos.dc.html"><b>github</b>Choose repository</a>
+<a class="s e" href="v3-ScreenReposEmpty.dc.html"><b>empty</b>No repositories granted</a>
+<a class="s e" href="v3-ScreenSessionExpired.dc.html"><b>error</b>Session expired</a>
+<a class="s e" href="v3-ScreenDenied.dc.html"><b>error</b>Permission denied</a>
+</div>
+<div class="grid">
+<a class="s" href="v3-ScreenDashboard.dc.html"><b>dashboard</b>Projects</a>
+<a class="s e" href="v3-ScreenDashboardEmpty.dc.html"><b>empty</b>Projects, empty</a>
+<a class="s" href="v3-ScreenArtifacts.dc.html"><b>project</b>Artifacts in a project</a>
+<a class="s e" href="v3-ScreenArtifactsMissing.dc.html"><b>missing</b>No artifact in repository</a>
+<a class="s e" href="v3-ScreenManifestInvalid.dc.html"><b>error</b>Invalid manifest</a>
+<a class="s" href="v3-ScreenSettings.dc.html"><b>settings</b>Settings</a>
+<a class="s" href="v3-ScreenSettingsAccess.dc.html"><b>settings</b>GitHub access</a>
+</div>
+<div class="grid">
+<a class="s e" href="v3-ScreenCanvasLoading.dc.html"><b>loading</b>Canvas loading</a>
+<a class="s" href="v3-ScreenCanvas.dc.html"><b>workspace</b>Canvas workspace</a>
+<a class="s" href="v3-ScreenFrameSelected.dc.html"><b>workspace</b>Frame selected</a>
+<a class="s" href="v3-ScreenSections.dc.html"><b>navigate</b>Section navigation</a>
+<a class="s" href="v3-ScreenSearch.dc.html"><b>navigate</b>Search frames</a>
+<a class="s e" href="v3-ScreenCanvasLong.dc.html"><b>long content</b>Canvas, long content</a>
+<a class="s" href="v3-ScreenPreview.dc.html"><b>frame</b>Frame preview</a>
+<a class="s" href="v3-ScreenPlay.dc.html"><b>frame</b>Play mode</a>
+<a class="s" href="v3-ScreenInspector.dc.html"><b>inspect</b>Element inspector</a>
+<a class="s" href="v3-ScreenSource.dc.html"><b>inspect</b>Source inspector</a>
+</div>
+<div class="grid">
+<a class="s" href="v3-ScreenTimeline.dc.html"><b>history</b>Commit timeline</a>
+<a class="s" href="v3-ScreenBranches.dc.html"><b>history</b>Branch and version picker</a>
+<a class="s" href="v3-ScreenCompare.dc.html"><b>compare</b>Commit comparison</a>
+<a class="s" href="v3-ScreenSlider.dc.html"><b>compare</b>Before / after divider</a>
+<a class="s e" href="v3-ScreenSliderResized.dc.html"><b>edge</b>Divider, frame size changed</a>
+<a class="s" href="v3-ScreenAdded.dc.html"><b>compare</b>Added frame</a>
+<a class="s" href="v3-ScreenRemoved.dc.html"><b>compare</b>Removed frame</a>
+<a class="s" href="v3-ScreenSourceDiff.dc.html"><b>compare</b>Source diff</a>
+<a class="s e" href="v3-ScreenInitialCommit.dc.html"><b>edge</b>First commit, nothing before</a>
+<a class="s e" href="v3-ScreenRenderProgress.dc.html"><b>loading</b>Render in progress</a>
+<a class="s e" href="v3-ScreenRenderFailed.dc.html"><b>error</b>Render failed</a>
+</div>
+<div class="grid">
+<a class="s" href="v3-ScreenComments.dc.html"><b>review</b>Review comments</a>
+<a class="s" href="v3-ScreenCommentNew.dc.html"><b>review</b>New comment on an element</a>
+<a class="s" href="v3-ScreenApprove.dc.html"><b>approval</b>Approve dialog</a>
+<a class="s" href="v3-ScreenApproved.dc.html"><b>approval</b>Approved</a>
+<a class="s e" href="v3-ScreenStale.dc.html"><b>edge</b>Stale approval</a>
+<a class="s" href="v3-ScreenMobileFrames.dc.html"><b>phone</b>Frames</a>
+<a class="s" href="v3-ScreenMobileChanges.dc.html"><b>phone</b>Changed frames</a>
+<a class="s" href="v3-ScreenMobileSlider.dc.html"><b>phone</b>Before / after divider</a>
+<a class="s" href="v3-ScreenMobileComment.dc.html"><b>phone</b>Comment and approve</a>
+</div>
+</div>
+
+<p class="k" style="margin-top:40px">Sections</p>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
+<div class="g"><h3>A · Product</h3><p><a href="v3-Product.dc.html">Product definition</a> · <a href="v3-Requirements.dc.html">Requirements and MVP scope</a></p></div>
+<div class="g"><h3>B · Experience</h3><p><a href="v3-IA.dc.html">Information architecture</a> · <a href="v3-StateMatrix.dc.html">State matrix</a> · <a href="v3-EdgeCases.dc.html">Edge cases</a></p></div>
+<div class="g"><h3>Play · scenarios</h3><p><a href="v3-ScenarioOnboard.dc.html">First run</a> · <a href="v3-ScenarioCompare.dc.html">Compare</a> · <a href="v3-ScenarioReview.dc.html">Review</a> · <a href="v3-ScenarioMobile.dc.html">Phone</a> · <a href="v3-ScenarioRenderFail.dc.html">Render fails</a> · <a href="v3-ScenarioBadManifest.dc.html">Invalid artifact</a> · <a href="v3-ScenarioDenied.dc.html">Access lost</a> · <a href="v3-ScenarioStale.dc.html">Stale approval</a></p></div>
+<div class="g"><h3>Flows and states</h3><p><a href="v3-FlowOnboard.dc.html">First run</a> · <a href="v3-FlowCompare.dc.html">History and compare</a> · <a href="v3-FlowReview.dc.html">Review and approval</a> · <a href="v3-StateRender.dc.html">Render job states</a> · <a href="v3-StateApproval.dc.html">Approval states</a></p></div>
+<div class="g"><h3>C · Design system</h3><p><a href="v3-DesignDirection.dc.html">Direction</a> · <a href="v3-DesignTokens.dc.html">Colour tokens</a> · <a href="v3-DesignType.dc.html">Type, spacing, icons, motion</a> · <a href="v3-UiComponents.dc.html">Components and states</a></p></div>
+<div class="g"><h3>D · Architecture</h3><p><a href="v3-Context.dc.html">Context</a> · <a href="v3-Components.dc.html">Components</a> · <a href="v3-Deployment.dc.html">Deployment</a> · <a href="v3-UseCases.dc.html">Use cases</a> · <a href="v3-ClassModel.dc.html">Class model</a> · <a href="v3-Security.dc.html">Security and threats</a></p></div>
+<div class="g"><h3>E · Sequences</h3><p><a href="v3-SeqRender.dc.html">Render a commit</a> · <a href="v3-SeqCompare.dc.html">Compare two commits</a> · <a href="v3-SeqAuthor.dc.html">Agent authoring loop</a> · <a href="v3-SeqGitHub.dc.html">GitHub install and push</a></p></div>
+<div class="g"><h3>F · Engineering specs</h3><p><a href="v3-Format.dc.html">Artifact format</a> · <a href="v3-Manifest.dc.html">Manifest schema</a> · <a href="v3-RenderSpec.dc.html">Rendering and cache</a> · <a href="v3-Diffing.dc.html">Change classification</a> · <a href="v3-ErSchema.dc.html">Database</a> · <a href="v3-Endpoints.dc.html">HTTP API</a> · <a href="v3-Mcp.dc.html">MCP tools</a> · <a href="v3-Errors.dc.html">Errors and events</a> · <a href="v3-Performance.dc.html">Performance</a> · <a href="v3-Appendix.dc.html">Appendix from the repo</a> · <a href="v3-AppendixData.dc.html">Appendix part 2</a> · <a href="v3-Coverage.dc.html">Coverage by module</a> · <a href="v3-CoverageBuilt.dc.html">Coverage: behaviour as built</a> · <a href="v3-CoverageBuiltCore.dc.html">Coverage: behaviour as built, core, CLI, scripts</a> · <a href="v3-AppendixKeys.dc.html">Appendix part 3: keys, headers, build</a></p></div>
+<div class="g"><h3>G · Decide and build</h3><p><a href="v3-Decisions.dc.html">Decisions 1 to 6</a> · <a href="v3-Decisions2.dc.html">Decisions 7 to 13</a> · <a href="v3-Poc.dc.html">Proof-of-concept experiments</a> · <a href="v3-Plan.dc.html">Roadmap</a> · <a href="v3-Issues.dc.html">Issue breakdown</a> · <a href="v3-Deploy.dc.html">Deploy and cost</a> · <a href="v3-Questions.dc.html">Questions and risks</a> · <a href="v3-Sources.dc.html">Sources</a> · <a href="v3-History.dc.html">History</a></p></div>
+</div>
+<h2 style="margin:40px 0 8px;font-size:20px">What v3 adds (issue #42)</h2>
+<p style="margin:0 0 12px;max-width:900px">Everything in the issue, designed and not built: a phone layout, a project picker, live frames with an inspector, an Open on GitHub button, repositories from GitHub with clone and cleanup, self-hosting, and a proposal for pages as sections. The owner decides before code starts; see <a href="v3-Questions42.dc.html" style="color:var(--accent)">Open questions</a> and <a href="v3-Decisions3.dc.html" style="color:var(--accent)">Decisions 14 to 17</a>.</p>
+<div style="margin:0 0 16px;font-size:13px;line-height:2"><b>New screens: </b><a href="v3-ScreenHome.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Home: project picker grid</a><a href="v3-ScreenHomeEmpty.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Home: empty</a><a href="v3-ScreenHomeLoading.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Home: loading</a><a href="v3-ScreenHomeError.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Home: error</a><a href="v3-ScreenCanvasLive.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Canvas: live frames in view</a><a href="v3-ScreenCanvasFar.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Canvas: zoomed far out, PNG tier</a><a href="v3-ScreenLiveInspect.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Canvas: inspector on a live frame</a><a href="v3-ScreenLiveBlocked.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Canvas: live frame blocked, cap reached</a><a href="v3-ScreenNoRemote.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Canvas: repository without a remote</a><a href="v3-ScreenRepoList.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Repositories: personal and organisations</a><a href="v3-ScreenRepoNone.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Repositories: none match</a><a href="v3-ScreenCloning.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Clone in progress</a><a href="v3-ScreenCloneFailed.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Clone failed</a><a href="v3-ScreenCloneKept.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Clone kept: unpushed work</a><a href="v3-ScreenPagesAsSections.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Proposal: pages are sections</a><a href="v3-ScreenHistoryCommits.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Proposal: history is commits</a><a href="v3-ScreenPhoneClosed.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Phone: canvas, drawers closed</a><a href="v3-ScreenPhoneList.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Phone: frame list drawer open</a><a href="v3-ScreenPhoneInspect.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Phone: inspector drawer open</a></div>
+<div style="margin:0 0 16px;font-size:13px;line-height:2"><b>New flows, scenarios, architecture, decisions and plan: </b><a href="v3-FlowLive.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Flow: a live frame, from open to inspect</a><a href="v3-FlowRepo.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Flow: from the home page to an open repository</a><a href="v3-FlowPhone.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Flow: using the canvas on a phone</a><a href="v3-FlowGithub.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Flow: Open on GitHub</a><a href="v3-FlowStructure.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Flow: pages as sections, commits as history</a><a href="v3-StateClone.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">UML state machine: a cloned repository</a><a href="v3-ScenarioLive.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: live frames</a><a href="v3-ScenarioLiveInspect.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: inspect a live frame</a><a href="v3-ScenarioLiveFar.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: zoomed far out</a><a href="v3-ScenarioLiveBlocked.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: live frame blocked</a><a href="v3-ScenarioHome.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: open a project from home</a><a href="v3-ScenarioHomeEmpty.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: home with no projects</a><a href="v3-ScenarioHomeError.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: home list fails</a><a href="v3-ScenarioRepos.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: open a repository from GitHub</a><a href="v3-ScenarioRepoNoTopic.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: repository without topic or manifest</a><a href="v3-ScenarioCloneFail.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: clone fails</a><a href="v3-ScenarioCloneLife.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: clone idle cleanup</a><a href="v3-ScenarioPhone.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: use the canvas on a phone</a><a href="v3-ScenarioPhoneResize.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: rotate or resize</a><a href="v3-ScenarioGithub.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: open on GitHub</a><a href="v3-ScenarioGithubNoRemote.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: no remote</a><a href="v3-ScenarioSections.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: sections and commits (proposal)</a><a href="v3-ScenarioSectionsLegacy.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Scenario: old canvas with pages as versions</a><a href="v3-SeqInspect.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">UML sequence diagram: inspect a live frame</a><a href="v3-SeqRepos.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">UML sequence diagram: list and clone repositories</a><a href="v3-Endpoints3.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Endpoints added in v3</a><a href="v3-SecuritySandbox.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Sandbox and security of live frames</a><a href="v3-EdgeCases3.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Edge cases added in v3</a><a href="v3-Decisions3.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Decisions 14 to 17</a><a href="v3-Decisions4.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Decisions 18 to 20</a><a href="v3-Design3.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Design direction for v3</a><a href="v3-Plan42.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Plan for issue 42</a><a href="v3-Questions42.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Open questions and risks, issue 42</a><a href="v3-DeploySelfHost.dc.html" style="color:var(--accent);margin-right:14px;display:inline-block">Deploy: self-hosting with GitHub</a></div>
+<p style="margin:32px 0 0;font-size:13px;color:var(--muted)">Older versions: <a href="#page-v2">v2 page</a> (<a href="v2-Cover.dc.html">v2 Cover</a>, approved 2026-11-28) and <a href="#page-v1">v1 page</a> (<a href="v1-Cover.dc.html">v1 Cover</a>). v3 changes: see <a href="v3-History.dc.html">History</a>. Sections marked not applicable: none.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1770}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

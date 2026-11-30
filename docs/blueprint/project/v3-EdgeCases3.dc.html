@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edge cases added in v3</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</helmet>
+<div data-page="v3" data-section="flows" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:880px;box-sizing:border-box;padding:48px 56px;background:var(--dg-bg);color:var(--dg-ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
+<p class="k">J · Edge cases added in v3 · v3 · created 2026-11-29 · updated 2026-11-29</p>
+<div class="dk"><h1 style="font-size:26px">Edge cases added in v3</h1>
+<p style="max-width:1150px;color:var(--dg-muted);font-size:13px">Every row is a case the new features create. Nothing here is built, so evidence names the code that exists today or the check that must exist before the milestone is called done. The v2 cases stay on the <a href="v3-EdgeCases.dc.html">earlier table</a>.</p>
+<table style="font-size:12px">
+<tr><th style="width:36px">#</th><th style="width:130px">Area · severity</th><th style="width:250px">Case</th><th>What happens</th><th style="width:260px">Evidence</th><th style="width:150px">Fix or status</th></tr>
+<tr data-case="101"><td>101</td><td style="color:var(--dg-warn)">Live · high</td><td><b>A frame script tries to call an outside address</b></td><td>The browser refuses it; the frame stays on screen and the reader sees a notice. No data leaves.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: a fixture frame that fetches an https address; expect a CSP report and no request</td><td>Designed, spike first</td></tr>
+<tr data-case="102"><td>102</td><td style="color:var(--dg-warn)">Live · medium</td><td><b>Zoomed out so every frame is under 200 px</b></td><td>No iframe is mounted; PNGs only. Zooming in remounts the frames in view.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">src/web/Canvas.tsx MIN_DOM_PX 120 (today for DOM nodes). Test: zoom to 12% and count iframes = 0</td><td>Designed</td></tr>
+<tr data-case="103"><td>103</td><td style="color:var(--dg-warn)">Live · medium</td><td><b>More than 40 frames are in view</b></td><td>The 40 nearest the centre are live, the rest stay PNG.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">src/web/Canvas.tsx MAX_DOM 160 (today). Test: 60 frames at 100%, expect 40 iframes</td><td>Designed</td></tr>
+<tr data-case="104"><td>104</td><td style="color:var(--dg-warn)">Live · medium</td><td><b>The frame has not loaded yet or never loads</b></td><td>The PNG stays until the load event and the bridge ready message; after 10 s a notice says it did not load.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: a frame whose script never ends</td><td>Designed</td></tr>
+<tr data-case="105"><td>105</td><td style="color:var(--dg-warn)">Inspect · high</td><td><b>A message arrives from another window</b></td><td>Ignored: wrong source or wrong nonce. Nothing is shown.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: post a forged message from the test page</td><td>Designed</td></tr>
+<tr data-case="106"><td>106</td><td style="color:var(--dg-warn)">Home · medium</td><td><b>GitHub is down but local projects exist</b></td><td>The banner names GitHub; local cards still show.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">src/server/github/app.ts GithubUnavailable (src/server/github/). Test: fake 502 from the GitHub stub</td><td>Designed</td></tr>
+<tr data-case="107"><td>107</td><td style="color:var(--dg-warn)">Home · low</td><td><b>A repository has the topic but no artifact.json</b></td><td>Listed as Not an artifact with the reason; cannot be opened.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: stub repository without the file</td><td>Designed</td></tr>
+<tr data-case="108"><td>108</td><td style="color:var(--dg-warn)">Clone · high</td><td><b>The clone is interrupted or access is lost</b></td><td>The partial folder is removed; the project is Remote only again; Retry works.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: kill git mid-clone</td><td>Designed</td></tr>
+<tr data-case="109"><td>109</td><td style="color:var(--dg-warn)">Clone · high</td><td><b>Idle cleanup finds unpushed or uncommitted work</b></td><td>The clone is kept and the card says why; never removed.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: a commit without push, a changed file, a stash; each must keep the clone</td><td>Designed</td></tr>
+<tr data-case="110"><td>110</td><td style="color:var(--dg-warn)">Clone · medium</td><td><b>Two people open the same remote at once</b></td><td>One clone runs; the second request gets 409 and follows the first request's progress.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: two parallel POSTs</td><td>Designed</td></tr>
+<tr data-case="111"><td>111</td><td style="color:var(--dg-warn)">Phone · medium</td><td><b>Rotate or resize across 768 px with a drawer open</b></td><td>The layout changes; the selected frame and element are kept.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: Playwright resize 390 to 1024 with the inspector open</td><td>Designed</td></tr>
+<tr data-case="112"><td>112</td><td style="color:var(--dg-warn)">GitHub · low</td><td><b>Repository has no remote</b></td><td>The button stays visible and off, with a tooltip.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: a repository from git init</td><td>Designed</td></tr>
+<tr data-case="113"><td>113</td><td style="color:var(--dg-warn)">Structure · medium</td><td><b>An old canvas still uses pages as versions</b></td><td>It opens unchanged and its pages show as versions with a note.</td><td data-evidence style="font-family:var(--font-mono);font-size:11px;color:var(--dg-muted)">Not captured yet. Test: open the v2 canvas of this repository</td><td>Open: decision 17</td></tr>
+</table></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":880}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

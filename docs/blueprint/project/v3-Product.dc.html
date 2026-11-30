@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Product definition</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:24px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+ul{margin:0 0 10px;padding-left:18px}
+li{margin:0 0 4px}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.45}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.c2{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+</style>
+</helmet>
+<div data-page="v3" data-section="cover" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1280px;min-height:1500px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">A · Product definition · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>What Artifact Studio is, and what it refuses to be</h1>
+<p style="font-size:17px;max-width:980px">A viewer and review tool for product blueprints that live as plain files in a Git repository. An AI agent writes and changes the files with its normal file and Git tools. A person opens any commit on a large canvas, steps through frames, compares two commits with a clip divider, comments and approves. People never edit a blueprint in the product.</p>
+
+<div class="c2">
+<div>
+<h2>Problems it solves</h2>
+<table>
+<tr><th style="width:42%">Today</th><th>With Artifact Studio</th></tr>
+<tr><td>Blueprints live inside a hosted artifact tool; history is whatever that tool keeps.</td><td>The repository is the only source. Clone it and you have every version, with or without this product.</td></tr>
+<tr><td>"What changed since I approved?" needs re-reading a hundred frames.</td><td>Pick two commits; each frame is classed added, removed, modified, moved, resized, source-only or unchanged, and the divider shows the pixels.</td></tr>
+<tr><td>An agent cannot see what it drew, so overflow and clipped text reach the reviewer.</td><td>The agent asks for a render, reads screenshots and layout diagnostics over MCP, and fixes before committing.</td></tr>
+<tr><td>Frames can hide problems behind scroll bars or auto-growing boxes.</td><td>Every frame has a fixed width and height. Content outside the box is a reported diagnostic.</td></tr>
+<tr><td>An approval says "looks good" but not of which state.</td><td>An approval is pinned to a commit and to the render hash of each frame; it goes stale only when pixels change.</td></tr>
+</table>
+
+<h2>Users</h2>
+<table>
+<tr><th style="width:24%">Who</th><th>Wants</th><th style="width:30%">Uses</th></tr>
+<tr><td><b>Owner / reviewer</b><br>one person today, a few later</td><td>See the whole blueprint, find what changed, comment on an exact spot, approve an exact state, from desktop or phone.</td><td>Web viewer</td></tr>
+<tr><td><b>Authoring agent</b><br>any MCP-capable coding agent</td><td>Know the format, render locally before committing, read screenshots and diagnostics, read review comments.</td><td>Files and Git for writing; <code style="font-family:var(--font-mono)">studio</code> CLI and MCP for reading</td></tr>
+<tr><td><b>Building agent</b></td><td>Read the approved blueprint at a fixed commit and build from it.</td><td>MCP read tools, permanent links</td></tr>
+<tr><td><b>Invited viewer</b> (later)</td><td>Read and comment, nothing else.</td><td>Web viewer, role <i>viewer</i></td></tr>
+</table>
+
+<h2>Core use cases</h2>
+<ul>
+<li>Open a repository's blueprint at the tip of a branch and walk it frame by frame or with Play.</li>
+<li>Open the same blueprint at any older commit, exactly as it rendered then.</li>
+<li>Compare any two commits or two branches and review only the frames whose pixels changed.</li>
+<li>Inspect an element: size, type, colours, spacing, and the source line it came from.</li>
+<li>Comment on a frame, an element or a point; approve the commit; see which approvals went stale after a new push.</li>
+<li>Agent loop: edit files, render, read diagnostics, fix, validate, commit, hand the link to the reviewer.</li>
+</ul>
+</div>
+
+<div>
+<h2>Principles</h2>
+<table>
+<tr><th style="width:30%">Principle</th><th>What it forces</th></tr>
+<tr><td><b>Git is the source of truth</b></td><td>No blueprint content in the database. Deleting the server loses reviews and cache, never a blueprint.</td></tr>
+<tr><td><b>Read-only for people</b></td><td>No drag, resize, recolour or text edit anywhere. The only writes a person makes are comments, approvals and settings.</td></tr>
+<tr><td><b>Fixed frames</b></td><td>Width, height and canvas position are numbers in the manifest. No inner scrolling. One state per frame.</td></tr>
+<tr><td><b>Plain, portable files</b></td><td>HTML, CSS, SVG, Markdown, PlantUML and JSON. A frame opens in any browser straight from disk. No viewer code inside an artifact.</td></tr>
+<tr><td><b>A commit renders the same forever</b></td><td>Rendering uses only files of that commit plus a pinned renderer version; results are stored by content hash.</td></tr>
+<tr><td><b>Untrusted by default</b></td><td>Frame source never runs in the reviewer's browser. The viewer shows screenshots and a recorded layout snapshot.</td></tr>
+<tr><td><b>Objective before subjective</b></td><td>Diagnostics report measurable facts (overflow, contrast, missing file). Taste stays with the reviewer.</td></tr>
+<tr><td><b>Small and boring</b></td><td>One process, one database file, one disk folder. No service is added before a measurement asks for it.</td></tr>
+</table>
+
+<h2>Non-goals</h2>
+<ul>
+<li>A design editor: no manual layout, drawing, or style editing.</li>
+<li>Real-time multi-user cursors or co-editing.</li>
+<li>Running frame JavaScript, prototypes with logic, or embedded web apps (version 1 blocks all script).</li>
+<li>Hosting Git: it reads GitHub repositories and local clones, it stores no canonical copy.</li>
+<li>Writing to repositories: no commits, branches or pull requests from the product.</li>
+<li>Importing Figma or other design files.</li>
+<li>Replacing code-level visual regression for an app; it renders blueprint frames only.</li>
+</ul>
+
+<h2>How it differs from what exists</h2>
+<table>
+<tr><th style="width:28%">Tool</th><th>Kept idea</th><th>Dropped</th></tr>
+<tr><td>Hosted artifact canvases</td><td>Pages of frames, Play</td><td>Hosted-only storage, live script</td></tr>
+<tr><td>Figma, Canva</td><td>Large pan-and-zoom canvas, inspect panel</td><td>Editing, proprietary file</td></tr>
+<tr><td>Storybook + visual regression</td><td>One state per story, pixel diff per commit</td><td>Needing an app build; per-snapshot pricing</td></tr>
+<tr><td>GitHub</td><td>Commits, branches, review pinned to a SHA</td><td>Text-only diff for visual work</td></tr>
+</table>
+<p class="card" style="margin-top:16px">Scope and the list of what ships first are on <a href="v3-Requirements.dc.html">Requirements and MVP scope</a>. Why each technology was chosen is on <a href="v3-Decisions.dc.html">Decisions</a>.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

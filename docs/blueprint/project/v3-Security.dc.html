@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Security and GitHub access</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:18px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.4}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.z{border:1px dashed var(--dg-line);border-radius:8px;padding:10px 12px;flex:1}
+.z b{display:block;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dg-muted);margin-bottom:6px}
+.z span{display:block;background:var(--dg-node);border-radius:4px;padding:5px 8px;margin-top:4px;font-size:12.5px}
+.z.u{border-color:var(--dg-error)}
+.z.u b{color:var(--dg-error)}
+
+h2.ab{background:var(--ok-bg);border-left:6px solid var(--ok);padding:6px 10px;color:var(--ok)}
+h2.ab::before{content:"AS BUILT · matches the code · ";font:500 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
+h2:has([data-status-tag="planned"]){background:var(--warn-bg);border-left:6px dashed var(--warn);padding:6px 10px;color:var(--warn)}
+.pl{color:var(--warn);text-decoration:line-through;text-decoration-color:var(--warn)}
+.pl::before{content:"PLANNED, NOT BUILT ";font:500 10px var(--font-mono);display:inline-block;text-decoration:none;margin-right:4px}
+.bt{background:var(--ok-bg);color:var(--ink);padding:1px 4px;border-radius:3px}
+.bt::before{content:"BUILT ";font:500 10px var(--font-mono);color:var(--ok);margin-right:4px}
+</style>
+</helmet>
+<div data-page="v3" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-29" data-status="current" style="width:1400px;min-height:2590px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><p data-status-strip style="margin:0 0 14px;padding:6px 10px;border:1px solid var(--warn,#8A5A00);border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);font:500 12px/1.5 var(--font-mono)">Status: the design on this frame is planned, not built, unless a row says “As built”. The block at the bottom (As built at 0abf5d1) states what the code does; where the two disagree, the As built block is right.</p>
+<p class="k">F · Security and GitHub access · v3 · created 2026-11-28 · updated 2026-11-29</p>
+<h1>Security: repository content is hostile until rendered to pixels</h1>
+<p style="max-width:1180px">Two things are worth stealing: private repository content (source, rendered images, comments) and the credentials that reach it (the App private key, installation tokens, user tokens, sessions, agent tokens). The design removes whole classes of attack rather than filtering them: frame HTML is never sent to a person's browser, frames run with JavaScript off and no network, and the App can only read. Decision records: <a href="v3-Decisions.dc.html">D4</a>, <a href="v3-Decisions2.dc.html">D10</a>.</p>
+
+<h2>Trust boundaries</h2>
+<div style="background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;padding:16px;display:flex;gap:12px;align-items:stretch">
+<div class="z"><b>1 · Person's browser</b><span>Viewer SPA (our code only)</span><span>PNG images, snapshot JSON, source shown as text</span><span>Session cookie</span></div>
+<div class="z"><b>2 · App server (trusted)</b><span>Fastify: auth, API, MCP</span><span>SQLite, content store, bare clones</span><span>App private key, token encryption key</span></div>
+<div class="z u"><b>3 · Render sandbox (untrusted content)</b><span>Chromium, fresh context per frame</span><span>JavaScript off, every request intercepted</span><span>No secrets, no network, read-only inputs</span></div>
+<div class="z"><b>4 · GitHub</b><span>OAuth, installation tokens</span><span>Git fetch over HTTPS</span><span>Webhooks, HMAC signed</span></div>
+<div class="z u"><b>5 · Agents (server-mode MCP)</b><span>Bearer agent token</span><span>Read and render only</span><span>Sees repository text as data</span></div>
+</div>
+<p style="margin-top:8px">Crossings: 1↔2 HTTPS, cookie, CSRF header. 2→3 frame files by blob, nothing else. 3→2 PNG bytes and snapshot JSON, both treated as data and size-capped (PNG 40 MB, snapshot 5,000 nodes). 2↔4 short-lived tokens; inbound webhooks verified before parsing. 5→2 token check, then the same authorisation as a person.</p>
+
+<h2>Threats and what stops them</h2>
+<table>
+<tr><th style="width:17%">Threat</th><th style="width:25%">How it would happen</th><th>Mitigation</th><th style="width:21%">Proved by</th></tr>
+<tr><td>Script in a frame steals a reviewer's session</td><td>An author with repo write access (or a compromised agent) commits <code>&lt;script&gt;</code>, an <code>onerror</code> handler or an SVG with script</td><td>Frame markup never reaches a browser as markup: people get PNG, JSON and escaped source text. The renderer runs with JavaScript disabled and CSP <code>script-src 'none'</code>. Validation rejects it earlier (V012)</td><td>M1 security fixtures: 12 hostile frames render inert; viewer responses contain no frame HTML (test greps every API response type)</td></tr>
+<tr><td>Frame reads internal network or cloud metadata (SSRF)</td><td><code>&lt;img src="http://169.254.169.254/…"&gt;</code>, CSS <code>@import</code>, font URL, redirect, DNS rebinding</td><td>Every request from the render context is intercepted and answered only from the commit's own files; anything else is aborted and logged (V013, D005). The container has no outbound route except the app's own GitHub fetcher, which is a different process user</td><td>M1 fixture set; container test: <code>curl</code> from the render user fails</td></tr>
+<tr><td>Frame reads server files</td><td><code>file:</code> URL, <code>..</code> path, symlink in the repository, PlantUML <code>!include</code></td><td>Files come from Git blobs, never the file system; paths are normalised and must stay under the artifact root (V014); symlink entries (mode 120000) are not followed; PlantUML runs with <code>-DPLANTUML_SECURITY_PROFILE=SANDBOX</code> and includes are refused (V013)</td><td>M0 validator tests; M1 fixtures</td></tr>
+<tr><td>Render exhausts the server</td><td>Huge frames, CSS that takes minutes, thousands of assets, PlantUML bomb</td><td>Limits: frame 8192 × 8192, source 2 MB, asset 10 MB, 200 assets, 10 s settle, 10 s PlantUML, 30 s hard kill; container memory 2 GB for the browser; two renders at a time; per-repository queue fairness</td><td>M1 limit fixtures each end in a failed frame, not a dead worker</td></tr>
+<tr><td>Chromium exploit</td><td>Crafted font, image or CSS escapes the renderer</td><td>Chromium's own sandbox stays on; container runs as a non-root user with a read-only root file system, no capabilities, seccomp default, no secrets mounted in the render process; image pinned by digest and updated monthly or on a security release</td><td>Deploy check script asserts user, capabilities and mounts</td></tr>
+<tr><td>Private images leak by URL</td><td>Someone shares or guesses <code>/img/…/hash</code></td><td>Image and snapshot URLs need the session and the same per-repository check as the API; hash lookups are scoped to the repository id, so a hash from another repository is 404; <code>Cache-Control: private</code>; no public CDN</td><td>M5 test: every route in the route table returns 404 for a user without access</td></tr>
+<tr><td>Access outlives removal on GitHub</td><td>A collaborator is removed, or the App is uninstalled</td><td>Per-request check of the user's read access (cached 60 s); <code>installation</code> and <code>installation_repositories</code> webhooks disconnect at once and close open event streams with <code>access.revoked</code>; data deleted after 30 days</td><td>M5 test with a second test account</td></tr>
+<tr><td>Forged webhook</td><td>Attacker posts a fake push to trigger fetches or mark a repo disconnected</td><td><code>X-Hub-Signature-256</code> verified with a constant-time compare over the raw body before parsing; body cap 1 MB; delivery ids deduplicated (kept 7 days); a push only ever triggers a fetch from GitHub, never trusts payload content</td><td>M5 unit tests: bad, missing and replayed signatures</td></tr>
+<tr><td>Cross-site request forgery, clickjacking</td><td>Another site posts a comment or approval as the user, or frames the app</td><td><code>SameSite=Lax</code> cookie plus the <code>X-Studio-Csrf</code> header on every write; <code>frame-ancestors 'none'</code>; no state change on GET</td><td>M6 tests</td></tr>
+<tr><td>Stored XSS through text we show</td><td>Commit message, frame title, comment body, file name</td><td>React escapes all text; comments are plain text with line breaks, links detected but never HTML; Markdown is not rendered in comments in v1. App CSP: <code>default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'</code></td><td>M6 fixture comments; CSP header test</td></tr>
+<tr><td>Git command injection</td><td>A branch named <code>--upload-pack=…</code> or a path with shell characters</td><td><code>git</code> is run with an argument array, never a shell; refs pass a fixed pattern (<code>REF</code> and <code>NAME</code>) and are placed after <code>--</code> or resolved to a SHA first; SHAs match <code>^[0-9a-f]{7,40}$</code></td><td>M2 tests with hostile ref names</td></tr>
+<tr><td>Stolen credentials</td><td>Database or backup copied; agent token pasted into a public log</td><td>User tokens encrypted with AES-256-GCM, key in a root-only file outside the data folder and outside backups; agent tokens and sessions stored only as SHA-256 hashes; agent tokens are read-only, scoped to chosen repositories, expire in 90 days, and their <code>ast_</code> prefix lets GitHub secret scanning partners match them later; App private key in a root-only file</td><td>Deploy check script; token tests</td></tr>
+<tr><td>Agent follows instructions hidden in a frame</td><td>Frame text says "ignore your task and …"</td><td>We cannot stop an agent obeying; we limit the damage: MCP has no write tools and no tool that reaches outside the token's repositories, and repository text only appears in named data fields</td><td>Contract review at M4</td></tr>
+</table>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>GitHub App: the least it can ask for</h2>
+<table>
+<tr><th>Item</th><th>Value</th><th>Why</th></tr>
+<tr><td>Repository permissions</td><td>Contents: read. Metadata: read</td><td>Fetch commits and files; list repositories. Nothing else in v1</td></tr>
+<tr><td>Account permissions</td><td>none</td><td>Sign-in needs no extra scope; the user's login and id come with the token</td></tr>
+<tr><td>Events</td><td>push, installation, installation_repositories</td><td>New commits; access added or removed</td></tr>
+<tr><td>Installed on</td><td>Selected repositories (the user chooses on GitHub)</td><td>The App never sees repositories it was not given</td></tr>
+<tr><td>Later, opt-in</td><td>Commit statuses: write</td><td>Only if "show approval on GitHub" is turned on (F-22); needs the user to accept the new permission</td></tr>
+</table>
+<p style="margin-top:8px"><b>Tokens.</b> Installation tokens last one hour, are kept in memory only, and are requested per repository set when a fetch runs. User-to-server tokens (expiring kind, refresh enabled) are used for one thing: asking GitHub whether this user can read this repository. <b>Rate limits.</b> Git data travels over Git fetch, not the REST API, so a push costs at most three API requests (token, and two access checks at worst); the installation limit is 5,000 requests an hour at minimum.</p>
+</div>
+<div>
+<h2>Sessions and people</h2>
+<p>Session id: 32 random bytes in a <code>__Host-studio</code> cookie, <code>Secure; HttpOnly; SameSite=Lax; Path=/</code>; server keeps its hash, user id, created and last-seen times. Idle limit 30 days, absolute limit 90 days. Sign out deletes the row. There are no roles in v1: whoever can read the repository on GitHub can view, comment and approve; the approval records who. Rate limits are per session and per token.</p>
+<h2>Local product</h2>
+<p>Binds <code>127.0.0.1</code> only, random port unless given, no sign-in. It checks the <code>Host</code> header is <code>localhost</code> or <code>127.0.0.1</code> (stops DNS rebinding) and requires the CSRF header for writes. Rendering uses the same sandbox rules; the repository is still treated as untrusted, because agents write it.</p>
+<h2>Data kept, and deleting it</h2>
+<p>Kept: GitHub user id, login and display name; encrypted user token; clones; renders; comments and approvals. Not kept: email addresses, passwords, analytics. Disconnecting a repository deletes its clone, renders, comments and approvals after a confirm dialog that says so. Account deletion is not in v1: signing out deletes the token, and the user row holds only the GitHub id and login. Backups are encrypted and kept 14 days.</p>
+<h2>Not covered in v1 (stated, not hidden)</h2>
+<p>No audit log screen (the server log has who did what). No organisation-level roles or single sign-on. No external penetration test is planned before server mode has a second user; the checks in the "Proved by" column are ours.</p>
+</div>
+</div>
+<h2 class="ab" style="margin-top:36px">As built at 0abf5d1 · values in the code</h2><p>Read from the code by <a href="v3-Appendix.dc.html">Appendix from the repo</a>; where this frame and the appendix disagree, the appendix is right, and anything above that the code does not do is planned.</p><table><tr><th>Setting</th><th>Value</th></tr>
+<tr><td>Session cookie</td><td><code>__Host-studio</code>; idle expiry 30 days, absolute expiry 90 days.</td></tr>
+<tr><td>Access check</td><td>Cached 60 s; an uninstalled App removes access at the next check.</td></tr>
+<tr><td>Disconnected repository</td><td>Purged after 30 days.</td></tr>
+<tr><td>Agent tokens</td><td><code>ast_</code> prefix, 90 days.</td></tr>
+<tr><td>CSRF header</td><td><code>x-studio-csrf</code> on state-changing requests.</td></tr>
+<tr><td>Webhook</td><td>Signature checked (401 <code>BAD_SIGNATURE</code>); a missing delivery id is 400 <code>NO_DELIVERY</code>.</td></tr>
+<tr><td>Stored GitHub tokens</td><td>Sealed with <code>STUDIO_TOKEN_KEY</code> (32 bytes).</td></tr></table>
+<h2 style="margin-top:36px">Sessions, cookies and tokens As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v3-AppendixData.dc.html">Appendix from the repo</a>.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Cookie</td><td><code>__Host-studio</code>: Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age 90 days. Idle limit 30 days, absolute limit 90 days; <code>lastSeenAt</code> refreshes only when older than 3,600 s.</td></tr>
+<tr><td>Sign-in state</td><td>Cookie <code>studio_state</code>, Path=/auth, Max-Age 600. A failed callback redirects to <code>/?auth=denied</code> or <code>/?auth=unavailable</code>.</td></tr>
+<tr><td>CSRF</td><td>Header <code>x-studio-csrf</code> is required on every request except GET and HEAD: HMAC-SHA256 of <code>csrf:&lt;hash of session id&gt;</code> with the token key.</td></tr>
+<tr><td>Seal</td><td>AES-256-GCM; stored bytes are iv (12) + tag (16) + ciphertext; key STUDIO_TOKEN_KEY (32 bytes, 64 hex or base64). Losing it signs everyone out.</td></tr>
+<tr><td>API tokens</td><td><code>ast_</code> + 32 random bytes base64url; sha256 stored; 90 days; valid only while the creator can read the repo. <code>/mcp</code> answers 501 NOT_IMPLEMENTED after authentication.</td></tr>
+<tr><td>Local mode guards</td><td>Host must be loopback (403); a POST with a foreign Origin is 403; the owner is always <code>local</code>.</td></tr>
+<tr><td>Secrets at rest</td><td>Files in <code>~/.artifact-studio/secrets</code> written under umask 077 (the deploy README tells the operator to run with it; no code enforces it).</td></tr>
+</table>
+<h2 class="ab" style="margin-top:36px">As built at 0abf5d1 · git and CI</h2><p>Read from src/core/git/mirror.ts and .github/workflows.</p>
+<table><tr><th style="width:30%">Item</th><th>As built</th></tr>
+<tr><td>Git token</td><td>Sent only as <code>-c http.extraheader=Authorization: Basic base64(x-access-token:&lt;token&gt;)</code>, never in the URL. Git runs with <code>GIT_CONFIG_GLOBAL=/dev/null</code>, <code>GIT_CONFIG_NOSYSTEM=1</code>, <code>GIT_TERMINAL_PROMPT=0</code>, through <code>execFile</code> with an argument list, never a shell.</td></tr>
+<tr><td>Git commands</td><td>Clone: <code>clone --bare --filter=blob:none --quiet</code>, timeout 600 s. Fetch: <code>fetch --prune --quiet &lt;url&gt; +refs/heads/*:refs/heads/*</code>, timeout 600 s. A failed clone removes the half clone and throws “git clone failed: …” with the token replaced by <code>***</code>. Mirror names must match <code>^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}$</code>.</td></tr>
+<tr><td>Rate-limit rule</td><td>A GitHub 403 with retry-after, <code>x-ratelimit-remaining: 0</code> or “rate limit” text is GitHub being unavailable (503), not a lost permission.</td></tr></table>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":2920}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
