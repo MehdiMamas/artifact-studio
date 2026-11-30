@@ -127,7 +127,9 @@ if (cmd === "serve" || cmd === "mcp") {
     if (!running) {
       // shortcut: with no serve running this process is the studio; a serve started later then shares the database with it.
       const listen = (p: number) => mcp.studio.app.listen({ host: "127.0.0.1", port: p });
-      await listen(port).catch(() => listen(0)); // the port is busy (another folder's serve): links still work from a free one
+      // A free port unless one was asked for: taking the serve's port while it restarts would lock the real serve
+      // (and its --allow-host names) out until this session ends.
+      await (values.port ? listen(port).catch(() => listen(0)) : listen(0));
       const a = mcp.studio.app.server.address();
       origin = `http://127.0.0.1:${typeof a === "object" && a ? a.port : port}`;
     }
