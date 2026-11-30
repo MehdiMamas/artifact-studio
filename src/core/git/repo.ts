@@ -268,8 +268,9 @@ export async function behind(root: string, r: Run = run): Promise<number> {
 }
 
 export type SyncResult =
-  | { result: "up-to-date" | "fast-forwarded" | "rebased" | "detached" }
-  | { result: "waiting" | "conflict" | "offline" | "refused"; message: string };
+  | { result: "up-to-date" | "fast-forwarded" | "detached" }
+  | { result: "rebased"; message?: string } // a message: the commits are rebased but their tags could not follow
+  | { result: "waiting" | "conflict" | "failed" | "offline" | "refused"; message: string };
 
 const paths = (z: string) => z.split("\0").filter(Boolean);
 /** Files with local edits (tracked or not), renames included. */
@@ -313,12 +314,16 @@ export async function syncCanvas(root: string, r: Run = run): Promise<SyncResult
   const tagRows = (await r("git", ["for-each-ref", "refs/tags", "--format=%(refname:strip=2)%00%(objectname)%00%(*objectname)"], root)).split("\n").filter(Boolean).map((l) => l.split("\0") as [string, string, string]);
   try {
     await r("git", ["rebase", "@{u}"], root);
-  } catch {
+  } catch (e) {
+    const m = (e as Error).message;
     await r("git", ["rebase", "--abort"], root).catch(() => {});
-    return { result: "conflict", message: "The rebase hit a conflict, so Studio stopped and left this folder as it was. Nothing changed on GitHub; resolve it by hand." };
+    if (/CONFLICT|could not apply|Resolve all conflicts/i.test(m)) return { result: "conflict", message: "The rebase hit a conflict, so Studio stopped and left this folder as it was. Nothing changed on GitHub; resolve it by hand." };
+    return { result: "failed", message: `The rebase failed, so Studio left this folder as it was: ${m.split("\n").find((l) => l.trim()) ?? "git gave no reason"}` };
   }
   // shortcut: tags follow by position, and only when no commit was dropped as already upstream; upgrade if rebases that drop commits matter.
   const after = (await unpushed(root, r)).commits;
-  if (after.length === mine.length) for (let i = 0; i < mine.length; i++) for (const [t, o, peeled] of tagRows) if (!peeled && o === mine[i]) await r("git", ["tag", "-f", t, after[i]!], root);
+  const moving = tagRows.filter(([, o, peeled]) => !peeled && mine.includes(o));
+  if (after.length !== mine.length) return moving.length ? { result: "rebased", message: `Rebased, but ${moving.length} tag${moving.length === 1 ? "" : "s"} (${moving.map(([t]) => t).join(", ")}) stayed on the old commits because the commit count changed. Move them by hand.` } : { result: "rebased" };
+  for (const [t, o] of moving) await r("git", ["tag", "-f", t, after[mine.indexOf(o)]!], root);
   return { result: "rebased" };
 }

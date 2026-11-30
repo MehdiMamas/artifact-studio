@@ -66,7 +66,7 @@ function Row({ c, me, onOpen, onRelink, onSync, busy, syncing }: { c: CanvasRow;
           {c.diverged && <b className="err"> · Diverged (ahead {c.ahead}, behind {c.behind})</b>}
           {c.openComments > 0 && <span className="muted"> · {c.openComments} open comment{c.openComments === 1 ? "" : "s"}</span>}
         </div>
-        {c.sync && <div className={c.sync.result === "conflict" ? "err" : "muted"} role="status">{c.sync.message}</div>}
+        {c.sync && <div className={c.sync.result === "conflict" || c.sync.result === "failed" ? "err" : "muted"} role="status">{c.sync.message}</div>}
         <div className="muted">{c.newestTag.replace(/^.*\//, "")} {c.lastCommit ? ago(c.lastCommit) : ""}{c.mine || !me ? "" : ""}</div>
       </div>
       {c.remoteMissing || c.noOrigin ? (
@@ -127,7 +127,8 @@ export function MyCanvases() {
     setSyncing(c.folder);
     setErr("");
     try {
-      await post(`/api/canvases/${encodeURIComponent(c.folder)}/sync`, {});
+      const out = await post<{ result: string }>(`/api/canvases/${encodeURIComponent(c.folder)}/sync`, {});
+      if (out.result === "detached") setErr(`${c.folder} is not on a branch (detached HEAD), so there is nothing to sync. Check out its branch first.`);
       await load();
     } catch (e) {
       setErr((e as Error).message);

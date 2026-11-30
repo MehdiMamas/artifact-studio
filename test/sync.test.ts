@@ -23,8 +23,25 @@ async function until(f: () => boolean | Promise<boolean>, ms = 9000) {
 
 const listed: { name: string; owner: { login: string }; isPrivate: boolean; pushedAt: string }[] = [];
 const calls: string[] = [];
+let slowFetch: string | undefined; // a folder whose fetch takes a while, to make two fetches meet
+const fetching = new Map<string, number>();
+let overlap = false;
 const stub: Run = async (cmd, args, cwd) => {
   calls.push(`${cmd} ${args.join(" ")}`);
+  if (cmd === "git" && args[0] === "fetch" && cwd) {
+    const n = (fetching.get(cwd) ?? 0) + 1;
+    fetching.set(cwd, n);
+    if (n > 1) overlap = true;
+    try {
+      if (cwd === slowFetch) await wait(1500);
+      return await real(cmd, args, cwd);
+    } finally {
+      fetching.set(cwd, fetching.get(cwd)! - 1);
+    }
+  }
+  return real(cmd, args, cwd);
+};
+const real: Run = async (cmd, args, cwd) => {
   if (cmd === "gh") {
     if (args[0] === "api" && args[1] === "user") return "me\n";
     if (args[0] === "repo" && args[1] === "list") return JSON.stringify(listed);
@@ -82,7 +99,7 @@ const sync = async (n: string) => (await post(`/api/canvases/${n}/sync`)).json<{
 
 beforeAll(async () => {
   mkdirSync(hub);
-  for (const n of ["alpha", "beta", "gamma", "delta", "eps"]) canvas(n);
+  for (const n of ["alpha", "beta", "gamma", "delta", "eps", "zeta", "theta", "iota"]) canvas(n);
   theirs("alpha", "new.txt", "from github\n"); // GitHub moved on before Studio started
   srv = await buildApp({ dir: hub, data: join(tmp, "data"), log: () => {}, requireOrigin: true, run: stub });
 }, 120000);
@@ -155,6 +172,63 @@ describe("fetch poller and Sync", { timeout: 60000 }, () => {
     writeFileSync(join(dir("eps"), "scratch.txt"), "x");
     expect((await sync("eps")).result).toBe("waiting");
     expect(git(dir("eps"), "log", "--format=%s", "-1").trim()).toBe("eps mine");
+  });
+
+  it("a conflict message goes away once nothing is behind any more", async () => {
+    git(dir("delta"), "reset", "--hard", "@{u}"); // the person resolved it by hand
+    const rw = await row("delta");
+    expect(rw.behind).toBe(0);
+    expect(rw.sync).toBeUndefined();
+  });
+
+  it("a rejected push does not block the rebased commits: Sync clears it and they reach GitHub with their tags", async () => {
+    await wait(4500); // the commit watcher's first look only records HEAD; a commit made before it is not an event
+    mine("zeta", "z.txt", "z\n", "zeta v2");
+    git(dir("zeta"), "tag", "zeta/v2");
+    theirs("zeta", "t.txt", "t\n");
+    expect(await until(async () => (await row("zeta")).push === "rejected", 20000)).toBe(true);
+    expect((await sync("zeta")).result).toBe("rebased");
+    expect(await until(() => git(bare("me/zeta-canvas"), "log", "--format=%s").includes("zeta v2"), 20000)).toBe(true);
+    expect(git(bare("me/zeta-canvas"), "rev-parse", "zeta/v2").trim()).toBe(git(dir("zeta"), "rev-parse", "HEAD").trim());
+    expect((await row("zeta")).push).not.toBe("rejected");
+  });
+
+  it("a rebase that fails for another reason says so with git's own words, not 'conflict'", async () => {
+    mine("theta", "h.txt", "h\n", "theta mine");
+    theirs("theta", "t.txt", "t\n");
+    writeFileSync(join(dir("theta"), ".git", "hooks", "pre-rebase"), "#!/bin/sh\necho no rebasing today >&2\nexit 1\n", { mode: 0o755 });
+    const r = await sync("theta");
+    expect(r.result).toBe("failed");
+    expect(r.message).toMatch(/rebase failed/i);
+    expect(r.message).toMatch(/rebas/);
+    expect(git(dir("theta"), "log", "--format=%s", "-1").trim()).toBe("theta mine");
+    expect((await row("theta")).sync?.result).toBe("failed");
+  });
+
+  it("when the commit count changes the tags cannot follow: the result and the row say so", async () => {
+    mine("iota", "same.txt", "same\n", "iota mine");
+    git(dir("iota"), "tag", "iota/v2");
+    theirs("iota", "same.txt", "same\n"); // the same change on GitHub: the rebase drops mine
+    const r = await sync("iota");
+    expect(r.result).toBe("rebased");
+    expect(r.message).toMatch(/iota\/v2/);
+    expect((await row("iota")).sync).toMatchObject({ result: "note" });
+  });
+
+  it("Sync waits for the poller's fetch of the same folder: two fetches never meet", async () => {
+    theirs("alpha", "later.txt", "l\n");
+    overlap = false;
+    slowFetch = dir("alpha");
+    const s = await buildApp({ dir: hub, data: join(tmp, "d3"), log: () => {}, requireOrigin: true, run: stub }); // its start-up poll fetches alpha slowly
+    try {
+      expect(await until(() => (fetching.get(dir("alpha")) ?? 0) > 0, 5000)).toBe(true);
+      const r = (await s.app.inject({ method: "POST", url: "/api/canvases/alpha/sync", headers: host, payload: {} })).json<{ result: string }>();
+      expect(r.result).toBe("fast-forwarded");
+      expect(overlap).toBe(false);
+    } finally {
+      slowFetch = undefined;
+      await s.close();
+    }
   });
 
   it("is off when the folder is not a hub", async () => {

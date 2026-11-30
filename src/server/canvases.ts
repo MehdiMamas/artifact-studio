@@ -32,7 +32,7 @@ export interface CanvasRow {
   /** Both ahead and behind: Sync rebases. */
   diverged: boolean;
   /** What the last Sync did when it did not finish: "waiting" or "conflict", with what to do. */
-  sync?: { result: "waiting" | "conflict"; message: string };
+  sync?: { result: "waiting" | "conflict" | "failed" | "note"; message: string };
   push?: PushState["state"];
   pushError?: string;
   notFastForward?: boolean;
@@ -79,7 +79,8 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     if (s.state === "pushed" || s.state === "detached") pushes.delete(root);
     else pushes.set(root, s);
   };
-  const syncs = new Map<string, { result: "waiting" | "conflict"; message: string }>();
+  const syncs = new Map<string, { result: "waiting" | "conflict" | "failed" | "note"; message: string }>();
+  const fetches = new Map<string, Promise<unknown>>(); // the poller's fetch in flight, per folder: Sync waits for it, so two fetches never fight over a ref lock
   const syncing = new Set<string>();
   const busy = new Set<string>();
   const kick = (root: string) => {
@@ -111,11 +112,21 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
   if (active) void sweep().catch(() => {});
 
   // Every 2 minutes (and at start): one fetch per canvas that has an origin. Offline ends the round: the rest would fail the same way.
+  let polling = false;
   const fetchAll = async () => {
-    for (const f of folders()) {
-      const dir = join(hub, f);
-      if (!existsSync(join(dir, ".git")) || !(await originOf(dir, r)) || syncing.has(dir)) continue;
-      if ((await fetchCanvas(dir, r)) === "offline") return;
+    if (polling) return; // a slow round is not stacked under the next one
+    polling = true;
+    try {
+      for (const f of folders()) {
+        const dir = join(hub, f);
+        if (!existsSync(join(dir, ".git")) || !(await originOf(dir, r)) || syncing.has(dir)) continue;
+        const p = fetchCanvas(dir, r);
+        fetches.set(dir, p);
+        const res = await p.finally(() => fetches.delete(dir));
+        if (res === "offline") return;
+      }
+    } finally {
+      polling = false;
     }
   };
   const fetcher = setInterval(() => { if (active) void fetchAll().catch(() => {}); }, FETCH);
@@ -133,6 +144,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     const ahead = origin ? (await unpushed(dir, r).catch(() => ({ commits: [] }))).commits.length : 0;
     const p = pushes.get(dir);
     const bh = origin ? await behind(dir, r) : 0;
+    if (bh === 0 && syncs.get(dir)?.result !== "note") syncs.delete(dir); // nothing to sync any more: an old warning would only mislead
     const sy = syncs.get(dir);
     return {
       ...base,
@@ -237,15 +249,17 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
       syncing.add(dir);
       let out: SyncResult;
       try {
+        await fetches.get(dir)?.catch(() => {});
         out = await syncCanvas(dir, r);
       } finally {
         syncing.delete(dir);
       }
       if (out.result === "offline") throw stop("GITHUB_UNAVAILABLE", "No network, so Studio did not sync.", { hint: "Connect, then sync again." });
       if (out.result === "refused") throw stop("FORBIDDEN", "GitHub refused the fetch: check your access to that repository.");
-      if (out.result === "waiting" || out.result === "conflict") syncs.set(dir, { result: out.result, message: out.message });
+      if (out.result === "waiting" || out.result === "conflict" || out.result === "failed") syncs.set(dir, { result: out.result, message: out.message });
+      else if (out.result === "rebased" && out.message) syncs.set(dir, { result: "note", message: out.message });
       else syncs.delete(dir);
-      if (out.result === "rebased") kick(dir); // the rebased commits are new to GitHub
+      if (out.result === "rebased") pushSoon(dir); // the rebased commits are new to GitHub; a rejected (non-fast-forward) mark is what this Sync just fixed
       if (out.result === "rebased" || out.result === "fast-forwarded") c.replan();
       return out;
     }),
