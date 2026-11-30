@@ -6,6 +6,10 @@ import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import type { FrameRow, RenderInfo } from "../server/types.ts";
 import { bucket, imgUrl, sizedUrl, widthUrl } from "./api.ts";
 import { hitNode } from "./inspect-lib.ts";
+import type { Band } from "./stack.ts";
+import type { LinkRow } from "../core/render/links.ts";
+import { ARROW_MIN_Z, curveBetween, endAngle, groupEdges, hitPill, pointAt, stub } from "./arrows.ts";
+import type { Curve, Hit } from "./arrows.ts";
 
 interface View {
   x: number;
@@ -14,6 +18,9 @@ interface View {
 }
 interface Props {
   frames: FrameRow[];
+  /** All pages: a splitter band per page; a click on one opens that page on its own. Not a frame: no id, no selection. */
+  bands?: Band[];
+  onBand?: (page: string) => void;
   renders: Map<string, RenderInfo>;
   repoId: number;
   selected: string | null;
@@ -28,6 +35,9 @@ interface Props {
   /** Review pins: markers for existing comments, and a click on the `pinning` frame places a new one (frame-relative point) instead of selecting. */
   /** The selected frame is live in place (#42 item 3): hover outlines elements, a click inspects one, a link click follows it. */
   live?: { snap: Snapshot; el: number | null; onEl: (i: number | null) => void; onLink: (target: string) => void };
+  /** Link arrows (#57): every link on the canvas (`from` is a canvas frame id), `id` names a target frame's canvas id (undefined: not on this canvas),
+   *  and `onFollow` is what a pill or its keyboard twin does ("pageId/frameId"). */
+  arrows?: { rows: LinkRow[]; id: (page: string, frame: string) => string | undefined; onFollow: (target: string) => void };
   pins?: { marks: { id: number; frame: string; x: number; y: number; open: boolean }[]; pinning: string | null; at: { frame: string; x: number; y: number } | null; onPlace: (frame: string, x: number, y: number) => void };
 }
 
@@ -35,13 +45,20 @@ const MAX_DOM = 160;
 const MIN_DOM_PX = 120;
 const MAX_ZOOM = 8;
 const PAD = 48;
+const BAND_MIN_W = 1200;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const pct = (z: number) => `${z < 0.01 ? (z * 100).toFixed(1) : Math.round(z * 100)}%`;
 
-export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true, pins, live }: Props) {
+export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true, pins, live, arrows }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const rects = useRef<HTMLCanvasElement>(null);
+  const over = useRef<HTMLCanvasElement>(null);
+  // Frame under the pointer, and the clickable badges and pills of the last draw (screen px).
+  const hoverFrame = useRef<string | null>(null);
+  const hits = useRef<Hit[]>([]);
+  const labelW = useRef(new Map<string, number>());
+  const edges = useMemo(() => (arrows ? groupEdges(arrows.rows) : []), [arrows?.rows]);
   const mini = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ x: 0, y: 0, z: 1 });
   const size = useRef({ w: 0, h: 0 });
@@ -61,8 +78,8 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   const [sized, setSized] = useState(false);
   const [drag, setDrag] = useState(false);
   const [hover, setHover] = useState<{ node?: SnapNode; link: boolean }>({ link: false });
-  const drawIn = useRef({ frames, renders, selected, onVisible, marks });
-  drawIn.current = { frames, renders, selected, onVisible, marks };
+  const drawIn = useRef({ frames, renders, selected, onVisible, marks, arrows, edges });
+  drawIn.current = { frames, renders, selected, onVisible, marks, arrows, edges };
 
   const byId = useMemo(() => new Map(frames.map((f, i) => [f.id, i])), [frames]);
   const bounds = useMemo(() => {
@@ -73,8 +90,16 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       x1 = Math.max(x1, f.x + f.w);
       y1 = Math.max(y1, f.y + f.h);
     }
-    return frames.length ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 1, h: 1 };
-  }, [frames]);
+    // A band spans the stack's width (at least a screenful of frames wide) and counts toward the fit.
+    const bs = bands ?? [];
+    if (bs.length) {
+      x0 = Number.isFinite(x0) ? x0 : 0;
+      x1 = Math.max(x1, x0 + BAND_MIN_W);
+      y0 = Math.min(y0, ...bs.map((b) => b.y));
+      y1 = Math.max(y1, ...bs.map((b) => b.y + b.h));
+    }
+    return frames.length || bs.length ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 1, h: 1 };
+  }, [frames, bands]);
   const fitView = (): View => {
     const { w, h } = size.current;
     const z = clamp(Math.min(w / (bounds.w + PAD * 2), h / (bounds.h + PAD * 2), 1), 1e-4, 1);
@@ -224,7 +249,88 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       }
       ctx.globalAlpha = 1;
     }
+    drawArrows(dpr);
     drawMini(dpr);
+  };
+
+  // Arrows are drawn in screen space so heads, badges and pills keep one size at any zoom. The lower canvas (under the frames) holds all of
+  // them; the upper one repeats those of the hovered or selected frame so they cross over the frames.
+  const drawArrows = (dpr: number) => {
+    const { frames, arrows, selected, edges } = drawIn.current;
+    const lo = rects.current?.getContext("2d"), hi = over.current?.getContext("2d");
+    const { w, h } = size.current;
+    if (hi) {
+      hi.setTransform(dpr, 0, 0, dpr, 0, 0);
+      hi.clearRect(0, 0, w, h);
+    }
+    hits.current = [];
+    if (!lo || !hi || !arrows) return;
+    const { x, y, z } = view.current;
+    const col = colors.current;
+    const on = new Set([hoverFrame.current, selected]);
+    const rect = (id: string) => {
+      const f = frames[byId.get(id) ?? -1];
+      return f && { x: f.x * z + x, y: f.y * z + y, w: f.w * z, h: f.h * z };
+    };
+    const slots = new Map<string, number>();
+    for (const e of edges) {
+      const hot = on.has(e.from);
+      if (z < ARROW_MIN_Z && !hot) continue;
+      const a = rect(e.from);
+      if (!a) continue;
+      const to = e.kind === "missing" ? undefined : arrows.id(e.page, e.to);
+      const b = to === undefined ? undefined : rect(to);
+      if (to !== undefined && !b) continue;
+      const slot = slots.get(e.from) ?? 0;
+      if (!b) slots.set(e.from, slot + 1);
+      const c: Curve = b ? curveBetween(a, b) : stub(a, slot);
+      if (Math.max(c.p0.x, c.p1.x) < 0 || Math.min(c.p0.x, c.p1.x) > w || Math.max(c.p0.y, c.p1.y) < 0 || Math.min(c.p0.y, c.p1.y) > h) continue;
+      const bad = e.kind === "missing";
+      const targets: CanvasRenderingContext2D[] = hot ? [lo, hi] : [lo];
+      for (const g of targets) {
+        g.globalAlpha = hot ? 1 : 0.55;
+        g.strokeStyle = g.fillStyle = bad ? col.error : col.accent;
+        g.lineWidth = hot ? 2 : 1.25;
+        g.setLineDash(bad ? [5, 4] : []);
+        g.beginPath();
+        g.moveTo(c.p0.x, c.p0.y);
+        g.bezierCurveTo(c.c0.x, c.c0.y, c.c1.x, c.c1.y, c.p1.x, c.p1.y);
+        g.stroke();
+        g.setLineDash([]);
+        if (b) {
+          const t = endAngle(c);
+          g.beginPath();
+          g.moveTo(c.p1.x, c.p1.y);
+          g.lineTo(c.p1.x - 9 * Math.cos(t - 0.4), c.p1.y - 9 * Math.sin(t - 0.4));
+          g.lineTo(c.p1.x - 9 * Math.cos(t + 0.4), c.p1.y - 9 * Math.sin(t + 0.4));
+          g.closePath();
+          g.fill();
+        }
+        // A badge (count, or a label) sits on the arrow's middle, or at the end of a stub; it is the click target.
+        const m = b ? pointAt(c, 0.5) : c.p1;
+        const label = b ? (e.n > 1 ? String(e.n) : "") : bad ? "missing" : `${e.page} \u203a ${e.to}`.slice(0, 28);
+        if (label) {
+          g.font = "11px system-ui, sans-serif";
+          let tw = labelW.current.get(label);
+          if (tw === undefined) labelW.current.set(label, (tw = g.measureText(label).width + 12));
+          const bx = b ? m.x - tw / 2 : m.x, by = m.y - 9;
+          g.globalAlpha = 1;
+          g.fillStyle = col.line;
+          g.beginPath();
+          g.roundRect(bx, by, tw, 18, 9);
+          g.fill();
+          g.strokeStyle = bad ? col.error : col.accent;
+          g.lineWidth = 1;
+          g.stroke();
+          g.fillStyle = bad ? col.error : col.accent;
+          g.textBaseline = "middle";
+          g.fillText(label, bx + 6, by + 9);
+          if (g === lo && !bad) hits.current.push({ x: bx, y: by, w: tw, h: 18, target: `${e.page}/${e.to}` });
+        }
+      }
+      lo.globalAlpha = 1;
+      hi.globalAlpha = 1;
+    }
   };
 
   const drawMini = (dpr: number) => {
@@ -296,6 +402,8 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       c.height = Math.round(height * dpr);
       c.style.width = `${width}px`;
       c.style.height = `${height}px`;
+      const o = over.current;
+      if (o) [o.width, o.height, o.style.width, o.style.height] = [c.width, c.height, c.style.width, c.style.height];
       setSized(width > 0);
       schedule();
     };
@@ -339,7 +447,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     if (sized) fit();
   }, [frames, sized]);
   // Redraw when render state or selection changes (the element list re-renders by itself).
-  useEffect(schedule, [renders, selected, marks]);
+  useEffect(schedule, [renders, selected, marks, arrows]);
   useEffect(() => {
     const i = focus ? byId.get(focus.id) : undefined;
     const f = i === undefined ? undefined : frames[i];
@@ -392,6 +500,16 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   };
   const linkAt = (p: { x: number; y: number }) => live?.snap.links.find((l) => p.x >= l.box[0] && p.y >= l.box[1] && p.x <= l.box[0] + l.box[2] && p.y <= l.box[1] + l.box[3]);
   const move = (e: RPointerEvent<HTMLDivElement>) => {
+    if (arrows && e.pointerType === "mouse" && !gesture.current) {
+      const r = e.currentTarget.getBoundingClientRect();
+      const { x, y, z } = view.current;
+      const wx = (e.clientX - r.left - x) / z, wy = (e.clientY - r.top - y) / z;
+      const f = frames.findLast((f) => wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h);
+      if ((f?.id ?? null) !== hoverFrame.current) {
+        hoverFrame.current = f?.id ?? null;
+        schedule();
+      }
+    }
     if (live && !gesture.current && e.pointerType === "mouse") {
       const p = liveAt(e);
       const node = p && hitNode(live.snap.nodes, p.x, p.y);
@@ -430,11 +548,16 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     const r = e.currentTarget.getBoundingClientRect();
     const { x, y, z } = view.current;
     const wx = (e.clientX - r.left - x) / z, wy = (e.clientY - r.top - y) / z;
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    const pill = !pins?.pinning && arrows && hitPill(hits.current, sx, sy); // while pinning, a click on a pill still places the pin
+    if (pill) return arrows.onFollow(pill.target);
     const lp = !pins?.pinning && liveAt(e);
     if (live && lp) {
       const l = linkAt(lp);
       return l?.frame ? live.onLink(l.frame) : live.onEl(hitNode(live.snap.nodes, lp.x, lp.y)?.i ?? null);
     }
+    const band = bands?.find((b) => wy >= b.y && wy <= b.y + b.h && wx >= bounds.x && wx <= bounds.x + bounds.w);
+    if (band) return onBand?.(band.page);
     for (let i = frames.length - 1; i >= 0; i--) {
       const f = frames[i]!;
       if (wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h) return pins?.pinning === f.id ? pins.onPlace(f.id, Math.round(wx - f.x), Math.round(wy - f.y)) : onSelect(f.id);
@@ -442,11 +565,18 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     onSelect(null);
   };
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  // The keyboard and screen-reader twin of the pills: one entry per link of the selected frame that leaves the canvas or is broken.
+  const outs = edges.filter((e) => e.from === selected && (e.kind === "missing" || (e.kind === "page" && arrows?.id(e.page, e.to) === undefined)));
 
   return (
-    <div ref={box} className={`cv${drag ? " drag" : ""}${pins?.pinning ? " pinning" : ""}${hover.link ? " onlink" : hover.node ? " oninspect" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => { lift(e); gesture.current = null; }}>
+    <div ref={box} className={`cv${drag ? " drag" : ""}${pins?.pinning ? " pinning" : ""}${hover.link ? " onlink" : hover.node ? " oninspect" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => { if (hoverFrame.current) { hoverFrame.current = null; schedule(); } }} onPointerCancel={(e) => { lift(e); gesture.current = null; }}>
       <canvas ref={rects} aria-hidden="true" />
       <div ref={layer} className="layer" data-testid="layer">
+        {bands?.map((b) => (
+          <div key={b.page} className="band" role="button" tabIndex={0} data-testid="band" title={`Click to open ${b.title} on its own.`} style={{ left: bounds.x, top: b.y, width: bounds.w, height: b.h }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onBand?.(b.page); } }}>
+            <span>{b.title}<i>frames {b.count}</i>{b.error && <i> · could not load: {b.error}</i>}</span>
+          </div>
+        ))}
         {dom.map(({ i, url, px }) => {
           const f = frames[i];
           if (!f) return null;
@@ -480,6 +610,16 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
           return f && <i key={m.key} className={`pin${m.open ? "" : " done"}${m.at ? " new" : ""}`} data-testid="pin" style={{ left: f.x + m.x, top: f.y + m.y }}>{m.at ? "+" : m.id}</i>;
         })}
       </div>
+      <canvas ref={over} className="over" aria-hidden="true" />
+      {outs.length > 0 && (
+        <ul className="arrowlinks" aria-label="Links to other pages from the selected frame" onPointerDown={stop} onPointerUp={stop}>
+          {outs.map((e) => (
+            <li key={`${e.kind}/${e.page}/${e.to}`}>
+              {e.kind === "missing" ? <>Broken link to {e.to}</> : <button onClick={() => arrows!.onFollow(`${e.page}/${e.to}`)}>Go to {e.to} on {e.page}</button>}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="zoom" onPointerDown={stop} onPointerUp={stop}>
         <button aria-label="Zoom out" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1 / 1.25)}>−</button>
         <button ref={zoomLabel} aria-label="Fit all frames" title="Fit all frames (F)" onClick={fit} />

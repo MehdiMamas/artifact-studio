@@ -25,6 +25,9 @@ import { enqueue, MAX_ATTEMPTS, MAX_RENDERS, startWorker } from "../core/db/jobs
 import type { Priority } from "../core/db/jobs.ts";
 import { placeFrame, renderCached } from "../core/render/cache.ts";
 import { planRender } from "../core/render/jobs.ts";
+import { linksOf } from "../core/render/links.ts";
+import type { LinkRow } from "../core/render/links.ts";
+import type { Snapshot } from "../core/render/snapshot.ts";
 import type { Plan } from "../core/render/jobs.ts";
 import { blobSha, depBlob, ENGINE_VERSION, renderKey, Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
@@ -453,6 +456,54 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const h = render?.snapshot && `sha256:${render.snapshot}`;
       if (!h || !cs.has(h)) return sendError(reply, "FRAME_NOT_FOUND", "This frame is not rendered yet.");
       return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("application/json").send(cs.get(h).pipe(createGunzip()));
+    },
+  );
+
+  // The links out of every rendered frame of a page (the arrow layer). Parsed once per snapshot, which never changes.
+  // The cache holds the last LINK_CACHE snapshots read (least recently used goes first); a read in flight is shared, and a page's snapshots are read 16 at a time.
+  // shortcut: reads every rendered snapshot of the page on the first call; fine for pages of tens of frames, index the links in SQLite if a page of thousands needs arrows.
+  const LINK_CACHE = 2000;
+  const linkCache = new Map<string, LinkRow[]>();
+  const linkReads = new Map<string, Promise<LinkRow[]>>();
+  const linksFor = (h: string, key: string, frameId: string, pageId: string): Promise<LinkRow[]> => {
+    const hit = linkCache.get(key);
+    if (hit) return linkCache.delete(key), linkCache.set(key, hit), Promise.resolve(hit);
+    let p = linkReads.get(key);
+    if (!p) {
+      p = (async () => {
+        const chunks: Buffer[] = [];
+        for await (const c of cs.get(h).pipe(createGunzip())) chunks.push(c as Buffer);
+        const rows = linksOf(frameId, pageId, (JSON.parse(Buffer.concat(chunks).toString("utf8")) as Snapshot).links);
+        linkCache.set(key, rows);
+        if (linkCache.size > LINK_CACHE) linkCache.delete(linkCache.keys().next().value!);
+        return rows;
+      })().finally(() => linkReads.delete(key));
+      linkReads.set(key, p);
+    }
+    return p;
+  };
+  app.get<{ Params: { artifact: string; page: string }; Querystring: { ref?: string } }>(
+    `${A}/pages/:page/links`,
+    { schema: { params: params({ artifact: str(), page: str() }), querystring: query } },
+    async (req, reply) => {
+      const m = artifactOf(req.params.artifact);
+      const page = m?.pages.find((p) => p.id === req.params.page);
+      if (!m || !page) return sendError(reply, "PAGE_NOT_FOUND", "No such artifact or page.");
+      if (atCommit(req.query.ref)) return { links: [] }; // a commit has no stored snapshots: no arrows there
+      const jobs = plan.jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
+      const state = renderState(page.id, jobs);
+      const reads: { h: string; id: string }[] = [];
+      for (const j of jobs) {
+        const snap = state.get(j.frame.id)?.snapshot;
+        const h = snap && `sha256:${snap}`;
+        if (h && cs.has(h)) reads.push({ h, id: j.frame.id }); // not rendered yet: its arrows appear when the render finishes
+      }
+      const links: LinkRow[] = [];
+      for (let i = 0; i < reads.length; i += 16) {
+        const rows = await Promise.all(reads.slice(i, i + 16).map(({ h, id }) => linksFor(h, `${h}/${page.id}/${id}`, id, page.id)));
+        for (const r of rows) links.push(...r);
+      }
+      return { links };
     },
   );
 

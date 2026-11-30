@@ -269,6 +269,12 @@ describe("hardening", () => {
     expect(codes(s)).toEqual(code ? [code] : []);
   });
 
+  it("a link may open a frame of another page of the artifact (#57)", () => {
+    const s = sample();
+    s.addFrame("frames/a.md", "[cart](../../v2/frames/cart.html)\n");
+    expect(codes(s)).toEqual([]);
+  });
+
   it("a src under a file (ENOTDIR) is a missing file, not a crash", () => {
     const s = sample();
     s.addFrame("frames/a.html", html("<p>a</p>"));

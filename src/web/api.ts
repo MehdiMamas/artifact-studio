@@ -1,3 +1,4 @@
+import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { ArtifactRow, BranchesResponse, CommitsResponse, CompareResponse, FrameDetail, SearchResponse, ServerEvent, SnapshotResponse, SourceDiffResponse, SourceResponse, TopicsResponse } from "../server/types.ts";
 
@@ -48,6 +49,7 @@ export const api = (l: Local, commit?: string) => {
     sourceDiff: (a: string, base: string, head: string, page: string, frame: string) => json<SourceDiffResponse>(`${A(a)}/source-diff?${new URLSearchParams({ base, head, page, frame })}`),
     search: (a: string, page: string, q: string, signal?: AbortSignal) => live(() => json<SearchResponse>(`${A(a)}/search?${new URLSearchParams({ page, q })}`, { signal })),
     frameSnapshot: (a: string, page: string, id: string) => live(() => json<Snapshot>(`${A(a)}/frames/${encodeURIComponent(id)}/snapshot?${new URLSearchParams({ page })}`)),
+    links: (a: string, page: string) => live(() => json<{ links: LinkRow[] }>(`${A(a)}/pages/${encodeURIComponent(page)}/links`)),
     source: (a: string, page: string, id: string, file?: string) => live(() => json<SourceResponse>(`${A(a)}/frames/${encodeURIComponent(id)}/source?${new URLSearchParams({ page, ...(file ? { file } : {}) })}`)),
     events: (on: (e: ServerEvent) => void) => {
       const es = new EventSource(`${R}/events`);
