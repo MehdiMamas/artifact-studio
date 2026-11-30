@@ -35,11 +35,11 @@ pre{margin:0 0 10px;padding:12px 14px;background:var(--dg-bg);color:var(--dg-ink
 <div style="display:grid;grid-template-columns:1.55fr 1fr;gap:28px">
 <div><h2 style="margin-top:6px">Steps (each opens the screen that shows it)</h2>
 <ol>
-<li style="margin:0 0 7px"><a href="screen-canvas-far.html" data-flow="v3-FlowLive:zoom">Zoom out to 12%.</a><br><span style="color:var(--muted);font-size:12px">System: Every frame is smaller than the readable size.</span></li>
+<li style="margin:0 0 7px"><a href="screen-canvas-far.html" data-flow="v3-FlowLive:zoom">Zoom out until frames are under 60 px wide (a 1280 px frame at 4% zoom is 51 px).</a><br><span style="color:var(--muted);font-size:12px">System: Every frame is narrower than 60 CSS px on screen.</span></li>
 <li style="margin:0 0 7px"><a href="screen-canvas-far.html" data-flow="v3-FlowLive:swap">All frames show as PNG, live pages are removed.</a><br><span style="color:var(--muted);font-size:12px">System: The web app unmounts every iframe and keeps the PNG tier.</span></li>
 </ol></div>
 <div><h2 style="margin-top:6px">Accepted when</h2>
-<ul><li>At 12% no iframe is mounted.</li><li>Zooming back in restores live frames in view.</li></ul>
+<ul><li>With frames under 60 px on screen, no iframe is mounted.</li><li>Zooming back in restores live frames in view.</li></ul>
 <h2>Diagrams this walks</h2>
 <p><a href="flow-live.html">FlowLive</a></p></div>
 </div>

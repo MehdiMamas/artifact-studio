@@ -43,7 +43,7 @@ li i{font-style:normal;color:var(--muted)}
 <tr><td>5</td><td>Hosted mode needs a second hostname for frames. Is that acceptable cost?</td><td>Owner</td><td>Yes; a subdomain costs nothing extra.</td></tr>
 <tr><td>6</td><td>Risk: the inspect message from a sandboxed frame may exceed the 8 KB cap or be dropped (delivery with origin "null" is known).</td><td>Spike, plan step 1</td><td>Truncate to the cap; fall back to the PNG hit test if it still fails.</td></tr>
 <tr><td>7</td><td>Risk: idle cleanup removes work.</td><td>Tests, plan step 6</td><td>Clean check covers uncommitted, unpushed and stash.</td></tr>
-<tr><td>8</td><td>Risk: the one-file GitHub App setup may not give every credential the studio needs.</td><td>Spike, plan step 1</td><td>Keep the six variables as the documented fallback.</td></tr>
+<tr><td>8</td><td>Risk: the one-file GitHub App setup may not give every credential the studio needs.</td><td>Spike, plan step 1</td><td>Keep the five GitHub variables as the documented fallback.</td></tr>
 <tr><td>9</td><td>GitHub Enterprise remotes: out of scope in this version. Only github.com remotes get the GitHub button, clone and repo list. Support it later?</td><td>Owner</td><td>Not now; a later change adds a configurable host.</td></tr>
 <tr><td>10</td><td>Converter changes for issue 42 item 5 (<code>scripts/blueprint-to-artifact.ts</code>, <code>test/blueprint-to-artifact.test.ts</code>) if pages become sections: when and who?</td><td>Owner, then a worker</td><td>After decision 17; plan row 10.</td></tr>
 <tr><td>11</td><td>Department handoff for decisions 16 and 17 (group-rule change in claude-sync-data) is not yet sent.</td><td>Owner</td><td>Send after the owner's yes on this page; plan row 11.</td></tr>

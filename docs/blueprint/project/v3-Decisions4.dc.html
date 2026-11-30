@@ -40,7 +40,7 @@ li i{font-style:normal;color:var(--muted)}
 <p><b>Problem.</b> Cloned repositories use disk on a self-hosted server and nobody removes them.</p>
 <h3>Options</h3>
 <ul>
-<li data-option data-chosen><b>Idle for 20 minutes (no client connected, no job running), and clean (empty <code>git status --porcelain</code>, no unpushed commit, no stash): remove the local copy.</b> Checked on the existing tick (src/server/github/app.ts:569-593).</li>
+<li data-option data-chosen><b>Idle means 20 minutes with no access (a web open, an API request or an MCP tool call on that clone) and no running job; and clean (empty <code>git status --porcelain</code>, no unpushed commit, no stash): remove the local copy.</b> Checked on the existing tick (src/server/github/app.ts:569-593).</li>
 <li data-option data-why-not="Disk grows without bound on a small server."><b>Never remove.</b> No risk to work.</li>
 <li data-option data-why-not="Could lose unpushed work."><b>Remove after a fixed time, whatever its state.</b></li>
 <li data-option data-why-not="A refresh would clone again; slow and wasteful."><b>Remove at once when the last client leaves.</b></li>

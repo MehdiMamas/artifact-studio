@@ -46,13 +46,15 @@ li i{font-style:normal;color:var(--muted)}
 <table>
 <tr><th>Variable</th><th>Needed</th><th>What it is</th><th>Source</th></tr>
 <tr><td><code>STUDIO_PUBLIC_URL</code></td><td>Hosted</td><td>Public address of the studio, used for sign-in callbacks and links. Default http://127.0.0.1:7420.</td><td>src/server/github/config.ts</td></tr>
-<tr><td><code>STUDIO_FRAME_URL</code></td><td>Hosted, new</td><td>Address of the frame origin that serves live frames at <code>/live/:repoId/:hash</code>. Locally the studio uses a second loopback port and needs no value.</td><td>New in this design (Decision 15)</td></tr>
+<tr><td><code>STUDIO_FRAME_URL</code></td><td>Hosted, new</td><td>Address of the frame origin that serves live frames at <code>/live/:repoId/:commitSha/:sig/&lt;path&gt;</code>. Locally the studio uses a second loopback port and needs no value.</td><td>New in this design (Decision 15)</td></tr>
 <tr><td><code>STUDIO_GITHUB_CREDENTIALS</code></td><td>Planned</td><td>Path of the owner-only file written by <code>studio setup-github</code>; replaces the five GitHub values below when set.</td><td>New in this design</td></tr>
 <tr><td><code>STUDIO_TOKEN_KEY</code> or <code>_FILE</code></td><td>Hosted</td><td>64 hex characters (32 bytes); seals tokens and, new, signs live-frame links.</td><td>src/server/github/config.ts</td></tr>
 <tr><td><code>GITHUB_APP_ID</code>, <code>GITHUB_APP_CLIENT_ID</code></td><td>Hosted, unless the credentials file is set</td><td>The GitHub App's identifiers.</td><td>src/server/github/config.ts:34-53</td></tr>
 <tr><td><code>GITHUB_APP_CLIENT_SECRET</code>, <code>GITHUB_WEBHOOK_SECRET</code>, <code>GITHUB_APP_PRIVATE_KEY</code> (each also as <code>_FILE</code>)</td><td>Hosted, unless the credentials file is set</td><td>The App's secrets and key.</td><td>src/server/github/config.ts:34-53</td></tr>
 <tr><td><code>GITHUB_APP_SLUG</code>, <code>STUDIO_WEBHOOKS=1</code>, <code>STUDIO_DATA</code>, <code>STUDIO_TRUST_PROXY=1</code></td><td>Optional</td><td>App name for install links; turn on webhooks; data folder (clones, cache); trust the reverse proxy's forwarded headers.</td><td>src/server/github/config.ts, src/cli/index.ts</td></tr>
-<tr><td><code>GITHUB_API_URL</code>, <code>GITHUB_WEB_URL</code>, <code>GITHUB_GIT_URL</code></td><td>Optional</td><td>Point at another GitHub host. Only github.com is supported in this version (Enterprise is out of scope).</td><td>src/server/github/config.ts</td></tr>
+<tr><td><code>STUDIO_ENGINE</code></td><td>Optional</td><td>Identifier of a pinned render image (its digest). It is added to the render engine id, so a cached picture made by another engine is not reused; when unset the id names the local Chromium instead.</td><td>src/core/render/render.ts:208</td></tr>
+<tr><td><code>STUDIO_PLANTUML_JAR</code></td><td>Optional</td><td>Path of a PlantUML jar to use instead of the pinned copy downloaded once into the user cache; an error when the file does not exist.</td><td>src/core/render/plantuml.ts:16-24</td></tr>
+<tr><td><code>GITHUB_API_URL</code>, <code>GITHUB_WEB_URL</code>, <code>GITHUB_GIT_URL</code></td><td>Optional</td><td>Point at another GitHub host. Present in code, not supported or tested here.</td><td>src/server/github/config.ts</td></tr>
 </table>
 <h2>Facts and what is still to check</h2>
 <table>
