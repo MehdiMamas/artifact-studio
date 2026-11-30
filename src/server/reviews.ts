@@ -44,7 +44,7 @@ interface CommentRow {
 }
 
 /** Returns a function that stops the commit.new poll. */
-export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => void): () => void {
+export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => void, watch = true): () => void {
   const { app, db, A } = c;
   const posts: number[] = [];
 
@@ -285,14 +285,14 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
   );
 
   // commit.new: the folder's git HEAD moved (a commit, a pull, a checkout). The first look only records HEAD. Hosted mode has no git.
-  if (c.hosted) return () => {};
+  if (c.hosted || !watch) return () => {}; // a read-only process (an MCP client beside a serve) has no one to tell about a commit
   const heads = new Map<string, string>(); // one head per git root: each canvas is its own repository
   let busy = false;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
-      const roots = new Set(c.replan().manifests.map((m) => m.root));
+      const roots = new Set(c.plan().manifests.map((m) => m.root));
       if (!roots.size) roots.add(c.dir);
       for (const dir of roots) {
         const g = await gitRoot(dir);
