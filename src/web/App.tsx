@@ -35,6 +35,7 @@ export function App({ repo }: { repo?: Local }) {
   const [page, setPage] = useState<string | undefined>(q0.get("page") ?? undefined);
   const [snap, setSnap] = useState<SnapshotResponse>();
   // All pages: the splitter bands between the stacked pages (empty in a single page).
+  const wasAll = useRef<boolean | null>(null);
   const [bands, setBands] = useState<Band[]>([]);
   const [error, setError] = useState<{ title: string; text: string }>();
   const [renders, setRenders] = useState(new Map<string, RenderInfo>());
@@ -96,9 +97,18 @@ export function App({ repo }: { repo?: Local }) {
     // All pages loads every page of the canvas; a canvas with one page just opens that page.
     const load = async (): Promise<{ s: SnapshotResponse; bands: Band[]; parts: SnapshotResponse[] }> => {
       const s0 = await client.snapshot(artifact, page === ALL ? undefined : page);
-      if (page !== ALL || s0.artifact.pages.length < 2) return { s: s0, bands: [], parts: [s0] };
-      const parts = await Promise.all(s0.artifact.pages.map((p) => (p === s0.page.id ? s0 : client.snapshot(artifact, p))));
-      const c = combine(parts);
+      const ids = s0.artifact.pages;
+      if (page !== ALL || ids.length < 2) return { s: s0, bands: [], parts: [s0] };
+      if (ids.includes(ALL)) return { s: await client.snapshot(artifact, ALL), bands: [], parts: [] }; // a real page named "all" wins over the mode
+      // One page that fails to load is a band with an error, not a blank canvas.
+      const got = await Promise.allSettled(ids.map((p) => (p === s0.page.id ? s0 : client.snapshot(artifact, p))));
+      const errors: Record<string, string> = {};
+      const parts = got.map((r, i) => {
+        if (r.status === "fulfilled") return r.value;
+        errors[ids[i]!] = r.reason instanceof Error ? r.reason.message : "unknown error";
+        return { ...s0, page: { id: ids[i]!, title: ids[i]!, sections: [] }, frames: [], findings: [] };
+      });
+      const c = combine(parts, errors);
       return { s: c.snap, bands: c.bands, parts };
     };
     load()
@@ -114,6 +124,9 @@ export function App({ repo }: { repo?: Local }) {
           setMode(w.mode === "play" || w.mode === "preview" ? w.mode : null);
           setFocus((f) => ({ id: w.id, n: (f?.n ?? 0) + 1 }));
         }
+        // A section of one mode means nothing in the other.
+        if (wasAll.current !== null && wasAll.current !== (bands.length > 0)) setSection(null);
+        wasAll.current = bands.length > 0;
         if (!s.page.sections.some((x) => x.id === section) && !s.frames.some((f) => f.section === section)) setSection(null);
         // Everything is queued in the background; what is on screen is asked for first (see onVisible).
         for (const p of parts) if (p.frames.some((f) => f.render.status === "queued")) void client.render(artifact, p.page.id);
@@ -130,13 +143,13 @@ export function App({ repo }: { repo?: Local }) {
     };
   }, [client, artifact, page]);
 
-  const isAll = snap?.page.id === ALL;
+  const isAll = snap?.page.id === ALL && bands.length > 0;
   // The (page, frame id) pair the server knows a frame by; in All pages the id carries the page.
   const loc = (id: string): [string, string] => (isAll ? splitId(id) : [snap!.page.id, id]);
   // The renders of every page on screen, keyed like the frames.
   const refresh = async () => {
     const ps = isAll ? snap!.page.sections.map((x) => x.id) : [snap!.page.id];
-    const parts = await Promise.all(ps.map((p) => client!.snapshot(snap!.artifact.id, p)));
+    const parts = (await Promise.allSettled(ps.map((p) => client!.snapshot(snap!.artifact.id, p)))).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     return new Map(parts.flatMap((s) => s.frames.map((f) => [isAll ? allId(s.page.id, f.id) : f.id, f.render] as const)));
   };
 
@@ -301,7 +314,7 @@ export function App({ repo }: { repo?: Local }) {
 
   // The panel and its tabs talk to the server by the real page and frame id.
   const [selPage, selId] = sel ? loc(sel.id) : ["", ""];
-  const psnap = snap && isAll ? { ...snap, page: { id: selPage, title: snap.page.sections.find((x) => x.id === selPage)?.title ?? selPage, sections: [] } } : snap;
+  const psnap = snap && isAll ? { ...snap, page: { id: selPage, title: snap.page.sections.find((x) => x.id === selPage)?.title ?? selPage, sections: snap.page.sections } } : snap;
   const pframe = sel && isAll ? { ...sel, id: selId } : sel;
   const panel = snap && psnap && sel && pframe && client && (
     <Boundary className="panel">
@@ -344,7 +357,7 @@ export function App({ repo }: { repo?: Local }) {
         </span>
         {snap && art && art.pages.length > 0 && (
           <select className="pick" aria-label="Page" value={snap.page.id} onChange={(e) => setPage(e.target.value)}>
-            {art.pages.length > 1 && <option value={ALL}>Page: All pages</option>}
+            {art.pages.length > 1 && !art.pages.some((p) => p.id === ALL) && <option value={ALL}>Page: All pages</option>}
             {art.pages.filter((p) => !commit || snap.artifact.pages.includes(p.id)).map((p) => <option key={p.id} value={p.id}>Page: {p.title}</option>)}
           </select>
         )}
@@ -362,7 +375,7 @@ export function App({ repo }: { repo?: Local }) {
         <div className="atbar" role="status">
           <span>Viewing <b className="mono">{snap.commit.short}</b> · {new Date(snap.commit.date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
           <a className="btn" href={`/?${new URLSearchParams({ artifact: snap.artifact.id, page: snap.page.id })}`}>Latest</a>
-          <a className="btn" href={`/?${new URLSearchParams({ artifact: snap.artifact.id, page: snap.page.id, compare: "1", b: snap.commit.sha })}`}>Compare with previous</a>
+          <a className="btn" href={`/?${new URLSearchParams({ artifact: snap.artifact.id, page: isAll ? (sel ? selPage : cmpPage ?? "") : snap.page.id, compare: "1", b: snap.commit.sha })}`}>Compare with previous</a>
         </div>
       )}
       {!rv.off && <StaleBanner r={rv.r} onCompare={() => { enterCompare(rv.r!.review!.sha, rv.r!.sha); setSelected(null); setCmp(true); }} onReview={() => setDlg(true)} />}

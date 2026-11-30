@@ -14,12 +14,24 @@ describe("stackPages", () => {
     expect(bands.map((b) => b.y)).toEqual([0, BAND_H + GAP / 2 + 80 + GAP, 2 * BAND_H + GAP / 2 + 80 + 2 * GAP]);
     expect(bands.map((b) => b.count)).toEqual([2, 0, 1]);
     expect(frames.find((f) => f.id === "a/g")!.y).toBe(BAND_H + GAP / 2);
-    expect(frames.find((f) => f.id === "c/f")!.y).toBe(bands[2]!.y + BAND_H + GAP / 2 + 10);
+    expect(frames.find((f) => f.id === "c/f")!.y).toBe(bands[2]!.y + BAND_H + GAP / 2);
   });
 
   it("keeps the same frame id on two pages apart", () => {
     expect(frames.filter((f) => f.id.endsWith("/f")).map((f) => f.id)).toEqual(["a/f", "c/f"]);
     expect(splitId(allId("c", "f"))).toEqual(["c", "f"]);
+  });
+
+  it("a page whose frames start at a negative y does not overlap the page above", () => {
+    const { frames, bands } = stackPages([pg("a", [fr("f", 0, 50)]), pg("b", [fr("n", -500, 100), fr("m", -200, 300)]), pg("c", [fr("z", 0, 10)])]);
+    // b spans -500..100: 600 tall, its top frame sits right under the band.
+    expect(frames.find((f) => f.id === "b/n")!.y).toBe(bands[1]!.y + BAND_H + GAP / 2);
+    expect(frames.find((f) => f.id === "b/m")!.y).toBe(bands[1]!.y + BAND_H + GAP / 2 + 300);
+    expect(bands[2]!.y).toBe(bands[1]!.y + BAND_H + GAP / 2 + 600 + GAP);
+  });
+
+  it("a failed page keeps its band with the error", () => {
+    expect(stackPages([pg("a", [])], { a: "boom" }).bands[0]!.error).toBe("boom");
   });
 
   it("combine makes each page a rail section", () => {

@@ -463,8 +463,8 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
       <canvas ref={rects} aria-hidden="true" />
       <div ref={layer} className="layer" data-testid="layer">
         {bands?.map((b) => (
-          <div key={b.page} className="band" role="button" tabIndex={0} data-testid="band" title={`Click to open ${b.title} on its own.`} style={{ left: bounds.x, top: b.y, width: bounds.w, height: b.h }} onKeyDown={(e) => { if (e.key === "Enter") onBand?.(b.page); }}>
-            <span>{b.title}<i>frames {b.count}</i></span>
+          <div key={b.page} className="band" role="button" tabIndex={0} data-testid="band" title={`Click to open ${b.title} on its own.`} style={{ left: bounds.x, top: b.y, width: bounds.w, height: b.h }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onBand?.(b.page); } }}>
+            <span>{b.title}<i>frames {b.count}</i>{b.error && <i> · could not load: {b.error}</i>}</span>
           </div>
         ))}
         {dom.map(({ i, url, px }) => {
