@@ -46,6 +46,9 @@ describe("pure helpers", () => {
     expect(classify("fatal: unable to access 'https://github.com/x': Could not resolve host: github.com")).toBe("offline");
     expect(classify("! [rejected] main -> main (non-fast-forward)")).toBe("not-fast-forward");
     expect(classify("remote: Permission to x denied")).toBe("refused");
+    expect(classify("fatal: unable to access 'https://github.com/x/': The requested URL returned error: 403")).toBe("refused");
+    expect(classify("git@github.com: Permission denied (publickey).")).toBe("refused");
+    expect(classify("remote: HTTP 401")).toBe("refused");
   });
   it("accepts lowercase names with single dashes only", () => {
     for (const ok of ["a", "claude-node", "v8-1"]) expect(nameOk(ok)).toBe(true);
@@ -75,9 +78,15 @@ describe("first-run checks", () => {
     if (v === undefined || v instanceof Error) throw v ?? new Error("command not found");
     return v;
   };
-  const good = { "git --version": "git version 2.51.0", "gh --version": "gh version 2.80.0\nx", "gh auth status": "Logged in to github.com\n - Token scopes: 'gist', 'repo'", "git config --get-regexp ^credential\\..*helper$": "credential.https://github.com.helper !/usr/bin/gh auth git-credential" };
+  const good = { "git --version": "git version 2.51.0", "gh --version": "gh version 2.80.0\nx", "gh auth status": "Logged in to github.com\n - Token scopes: 'gist', 'repo'", "git config --get-regexp ^credential\\..*helper$": "credential.https://github.com.helper !/usr/bin/gh auth git-credential", "git config user.name": "T", "git config user.email": "t@t" };
   it("passes when everything is there", async () => {
-    expect((await checks(run(good))).map((c) => c.ok)).toEqual([true, true, true, true]);
+    expect((await checks(run(good))).map((c) => c.ok)).toEqual([true, true, true, true, true]);
+  });
+  it("passes a fine-grained token (no scopes line) when it can list repos, and asks for a name and email", async () => {
+    const fine = { ...good, "gh auth status": "Logged in to github.com", "gh api user/repos?per_page=1 --jq length": "1" };
+    expect((await checks(run(fine))).find((x) => x.id === "auth")!.ok).toBe(true);
+    expect((await checks(run({ ...fine, "gh api user/repos?per_page=1 --jq length": new Error("403") }))).find((x) => x.id === "auth")!.ok).toBe(false);
+    expect((await checks(run({ ...good, "git config user.email": new Error("unset") }))).find((x) => x.id === "identity")).toMatchObject({ ok: false });
   });
   it("names the command for a missing gh and skips the sign-in check", async () => {
     const c = await checks(run({ ...good, "gh --version": new Error("x") }));
@@ -139,9 +148,23 @@ describe("clone, create and push against a bare remote", () => {
   it("refuses a name that exists on GitHub or on disk, before touching anything", async () => {
     const { r, calls } = fake();
     await expect(createCanvas(hub, "me", "beta", [{ repo: "me/beta-canvas", owner: "me", name: "beta", private: true, pushedAt: "", mine: true }], r)).rejects.toThrow(/already exists/);
-    await expect(createCanvas(hub, "me", "alpha", [], r)).rejects.toThrow(/already exists/);
+    mkdirSync(join(hub, "plain"));
+    await expect(createCanvas(hub, "me", "plain", [], r)).rejects.toThrow(/already exists/);
     await expect(createCanvas(hub, "me", "Bad Name", [], r)).rejects.toThrow(/lowercase/);
-    expect(calls).toEqual([]);
+    expect(calls.filter((c) => c.startsWith("gh"))).toEqual([]);
+  });
+
+  it("a retry after a failed push finishes the canvas, reusing the empty repository it made", async () => {
+    const first = fake({ fail: (a) => (a[0] === "push" ? "fatal: unable to access: Could not resolve host: github.com" : undefined) });
+    await expect(createCanvas(hub, "me", "gamma", [], first.r)).rejects.toThrow(/resolve host/);
+    // On a real laptop the clone's origin is the GitHub url; here it is pointed back at the bare folder.
+    await git(join(hub, "gamma"), "config", `url.${bare("me/gamma-canvas")}.pushInsteadOf`, "https://github.com/me/gamma-canvas.git");
+    await git(join(hub, "gamma"), "remote", "set-url", "origin", "https://github.com/me/gamma-canvas.git");
+    const retry = fake({ fail: (a) => (a[0] === "repo" && a[1] === "create" ? "name already exists on this account" : a[0] === "api" ? "HTTP 409: Git Repository is empty" : undefined) });
+    const dir = await createCanvas(hub, "me", "gamma", [], retry.r);
+    expect(retry.calls).toContain("gh repo edit me/gamma-canvas --add-topic studio-canvas");
+    expect((await unpushed(dir, retry.r)).commits).toEqual([]);
+    expect((await git(bare("me/gamma-canvas"), "log", "--format=%s")).trim()).toBe("gamma v1 wip: new canvas");
   });
 
   it("an interrupted clone leaves no folder behind", async () => {
@@ -195,6 +218,14 @@ describe("clone, create and push against a bare remote", () => {
     // The local commit is still there: nothing was lost.
     expect(readFileSync(join(dir, "n2.txt"), "utf8")).toBe("y");
     expect((await unpushed(dir, r)).commits).toHaveLength(1);
+  });
+
+  it("a detached HEAD is skipped, never thrown", async () => {
+    const dir = join(hub, "alpha");
+    await git(dir, "checkout", "--detach");
+    const { r } = fake();
+    expect(await push(dir, r)).toEqual({ state: "detached" });
+    await git(dir, "checkout", "main");
   });
 
   it("a folder with no origin says so and never reports unpushed work as pushed", async () => {

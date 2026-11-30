@@ -29,6 +29,8 @@ export const run: Run = async (cmd, args, cwd) => {
 
 /** Why a git command failed, in a form the screens can branch on. */
 export function classify(message: string): "offline" | "not-fast-forward" | "refused" {
+  // GitHub answering 401/403 is a refusal even though git words it "unable to access".
+  if (/error: 40[13]\b|HTTP 40[13]|Permission denied|Authentication failed|could not read Username|denied to/i.test(message)) return "refused";
   if (/Could not resolve host|unable to access|Connection (timed out|refused|reset)|Failed to connect|early EOF|Network is unreachable|Temporary failure in name resolution|TLS connection|SSL_ERROR|dial tcp/i.test(message)) return "offline";
   if (/non-fast-forward|fetch first|\(non-fast-forward\)|tip of your current branch is behind|Updates were rejected because/i.test(message)) return "not-fast-forward";
   return "refused";
@@ -41,7 +43,7 @@ export const nameOk = (name: string) => name.length <= 60 && NAME.test(name);
 // ---- first-run checks ----
 
 export interface Check {
-  id: "git" | "gh" | "auth" | "helper";
+  id: "git" | "gh" | "auth" | "helper" | "identity";
   ok: boolean;
   /** What was found, e.g. "git 2.51.0". */
   found?: string;
@@ -66,13 +68,18 @@ export async function checks(r: Run = run): Promise<Check[]> {
   out.push({ id: "git", ok: !!v && gitOk(v), ...(v ? { found: v } : {}), fix: gitFix });
   const gh = await r("gh", ["--version"]).then((s) => s.split("\n")[0]!.trim(), () => undefined);
   out.push({ id: "gh", ok: !!gh, ...(gh ? { found: gh } : {}), fix: ghFix });
-  // `gh auth status` lists the scopes of the token; classic tokens from `gh auth login` carry repo.
+  // A classic token lists its scopes and needs repo; a fine-grained token lists none, so its repo access is tried instead.
   const auth = gh ? await r("gh", ["auth", "status"]).then((s) => s, (e: Error) => `ERR ${e.message}`) : undefined;
   const signed = !!auth && !auth.startsWith("ERR") && /Logged in/i.test(auth);
-  const scope = signed && /Token scopes:.*'repo'/i.test(auth!);
-  out.push({ id: "auth", ok: scope, ...(signed ? { found: scope ? "signed in, repo scope" : "signed in, no repo scope" } : {}), fix: signed ? ["gh auth refresh -s repo"] : ["gh auth login"] });
+  const scopes = /Token scopes:(.*)/i.exec(auth ?? "")?.[1];
+  const scope = signed && (scopes ? /'repo'/.test(scopes) : await r("gh", ["api", "user/repos?per_page=1", "--jq", "length"]).then(() => true, () => false));
+  out.push({ id: "auth", ok: scope, ...(signed ? { found: scope ? "signed in, repo access" : "signed in, no repo access" } : {}), fix: signed ? ["gh auth refresh -s repo"] : ["gh auth login"] });
   const helper = await r("git", ["config", "--get-regexp", "^credential\\..*helper$"]).then((s) => s, () => "");
   out.push({ id: "helper", ok: /gh auth git-credential/.test(helper), fix: ["gh auth setup-git"] });
+  // A new canvas makes a commit, which needs a name and an email.
+  const who = await r("git", ["config", "user.name"]).then((n) => n.trim(), () => "");
+  const mail = await r("git", ["config", "user.email"]).then((n) => n.trim(), () => "");
+  out.push({ id: "identity", ok: !!who && !!mail, fix: ['git config --global user.name "Your Name"', 'git config --global user.email "you@example.com"'] });
   return out;
 }
 
@@ -185,21 +192,28 @@ export function seedCanvas(dir: string, name: string): void {
 export async function createCanvas(hub: string, me: string, name: string, existing: CanvasRepo[], r: Run = run): Promise<string> {
   if (!nameOk(name)) throw new Error("A canvas name is lowercase letters, digits and dashes.");
   if (existing.some((c) => c.owner === me && c.name === name)) throw new Error(`${me}/${name}${SUFFIX} already exists. Open it from My canvases.`);
-  if (existsSync(join(hub, name))) throw new Error(`${join(hub, name)} already exists.`);
   const full = `${me}/${name}${SUFFIX}`;
-  await r("gh", ["repo", "create", full, "--private"]);
+  // A folder left by a failed earlier try (its origin is this repository) is finished instead of refused.
+  const left = existsSync(join(hub, name)) && repoOfUrl((await originOf(join(hub, name), r)) ?? "")?.toLowerCase() === full.toLowerCase();
+  if (existsSync(join(hub, name)) && !left) throw new Error(`${join(hub, name)} already exists.`);
+  await r("gh", ["repo", "create", full, "--private"]).catch(async (e: Error) => {
+    // A retry after a failed step reuses the repository it made, but only while it is still empty; it is never deleted.
+    const empty = await r("gh", ["api", `repos/${full}/commits?per_page=1`]).then(() => false, () => true);
+    const exists = await r("gh", ["repo", "view", full, "--json", "name"]).then(() => true, () => false);
+    if (!(exists && empty)) throw e;
+  });
   await r("gh", ["repo", "edit", full, "--add-topic", TOPIC]);
-  const dest = await cloneCanvas(hub, full, name, r);
-  seedCanvas(dest, name);
+  const dest = left ? join(hub, name) : await cloneCanvas(hub, full, name, r);
+  if (!existsSync(join(dest, "artifact.json"))) seedCanvas(dest, name);
   await r("git", ["add", "-A"], dest);
-  await r("git", ["commit", "-m", `${name} v1 wip: new canvas`], dest);
+  if ((await r("git", ["status", "--porcelain"], dest)).trim()) await r("git", ["commit", "-m", `${name} v1 wip: new canvas`], dest);
   await r("git", ["push", "-u", "origin", "HEAD"], dest);
   return dest;
 }
 
 // ---- push (the push watcher) ----
 
-export type PushState = { state: "pushed" } | { state: "queued"; error: string } | { state: "rejected"; error: string; notFastForward: boolean };
+export type PushState = { state: "pushed" } | { state: "detached" } | { state: "queued"; error: string } | { state: "rejected"; error: string; notFastForward: boolean };
 
 /** Commits (and lightweight tags) the branch has that its upstream lacks: what a push would send. Local only, so it works offline. */
 export async function unpushed(root: string, r: Run = run): Promise<{ commits: string[]; tags: string[] }> {
@@ -216,8 +230,9 @@ export async function unpushed(root: string, r: Run = run): Promise<{ commits: s
  * Network trouble is "queued" (retried later); anything else GitHub says is "rejected" and is never retried.
  */
 export async function push(root: string, r: Run = run): Promise<PushState> {
+  const branch = (await r("git", ["symbolic-ref", "--short", "HEAD"], root).catch(() => "")).trim();
+  if (!branch) return { state: "detached" }; // not on a branch: nothing to send, and never an error that stops the server
   const { tags } = await unpushed(root, r);
-  const branch = (await r("git", ["symbolic-ref", "--short", "HEAD"], root)).trim();
   try {
     await r("git", ["push", "--atomic", "origin", branch, ...tags.map((t) => `refs/tags/${t}`)], root);
     return { state: "pushed" };

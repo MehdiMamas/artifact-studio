@@ -520,9 +520,9 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       if (a.comment && !a.frame) throw new ToolError("INVALID_ARGUMENT", "A comment link needs its frame.", undefined, { path: ["frame"] });
       const s = await side(a);
       if (a.frame) frameOf(s, a.frame);
-      const base = a.compareBase ? (await commitOf(a.compareBase)).sha : undefined;
-      // A link another laptop opens must point at a commit GitHub has; a local-only folder (no origin) is not held to this.
       const at = rootOf(s.m!.art.id);
+      const base = a.compareBase ? (await commitOf(a.compareBase, at)).sha : undefined;
+      // A link another laptop opens must point at a commit GitHub has; a local-only folder (no origin) is not held to this.
       for (const sha of [s.sha, base]) if (sha && (await onOrigin(await git(at), sha)) === "no") throw new ToolError("NOT_PUSHED", `Commit ${sha.slice(0, 7)} is not on GitHub yet, so the link would not open on another laptop.`, "Wait for the push (the badge on My canvases shows queued or rejected), then ask again.");
       const art = encodeURIComponent(s.m!.art.id);
       let url = `${origin()}/local/a/${art}/${base ? `compare/${base}...${s.sha}` : `c/${s.sha}`}${a.frame ? `/f/${encodeURIComponent(a.frame)}` : ""}`;

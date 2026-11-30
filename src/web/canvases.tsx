@@ -19,6 +19,7 @@ const TITLE: Record<Check["id"], [string, string]> = {
   gh: ["gh is installed", "The GitHub CLI (gh) is not installed. Studio uses its login to list your canvases and to create repos."],
   auth: ["gh is signed in with repo scope", "gh is not signed in with the repo scope."],
   helper: ["git can push over HTTPS", "git does not yet use your gh login to push."],
+  identity: ["git knows your name and email", "git has no user.name or user.email, so a new canvas cannot make its first commit."],
 };
 
 export function Checks({ checks, onRecheck, busy }: { checks: Check[]; onRecheck: () => void; busy: boolean }) {

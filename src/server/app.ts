@@ -2,7 +2,7 @@
 // Local mode has no sign-in: owner is "local", the repository is the folder name, the only ref is WORKTREE.
 import { availableParallelism } from "node:os";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
@@ -19,6 +19,7 @@ import { resolveCommit } from "../core/compare/git.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, registerCompare } from "./compare.ts";
 import { registerReviews } from "./reviews.ts";
+import type { Run } from "../core/git/repo.ts";
 import { registerCanvases } from "./canvases.ts";
 import { hasOrigin } from "../core/git/repo.ts";
 import { now, openDb } from "../core/db/db.ts";
@@ -33,6 +34,12 @@ import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { realInside } from "../core/format/scan.ts";
 import type { ArtifactRow, FrameDetail, Health, FrameRow, RenderInfo, SearchHit, SearchResponse, ServerEvent, SnapshotResponse, SourceResponse } from "./types.ts";
+
+/** No canvas folders yet (a fresh hub), or at least one is a repository of its own. */
+function hubFolders(dir: string): boolean {
+  const subs = existsSync(dir) ? readdirSync(dir).filter((n) => !n.startsWith(".") && existsSync(join(dir, n, "artifact.json"))) : [];
+  return !subs.length || subs.some((n) => existsSync(join(dir, n, ".git")));
+}
 
 export interface ServeOptions {
   /** Folder that holds the artifact(s). */
@@ -56,6 +63,8 @@ export interface ServeOptions {
   prerender?: boolean;
   /** `studio serve`: a canvas folder that is its own git repository but has no origin is not planned until it is linked (#59). */
   requireOrigin?: boolean;
+  /** git and gh runner for the canvas routes; tests stub it. */
+  run?: Run;
 }
 
 export const REPO_ID = 1;
@@ -115,9 +124,11 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   };
 
   // shortcut: the folder is read at start and again on each "render all" request, so edits made while the server runs show after the next one or a restart; add a file watcher if that is too slow to notice.
+  // A hub is a folder of canvas repositories (no repository of its own, no canvas at its root); `studio serve ~/proj` and the old one-repository hub are not, and behave as before.
+  const isHub = !!opts.requireOrigin && !existsSync(join(dir, ".git")) && !existsSync(join(dir, "artifact.json")) && hubFolders(dir);
   const makePlan = (): Plan => {
     const p = planRender(dir);
-    if (!opts.requireOrigin) return p;
+    if (!isHub) return p;
     const hidden = new Set(p.manifests.filter((m) => existsSync(join(m.root, ".git")) && !hasOrigin(m.root)).map((m) => m.art.id));
     if (!hidden.size) return p;
     return { ...p, manifests: p.manifests.filter((m) => !hidden.has(m.art.id)), jobs: p.jobs.filter((j) => !j.artifact || !hidden.has(j.artifact)), blocked: p.blocked.filter((b) => !b.artifact || !hidden.has(b.artifact)) };
@@ -598,7 +609,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   if (gc0) gcTick();
 
   // The viewer does not know the folder name it was served from.
-  app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: !!opts.requireOrigin }));
+  app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {
     const stop = evlog.attach(reply, req.headers["last-event-id"] as string | undefined, toWire({ type: "progress", done, total }, TREE, failed));
@@ -619,8 +630,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     queue: (j, priority, tree) => enqueueJob(j, priority, tree),
   };
   stopReviews = registerReviews(ctx, (cmp = registerCompare(ctx)), emit);
-  const canvases = registerCanvases(ctx);
-  events.on("e", (e: ServerEvent) => e.type === "commit" && e.root && canvases.pushSoon(e.root));
+  const canvases = registerCanvases(ctx, opts.run, isHub);
+  if (isHub) events.on("e", (e: ServerEvent) => e.type === "commit" && e.root && canvases.pushSoon(e.root));
   const stopReviewsOnly = stopReviews;
   stopReviews = () => (stopReviewsOnly(), canvases.close());
 
