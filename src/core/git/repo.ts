@@ -243,6 +243,23 @@ export async function push(root: string, r: Run = run): Promise<PushState> {
   }
 }
 
+/** Why a canvas must stay on this laptop, or undefined when removing the clone loses nothing: it is clean, every commit and tag is on GitHub, and GitHub answered. */
+export async function keepReason(root: string, r: Run = run): Promise<string | undefined> {
+  if (!(await originOf(root, r))) return "it has no GitHub repo";
+  if ((await r("git", ["status", "--porcelain", "-uall"], root)).trim()) return "it has local changes";
+  if ((await r("git", ["stash", "list"], root)).trim()) return "it has a stash";
+  if ((await r("git", ["rev-list", "--branches", "--tags", "HEAD", "--not", "--remotes"], root)).trim()) return "it has commits GitHub does not have";
+  let remote: string;
+  try {
+    remote = await r("git", ["ls-remote", "--tags", "origin"], root); // a local tag on a pushed commit is not in the rev-list above
+  } catch {
+    return "GitHub did not answer";
+  }
+  const there = new Set(remote.split("\n").map((l) => l.split("\t")[1]?.replace(/\^\{\}$/, "")));
+  const tags = (await r("git", ["for-each-ref", "--format=%(refname)", "refs/tags"], root)).split("\n").filter(Boolean);
+  return tags.some((t) => !there.has(t)) ? "it has tags GitHub does not have" : undefined;
+}
+
 /** Whether a commit is on origin: "none" when the repository has no origin at all (a local-only folder). Used before a permanent link is given out. */
 export async function onOrigin(root: string, sha: string, r: Run = run): Promise<"yes" | "no" | "none"> {
   if (!(await r("git", ["remote", "get-url", "origin"], root).then(() => true, () => false))) return "none";

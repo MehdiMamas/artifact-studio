@@ -2,10 +2,12 @@
 // a push watcher sends new commits and their tags to GitHub, and says "queued" (no network, retried) or "rejected" (GitHub refused, never retried).
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, listCanvases, nameOk, fetchCanvas, originOf, push, repoOfUrl, run, syncCanvas, unpushed, whoami } from "../core/git/repo.ts";
+import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, keepReason, listCanvases, nameOk, fetchCanvas, originOf, push, repoOfUrl, run, syncCanvas, unpushed, whoami } from "../core/git/repo.ts";
 import type { CanvasRepo, Check, PushState, Run, SyncResult } from "../core/git/repo.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, stop } from "./compare.ts";
+import { DAY, dirSize, openState, removeClone } from "./offload.ts";
+import type { OffloadSettings } from "./offload.ts";
 
 export interface CanvasRow {
   /** owner/<name>-canvas; empty for a folder that has no repository yet. */
@@ -22,6 +24,8 @@ export interface CanvasRow {
   noOrigin: boolean;
   /** A folder of the old one-repository hub. */
   legacy: boolean;
+  /** Never offloaded. */
+  pinned: boolean;
   lastCommit: string;
   newestTag: string;
   openComments: number;
@@ -59,11 +63,12 @@ const FETCH = 120_000;
 export const folderOk = (f: string) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f) && !f.includes("..");
 
 /** `active` is false for a folder that is not a hub (one repository served alone): nothing is pushed for it. */
-export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases {
+export function registerCanvases(c: Ctx, r: Run = run, active = true, data: string): Canvases {
   const { app, db } = c;
   const hub = c.dir;
   let me = "";
   let cache: { at: number; list: CanvasRepo[] } | undefined;
+  const state = openState(join(data, "canvas-state.json"));
   const pushes = new Map<string, PushState>();
   const opening = new Map<string, Promise<void>>();
 
@@ -133,6 +138,33 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
   fetcher.unref();
   if (active) void fetchAll().catch(() => {});
 
+  // Offload: a canvas not opened for `days`, or the oldest ones while the clones take more than the cap, are removed from this laptop,
+  // but only when keepReason finds nothing to lose. Pinned canvases stay. GitHub keeps the rest; the list still shows it and the next open clones it again.
+  const offload = async (): Promise<string[]> => {
+    const { days, capMb } = state.settings();
+    const now = Date.now();
+    const here = folders().filter((f) => existsSync(join(hub, f, ".git")));
+    const sizes = new Map(here.map((f) => [f, dirSize(join(hub, f))]));
+    let total = [...sizes.values()].reduce((a, b) => a + b, 0);
+    const order = here.map((f) => ({ f, ...state.get(f) })).filter((x) => !x.pinned).sort((a, b) => a.openedAt - b.openedAt);
+    const gone: string[] = [];
+    for (const x of order) {
+      const dir = join(hub, x.f);
+      if (now - x.openedAt <= days * DAY && total <= capMb * 1048576) break; // oldest first: the rest are newer, and the total only falls
+      if (syncing.has(dir) || busy.has(dir) || opening.has(x.f) || (await keepReason(dir, r).catch(() => "git failed"))) continue;
+      removeClone(hub, dir);
+      pushes.delete(dir);
+      syncs.delete(dir);
+      total -= sizes.get(x.f) ?? 0;
+      gone.push(x.f);
+    }
+    if (gone.length) c.replan();
+    return gone;
+  };
+  const sweeper = setInterval(() => { if (active) void offload().catch(() => {}); }, 3_600_000);
+  sweeper.unref();
+  if (active) void offload().catch(() => {});
+
   const openComments = (id: string) => (db.prepare("SELECT COUNT(*) AS n FROM comments WHERE repoId = ? AND artifactId = ? AND resolvedAt IS NULL AND parentId IS NULL").get(c.repoId, id) as { n: number }).n;
 
   const local = async (folder: string, base: Pick<CanvasRow, "repo" | "name" | "mine" | "private">): Promise<CanvasRow> => {
@@ -149,6 +181,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     return {
       ...base,
       folder,
+      pinned: state.get(folder).pinned,
       local: true,
       remoteMissing: false,
       noOrigin: has && !origin,
@@ -184,7 +217,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
       const origin = existsSync(dir) ? await originOf(dir, r) : undefined;
       const here = existsSync(join(dir, "artifact.json")) && (!origin || repoOfUrl(origin)?.toLowerCase() === x.repo.toLowerCase());
       if (here) used.add(folder);
-      out.push(here ? await local(folder, { repo: x.repo, name: x.name, mine: x.mine, private: x.private }) : { repo: x.repo, name: x.name, folder, mine: x.mine, private: x.private, local: false, remoteMissing: false, noOrigin: false, legacy: false, lastCommit: x.pushedAt, newestTag: "", openComments: 0, ahead: 0, behind: 0, diverged: false });
+      out.push(here ? await local(folder, { repo: x.repo, name: x.name, mine: x.mine, private: x.private }) : { repo: x.repo, name: x.name, folder, mine: x.mine, private: x.private, local: false, remoteMissing: false, noOrigin: false, legacy: false, pinned: state.get(folder).pinned, lastCommit: x.pushedAt, newestTag: "", openComments: 0, ahead: 0, behind: 0, diverged: false });
     }
     for (const f of folders()) {
       if (used.has(f)) continue;
@@ -218,6 +251,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
           throw stop(classify((e as Error).message) === "offline" ? "GITHUB_UNAVAILABLE" : "INTERNAL", classify((e as Error).message) === "offline" ? "The clone stopped: no network." : "The clone failed.", { hint: "Nothing was left on disk. Try again." });
         }
       }
+      state.touch(folder);
       c.replan();
       return { folder };
     }),
@@ -237,6 +271,35 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
       return { folder: name, dir: folder };
     }),
   );
+
+  app.post<{ Params: { folder: string } }>("/api/canvases/:folder/opened", { schema: { params: c.params({ folder: c.str(80) }) } }, guard(async (req) => {
+    if (!folderOk(req.params.folder)) throw stop("INVALID_ARGUMENT", "That is not a canvas folder.");
+    state.touch(req.params.folder);
+    return { ok: true };
+  }));
+  app.post<{ Params: { folder: string }; Body: { pinned: boolean } }>(
+    "/api/canvases/:folder/pin",
+    { schema: { params: c.params({ folder: c.str(80) }), body: { type: "object", required: ["pinned"], additionalProperties: false, properties: { pinned: { type: "boolean" } } } } },
+    guard(async (req) => {
+      if (!folderOk(req.params.folder)) throw stop("INVALID_ARGUMENT", "That is not a canvas folder.");
+      state.pin(req.params.folder, req.body.pinned);
+      return { pinned: req.body.pinned };
+    }),
+  );
+  app.get("/api/settings/offload", guard(async (): Promise<OffloadSettings> => state.settings()));
+  app.put<{ Body: OffloadSettings }>(
+    "/api/settings/offload",
+    { schema: { body: { type: "object", required: ["days", "capMb"], additionalProperties: false, properties: { days: { type: "integer", minimum: 1, maximum: 3650 }, capMb: { type: "integer", minimum: 1, maximum: 10485760 } } } } },
+    guard(async (req) => {
+      state.setSettings({ days: req.body.days, capMb: req.body.capMb });
+      return state.settings();
+    }),
+  );
+  // "Free up space now": the same pass the hourly timer makes.
+  app.post("/api/canvases/offload", guard(async () => {
+    if (!active) throw stop("NOT_FOUND", "Offloading needs a hub folder.");
+    return { offloaded: await offload() };
+  }));
 
   // Sync: fast-forward when only behind, rebase when diverged; a conflict is put back exactly as it was. Never --force.
   app.post<{ Params: { folder: string } }>(
@@ -301,5 +364,5 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     }),
   );
 
-  return { pushSoon, close: () => { clearInterval(retry); clearInterval(fetcher); } };
+  return { pushSoon, close: () => { clearInterval(retry); clearInterval(fetcher); clearInterval(sweeper); } };
 }

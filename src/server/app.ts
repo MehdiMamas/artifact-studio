@@ -681,7 +681,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     queue: (j, priority, tree) => enqueueJob(j, priority, tree),
   };
   stopReviews = registerReviews(ctx, (cmp = registerCompare(ctx)), emit);
-  const canvases = registerCanvases(ctx, opts.run, isHub);
+  const canvases = registerCanvases(ctx, opts.run, isHub, opts.data);
   if (isHub) events.on("e", (e: ServerEvent) => e.type === "commit" && e.root && canvases.pushSoon(e.root));
   const stopReviewsOnly = stopReviews;
   stopReviews = () => (stopReviewsOnly(), canvases.close());
