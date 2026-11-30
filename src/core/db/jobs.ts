@@ -45,10 +45,10 @@ export function enqueue(db: DatabaseSync, j: { kind: JobKind; key: string; repoI
 }
 
 /**
- * Takes the next job in one transaction: lowest priority number, oldest first; at most MAX_RENDERS render jobs at once,
+ * Takes the next job in one transaction: lowest priority number, oldest first; at most `maxRenders` (default MAX_RENDERS) render jobs at once,
  * and a repository that already has a running job waits while another repository's job is ready.
  */
-export function claim(db: DatabaseSync, t = now()): Job | undefined {
+export function claim(db: DatabaseSync, t = now(), maxRenders = MAX_RENDERS): Job | undefined {
   return tx(db, () => {
     const renders = (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = 'running' AND kind = 'render'").get() as { n: number }).n;
     const job = db
@@ -57,7 +57,7 @@ export function claim(db: DatabaseSync, t = now()): Job | undefined {
          ORDER BY (repoId IS NOT NULL AND EXISTS (SELECT 1 FROM jobs r WHERE r.state = 'running' AND r.repoId = j.repoId)), priority, createdAt, id
          LIMIT 1`,
       )
-      .get(t, renders, MAX_RENDERS) as unknown as Job | undefined;
+      .get(t, renders, maxRenders) as unknown as Job | undefined;
     if (!job) return undefined;
     db.prepare("UPDATE jobs SET state = 'running', attempts = attempts + 1, startedAt = ? WHERE id = ?").run(t, job.id);
     return { ...job, state: "running", attempts: job.attempts + 1, startedAt: t };
@@ -96,7 +96,7 @@ export type Handlers = Partial<Record<JobKind, (job: Job) => Promise<void>>>;
  * One worker loop: recovers and prunes at start, then runs jobs with up to `slots` at once (render jobs are capped by claim()).
  * Stop it with the returned function; it resolves once running jobs end.
  */
-export function startWorker(db: DatabaseSync, handlers: Handlers, opts: { slots?: number; idleMs?: number; onJob?: (job: Job, ms: number, error?: string) => void } = {}): { stop: () => Promise<void>; wake: () => void } {
+export function startWorker(db: DatabaseSync, handlers: Handlers, opts: { slots?: number; maxRenders?: number; idleMs?: number; onJob?: (job: Job, ms: number, error?: string) => void } = {}): { stop: () => Promise<void>; wake: () => void } {
   const slots = opts.slots ?? 4;
   const idleMs = opts.idleMs ?? 500;
   recover(db);
@@ -129,7 +129,7 @@ export function startWorker(db: DatabaseSync, handlers: Handlers, opts: { slots?
   const loop = (async () => {
     while (!stopped) {
       let job: Job | undefined;
-      while (running.size < slots && (job = claim(db))) {
+      while (running.size < slots && (job = claim(db, now(), opts.maxRenders))) {
         const p = run(job).finally(() => {
           running.delete(p);
           wakeUp?.();

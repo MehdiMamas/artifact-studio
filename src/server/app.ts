@@ -1,5 +1,6 @@
 // Local-mode HTTP server: one Fastify app for the JSON API, images, render events and the built viewer.
 // Local mode has no sign-in: owner is "local", the repository is the folder name, the only ref is WORKTREE.
+import { availableParallelism } from "node:os";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -19,7 +20,7 @@ import { registerCompare } from "./compare.ts";
 import { registerReviews } from "./reviews.ts";
 import { now, openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
-import { enqueue, MAX_ATTEMPTS, startWorker } from "../core/db/jobs.ts";
+import { enqueue, MAX_ATTEMPTS, MAX_RENDERS, startWorker } from "../core/db/jobs.ts";
 import type { Priority } from "../core/db/jobs.ts";
 import { placeFrame, renderCached } from "../core/render/cache.ts";
 import { planRender } from "../core/render/jobs.ts";
@@ -48,10 +49,13 @@ export interface ServeOptions {
   allowHosts?: string[];
   /** false: read-only beside a serve of the same folder (an MCP client); no job worker, no gc, so it never claims or resets that serve's jobs. */
   worker?: boolean;
+  /** Queue every frame in the background at start (`studio serve`), so a page is rendered before it is opened. */
+  prerender?: boolean;
 }
 
 export const REPO_ID = 1;
 export const TREE = "WORKTREE";
+const LOCAL_RENDERS = Math.max(2, Math.floor(availableParallelism() / 2));
 const SIZES = { thumb: "thumb", "1x": "png1x", "2x": "png" } as const;
 const strip = (h: string | null | undefined) => h?.replace(/^sha256:/, "");
 const kindOf = (src: string) => src.slice(src.lastIndexOf(".") + 1);
@@ -194,7 +198,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         }
       },
     },
-    { slots: 2, onJob: (j, ms, error) => log({ level: error ? "warn" : "info", job: j.id, kind: j.kind, repoId: j.repoId, attempt: j.attempts, ms, ...(error ? { error: error.slice(0, 200) } : {}) }) },
+    // The hosted cap (MAX_RENDERS = 2) is for a 2 GB container; on your own machine half the cores render, the rest keep the viewer responsive.
+    { slots: opts.repo ? 2 : LOCAL_RENDERS, maxRenders: opts.repo ? MAX_RENDERS : LOCAL_RENDERS, onJob: (j, ms, error) => log({ level: error ? "warn" : "info", job: j.id, kind: j.kind, repoId: j.repoId, attempt: j.attempts, ms, ...(error ? { error: error.slice(0, 200) } : {}) }) },
   );
 
   /** What each frame of a page shows now: a render counts only while its source and every local file it used still have the blobs it was rendered from (the render cache's key). */
@@ -218,6 +223,32 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       else out.set(j.frame.id, skipped.has(skipKey(j)) && disk() >= 0.9 ? { status: "queued", reason: "storage_low" } : { status: "queued" });
     }
     return out;
+  }
+
+  /** Queues the plan's frames that `pick` keeps and that are not rendered yet. */
+  function queueFrames(pick: (j: FrameJob) => boolean, priority: Priority): { queued: number; cached: number } {
+    let queued = 0;
+    let cached = 0;
+    // Only the frames asked for are looked at: a pan batch must not stat and compare all 5,000.
+    for (const [pageId, jobs] of Map.groupBy(plan.jobs.filter(pick), (j) => j.pageId)) {
+      const state = renderState(pageId, jobs);
+      for (const j of jobs) {
+        const s = state.get(j.frame.id);
+        if (s?.status !== "queued" && s?.reason !== "store_full") {
+          cached++; // rendered, or failed for this exact source: a failure repeats until the file changes (a store_full one is tried again)
+          continue;
+        }
+        // At 90% the disk keeps room for what is on screen: background (priority 3) renders wait for space, and the frame says so.
+        if (priority === 3 && disk() >= 0.9) {
+          skipped.add(skipKey(j));
+          continue;
+        }
+        queued += enqueueJob(j, priority) ? 1 : 0;
+      }
+    }
+    worker.wake();
+    emit({ type: "progress", done, total });
+    return { queued, cached };
   }
 
   /** Queues one frame (of the working tree, or of a commit's tree); returns whether it was not already waiting. */
@@ -493,29 +524,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         for (const abs of seen.keys()) if (!existsSync(abs)) seen.delete(abs);
       }
       const want = body.frames ? new Set(body.frames) : undefined;
-      const priority = body.priority === "viewport" || want ? 0 : 3;
-      let queued = 0;
-      let cached = 0;
-      // Only the frames asked for are looked at: a pan batch must not stat and compare all 5,000.
-      for (const [pageId, jobs] of Map.groupBy(plan.jobs.filter((j) => j.artifact === req.params.artifact && (!body.page || j.pageId === body.page) && (!want || want.has(j.frame.id))), (j) => j.pageId)) {
-        const state = renderState(pageId, jobs);
-        for (const j of jobs) {
-          const s = state.get(j.frame.id);
-          if (s?.status !== "queued" && s?.reason !== "store_full") {
-            cached++; // rendered, or failed for this exact source: a failure repeats until the file changes (a store_full one is tried again)
-            continue;
-          }
-          // At 90% the disk keeps room for what is on screen: background (priority 3) renders wait for space, and the frame says so.
-          if (priority === 3 && disk() >= 0.9) {
-            skipped.add(skipKey(j));
-            continue;
-          }
-          queued += enqueueJob(j, priority) ? 1 : 0;
-        }
-      }
-      worker.wake();
-      emit({ type: "progress", done, total });
-      return reply.code(202).send({ queued, cached });
+      const r = queueFrames((j) => j.artifact === req.params.artifact && (!body.page || j.pageId === body.page) && (!want || want.has(j.frame.id)), body.priority === "viewport" || want ? 0 : 3);
+      return reply.code(202).send(r);
     },
   );
 
@@ -581,5 +591,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
 
   if (opts.webDir && existsSync(opts.webDir)) await app.register(fastifyStatic, { root: resolve(opts.webDir), wildcard: false });
 
+  // Background priority: anything on screen (priority 0) still goes first.
+  if (opts.prerender && opts.worker !== false) queueFrames(() => true, 3);
   return { app, close: () => app.close(), db, cs, plan: () => plan, replan: () => (plan = planRender(dir)), subscribe: (fn) => (events.on("e", fn), () => events.off("e", fn)) };
 }

@@ -139,7 +139,7 @@ if (cmd === "serve" || cmd === "mcp") {
     process.on("SIGTERM", stop);
     await new Promise(() => {});
   }
-  const { app, close } = await buildApp({ dir, data, webDir, log: stderr, allowHosts }); // stderr, so a `serve` log never mixes with output a script reads
+  const { app, close } = await buildApp({ dir, data, webDir, log: stderr, allowHosts, prerender: true }); // stderr, so a `serve` log never mixes with output a script reads
   await app.listen({ host: "127.0.0.1", port });
   const addr = app.server.address();
   console.log(`studio: serving ${dir} at http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}`);

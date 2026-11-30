@@ -285,6 +285,14 @@ describe("job queue", () => {
     db.close();
   });
 
+  it("lets a worker raise the render cap (the local viewer renders on half the cores)", () => {
+    const db = fresh();
+    for (const key of ["a", "b", "c", "d"]) enqueue(db, { kind: "render", key, priority: 0 });
+    for (let i = 0; i < 3; i++) expect(claim(db, undefined, 3)).toBeDefined();
+    expect(claim(db, undefined, 3)).toBeUndefined();
+    db.close();
+  });
+
   it("lets another repository's job go ahead of a repository that already has one running", () => {
     const db = fresh();
     addRepo(db, 1);

@@ -144,7 +144,7 @@ li i{font-style:normal;color:var(--muted)}
 </div>
 <h2 style="margin-top:36px">Limits and defaults As built at 0abf5d1</h2><p>Values come from the code; the full list is in <a href="v3-AppendixData.dc.html">Appendix from the repo</a>.</p>
 <table><tr><th style="width:30%">Item</th><th>As built</th></tr>
-<tr><td>Render workers</td><td>2 worker slots for rendering in the viewer (4 is the default of <code>startWorker</code>, used by the GitHub sync worker); an idle worker polls every 500 ms; at most 2 renders at once (MAX_RENDERS).</td></tr>
+<tr><td>Render workers</td><td>Hosted: 2 worker slots and at most 2 renders at once (MAX_RENDERS, sized for the 2 GB browser container). Local viewer: half the CPU cores (at least 2) for both, and <code>studio serve</code> queues every frame at background priority on start, so pages are ready before they are opened. 4 is the default of <code>startWorker</code>, used by the GitHub sync worker; an idle worker polls every 500 ms.</td></tr>
 <tr><td>Job retry</td><td>3 attempts; wait before a retry is 5 << attempts seconds (10 s, then 20 s); error text capped at 2,000 characters; finished jobs kept 7 days.</td></tr>
 <tr><td>SQLite</td><td>Busy timeout 5,000 ms; WAL mode (the switch retries while another process holds the lock); foreign_keys ON; synchronous NORMAL; every write transaction is BEGIN IMMEDIATE; each migration runs inside its own transaction.</td></tr>
 <tr><td>Environment defaults</td><td>STUDIO_PUBLIC_URL defaults to http://127.0.0.1:7420; GITHUB_API_URL https://api.github.com; GITHUB_WEB_URL and GITHUB_GIT_URL https://github.com; every secret has a <code>*_FILE</code> variant that reads it from a file; STUDIO_WEBHOOKS=1 turns webhooks on.</td></tr>
