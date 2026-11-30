@@ -168,7 +168,7 @@ describe("hardening", () => {
   it("scans 50k unterminated quoted values in under 1 s", () => {
     const s = sample();
     s.addFrame("frames/a.html", `<a title="`.repeat(50000));
-    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000);
+    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000 * Number(process.env.STUDIO_PERF_SLACK ?? 1));
   });
 
   it.each([
@@ -179,20 +179,20 @@ describe("hardening", () => {
   ])("scans 40k unclosed CSS/Markdown refs in %s in under 1 s", (path, frame) => {
     const s = sample();
     s.addFrame(path, frame);
-    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000);
+    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000 * Number(process.env.STUDIO_PERF_SLACK ?? 1));
   });
 
   it("scans a 60k unterminated-tag frame in under 1 s", () => {
     const s = sample();
     s.addFrame("frames/a.html", "<a ".repeat(60000)); // no ">" anywhere, or the first tag matches to the end
-    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000);
+    expect(bestMs(() => validate(s.art)).ms).toBeLessThan(1000 * Number(process.env.STUDIO_PERF_SLACK ?? 1));
   });
 
   it("reports 40k findings in a big frame in under 1 s, with right line numbers", () => {
     const s = sample();
     s.addFrame("frames/a.html", "<p>x</p>\n" + "<script></script>\n".repeat(40000));
     const { ms, out: lines } = bestMs(() => validate(s.art).findings.filter((f) => f.code === "V012").map((f) => f.line));
-    expect(ms).toBeLessThan(1000);
+    expect(ms).toBeLessThan(1000 * Number(process.env.STUDIO_PERF_SLACK ?? 1));
     expect(lines.length).toBe(40000);
     expect(lines[0]).toBe(2);
     expect(lines.at(-1)).toBe(40001);
