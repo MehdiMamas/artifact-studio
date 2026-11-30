@@ -113,15 +113,24 @@ if (cmd === "serve" || cmd === "mcp") {
   const webDir = join(import.meta.dirname, "../../dist/web");
   if (!existsSync(webDir)) console.error("studio: warning: the viewer is not built (dist/web is missing), so only the API answers; run npm run build.");
   if (cmd === "mcp") {
-    // MCP over stdio: stdout carries the protocol, so everything else goes to stderr. The same app serves the links get_link
-    // gives. shortcut: serve and mcp on one folder at once would be two writers on one database; run one of them.
+    // MCP over stdio: stdout carries the protocol, so everything else goes to stderr.
     const { serveStdio } = await import("@modelcontextprotocol/server/stdio");
-    let origin = "";
-    const mcp = await createStudioMcp({ dir, data, webDir, origin: () => origin });
-    const listen = (p: number) => mcp.studio.app.listen({ host: "127.0.0.1", port: p });
-    await listen(port).catch(() => listen(0)); // the port is busy (a serve elsewhere): links still work from a free one
-    const a = mcp.studio.app.server.address();
-    origin = `http://127.0.0.1:${typeof a === "object" && a ? a.port : port}`;
+    // A serve of this folder on the port (e.g. the login agent) is the one studio: requests and links go to it, and this
+    // process neither listens nor runs jobs, so many sessions never hold the port or share the job queue.
+    const at = `http://127.0.0.1:${port}`;
+    const running = await fetch(`${at}/api/local`, { signal: AbortSignal.timeout(1000) })
+      .then((r) => r.json() as Promise<{ dir?: string }>)
+      .then((j) => j.dir === resolve(dir))
+      .catch(() => false);
+    let origin = running ? at : "";
+    const mcp = await createStudioMcp({ dir, data, webDir, origin: () => origin, remote: running ? at : undefined });
+    if (!running) {
+      // shortcut: with no serve running this process is the studio; a serve started later then shares the database with it.
+      const listen = (p: number) => mcp.studio.app.listen({ host: "127.0.0.1", port: p });
+      await listen(port).catch(() => listen(0)); // the port is busy (another folder's serve): links still work from a free one
+      const a = mcp.studio.app.server.address();
+      origin = `http://127.0.0.1:${typeof a === "object" && a ? a.port : port}`;
+    }
     console.error(`studio: MCP on stdio for ${dir}; links at ${origin}`);
     await serveStdio(mcp.make);
     const stop = () => void mcp.close().then(() => process.exit(0));

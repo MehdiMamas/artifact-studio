@@ -45,6 +45,8 @@ export interface ServeOptions {
   log?: Sink;
   /** Extra host names served besides loopback, e.g. a Tailscale Serve name that proxies to this server. */
   allowHosts?: string[];
+  /** false: read-only beside a serve of the same folder (an MCP client); no job worker, no gc, so it never claims or resets that serve's jobs. */
+  worker?: boolean;
 }
 
 export const REPO_ID = 1;
@@ -139,7 +141,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const treeOf = new Map<string, string>();
   const info = (r: RenderResult): RenderInfo => ({ status: r.status, png: strip(r.png), snapshot: strip(r.snapshot) });
 
-  const worker = startWorker(
+  const worker = opts.worker === false ? { stop: async () => {}, wake: () => {} } : startWorker(
     db,
     {
       render: async (job) => {
@@ -525,11 +527,12 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     log({ gc: used >= 0.8 ? "disk" : "weekly", files: r.files, bytes: r.bytes });
     writeFileSync(gcStamp, "");
   };
-  const gcTimer = opts.repo ? undefined : setInterval(gcTick, 60_000).unref();
-  if (!opts.repo) gcTick();
+  const gc0 = !opts.repo && opts.worker !== false;
+  const gcTimer = gc0 ? setInterval(gcTick, 60_000).unref() : undefined;
+  if (gc0) gcTick();
 
   // The viewer does not know the folder name it was served from.
-  app.get("/api/local", async () => ({ owner, repo, repoId }));
+  app.get("/api/local", async () => ({ owner, repo, repoId, dir }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {
     const stop = evlog.attach(reply, req.headers["last-event-id"] as string | undefined, toWire({ type: "progress", done, total }, TREE, failed));

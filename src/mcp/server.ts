@@ -86,17 +86,23 @@ export interface McpOptions {
   renderer?: Renderer;
   /** Where links point; the CLI sets it once the app listens. */
   origin?: () => string;
+  /** A serve of the same folder already runs here: requests go to it and this process runs no worker. */
+  remote?: string;
 }
 
 export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => McpServer; studio: Studio; close: () => Promise<void> }> {
   const dir = resolve(opts.dir);
   const repo = basename(dir);
-  const studio = await buildApp({ dir, data: opts.data, webDir: opts.webDir, renderer: opts.renderer });
+  const studio = await buildApp({ dir, data: opts.data, webDir: opts.webDir, renderer: opts.renderer, worker: !opts.remote });
   const { app, db, cs } = studio;
   const origin = opts.origin ?? (() => "http://127.0.0.1:7420");
   const plans = new Map<string, Plan>();
 
   const call = async <T>(method: "GET" | "POST" | "PATCH", url: string, query?: Record<string, string>, body?: object): Promise<{ code: number; body: T }> => {
+    if (opts.remote) {
+      const r = await fetch(`${opts.remote}${url}${query ? `?${new URLSearchParams(query)}` : ""}`, { method, ...(body ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
+      return { code: r.status, body: (await r.json()) as T };
+    }
     const r = await app.inject({ method, url, query, payload: body, headers: { host: "127.0.0.1" } });
     return { code: r.statusCode, body: r.json() as T };
   };
