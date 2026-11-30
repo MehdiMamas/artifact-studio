@@ -119,7 +119,8 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
         if (!(sx > w || sy > h || sx + f.w * z < 0 || sy + f.h * z < 0)) flat.push(i);
       }
     }
-    // While zooming, a frame keeps its image unless it would be blown up. Once still for 180 ms it gets one exactly its width in
+    // While zooming, a frame keeps its image unless it would be blown up, then takes the stored 1x or 2x (no resize on the server, so it
+    // arrives at once and stays cached). Once still for 100 ms it gets one exactly its width in
     // device pixels, drawn pixel for pixel: the browser's own filter blurs even a same-size image at a fractional position.
     const st = still.current;
     if (z !== st.z) {
@@ -128,7 +129,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       st.timer = window.setTimeout(() => {
         st.timer = 0;
         schedule();
-      }, 180);
+      }, 100);
     }
     const list = near.map((i) => {
       const f = frames[i]!;
@@ -137,7 +138,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
       const px = f.w * z * dpr;
       const was = shown.current.get(f.id);
       const exact = Math.round(px);
-      const want = !st.timer ? { px: exact, url: widthUrl(repoId, r.png, f.w, exact) } : was && was.px >= px * 0.75 ? was : { px: bucket(px * 1.3), url: sizedUrl(repoId, r.png, f.w, px * 1.3) };
+      const want = !st.timer ? { px: exact, url: widthUrl(repoId, r.png, f.w, exact) } : was && was.px >= px * 0.75 ? was : px * 1.3 <= f.w ? { px: f.w, url: imgUrl(repoId, r.png, "1x") } : { px: f.w * 2, url: imgUrl(repoId, r.png, "2x") };
       if (want.url !== was?.url && !loaded.current.has(want.url) && was?.url.includes(r.png)) {
         if (!loading.current.has(want.url)) {
           loading.current.add(want.url);
