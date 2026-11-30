@@ -16,7 +16,7 @@ interface Canvas { title: string; pages: { id: string; name: string }[]; boards:
 
 /** "v2-ScreenSignIn.dc.html" -> "screen-sign-in" (page prefix and extension dropped, camel case split). */
 export const frameId = (file: string) =>
-  file.replace(/^v\d+-/, "").replace(/\.dc\.html$/, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2").toLowerCase();
+  file.replace(/^v\d+-/, "").replace(/\.dc\.html$/, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
 const MUSTACHE: Record<string, string> = { pos: "50", clip: "50%", posText: "50% before · 50% after" }; // the divider prototype at its start state
 // A link parked in data-href is no longer a:link, so the browser stops underlining it; :where() has no specificity, so any rule of the frame itself still wins.
@@ -35,7 +35,14 @@ export interface Ctx {
   ids: Map<string, string>; // "v1-Cover.dc.html" -> "cover" for the frames of this page
   saveAsset: (buf: Buffer, ext: string) => string; // returns the path as seen from a frame file
   stats: { kept: number; dropped: number; handlers: number; images: number };
+  families?: Set<string>; // Google Fonts families the frames ask for; convert() self-hosts them from @fontsource
 }
+
+// A Google Fonts css2 @import in a style is dropped (V013 forbids the network); its families are noted so convert() ships them locally.
+const GOOGLE_IMPORT = /@import\s+url\(\s*['"]?(https:\/\/fonts\.googleapis\.com\/[^'")]+)['"]?\s*\)\s*;?/g;
+const noteFamilies = (url: string, into?: Set<string>) => {
+  for (const m of url.matchAll(/family=([^:&]+)/g)) into?.add(decodeURIComponent(m[1]!).replace(/\+/g, " "));
+};
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 
@@ -45,14 +52,16 @@ export function convertFrame(src: string, title: string, ctx: Ctx): string {
   const end = src.lastIndexOf("</x-dc>");
   if (!helmet || end < 0) throw new Error(`${title}: not an <x-dc><helmet> board`);
   for (const l of helmet[1]!.matchAll(/<link[^>]*>/g)) if (!l[0].includes("fonts.googleapis.com")) throw new Error(`${title}: unexpected ${l[0]}`);
-  const styles = [...helmet[1]!.matchAll(/<style>[\s\S]*?<\/style>/g)].map((m) => m[0]).join("\n");
+    else noteFamilies(l[0], ctx.families);
+  const dropImports = (s: string) => s.replace(GOOGLE_IMPORT, (_m, url: string) => (noteFamilies(url, ctx.families), ""));
+  const styles = dropImports([...helmet[1]!.matchAll(/<style>[\s\S]*?<\/style>/g)].map((m) => m[0]).join("\n"));
   const inline = (s: string) =>
     s.replace(DATA_URI, (m, ext: string) => {
       if (m.length < DATA_MIN) return m;
       ctx.stats.images++;
       return ctx.saveAsset(Buffer.from(m.slice(m.indexOf(",") + 1), "base64"), ext === "jpeg" ? "jpg" : ext);
     });
-  let body = inline(src.slice(helmet.index + helmet[0].length, end)).trim();
+  let body = dropImports(inline(src.slice(helmet.index + helmet[0].length, end))).trim();
   for (const [re, to] of REWORD) body = body.replace(re, to);
 
   // Attribute edits by source offset, so everything else stays byte for byte.
@@ -133,7 +142,6 @@ export function convert(srcDir: string, outDir: string, artifactId = "artifact-s
       cpSync(fontFile(pkg, w), join(outDir, "shared/fonts", f));
       css += `@font-face{font-family:'${family}';font-style:normal;font-weight:${w};font-display:block;src:url(fonts/${f}) format('woff2')}\n`;
     }
-  write("shared/fonts.css", css);
 
   const saveAsset = (buf: Buffer, ext: string) => {
     const name = `${createHash("sha256").update(buf).digest("hex").slice(0, 12)}.${ext}`;
@@ -143,6 +151,7 @@ export function convert(srcDir: string, outDir: string, artifactId = "artifact-s
 
   const files = [...(canvas.order ?? []), ...Object.keys(canvas.boards)].filter((f, i, a) => a.indexOf(f) === i && canvas.boards[f]);
   const stats = { kept: 0, dropped: 0, handlers: 0, images: 0 };
+  const families = new Set<string>();
   const pages: Record<string, number> = {};
   let pumls = 0;
   for (const page of canvas.pages) {
@@ -157,7 +166,7 @@ export function convert(srcDir: string, outDir: string, artifactId = "artifact-s
       const section = /data-section="([a-z0-9-]+)"/.exec(text)?.[1];
       if (section) sections.set(section, section[0]!.toUpperCase() + section.slice(1));
       const id = ids.get(f)!;
-      write(`pages/${page.id}/frames/${id}.html`, convertFrame(text, b.title, { page: page.id, ids, saveAsset, stats }));
+      write(`pages/${page.id}/frames/${id}.html`, convertFrame(text, b.title, { page: page.id, ids, saveAsset, stats, families }));
       const frame = { id, title: b.title, src: `frames/${id}.html`, x: b.x, y: b.y, w: b.w, h: b.h, ...(section ? { section } : {}) };
       // A board with a .puml of the same name also gets that source as a frame; they stand in one row under the page (placed below).
       const puml = f.replace(/\.dc\.html$/, ".puml");
@@ -176,6 +185,21 @@ export function convert(srcDir: string, outDir: string, artifactId = "artifact-s
     write(`pages/${page.id}/page.json`, JSON.stringify({ id: page.id, title: page.name, sections: [...sections].map(([id, title]) => ({ id, title })), frames }, null, 2) + "\n");
     pages[page.id] = frames.length;
   }
+  // Every other family a frame asked Google Fonts for, from its @fontsource package (latin, every weight and style it ships).
+  for (const family of families) {
+    if (FONTS.some(([, name]) => name === family)) continue;
+    const pkg = family.toLowerCase().replace(/ /g, "-");
+    const dir = join(import.meta.dirname, "../node_modules/@fontsource", pkg, "files");
+    if (!existsSync(dir)) throw new Error(`frames use the Google font "${family}": run npm i -D @fontsource/${pkg}, then convert again`);
+    const name = new RegExp(`^${pkg}-latin-(\\d+)-(normal|italic)\\.woff2$`);
+    for (const f of readdirSync(dir).sort()) {
+      const m = name.exec(f);
+      if (!m) continue;
+      cpSync(join(dir, f), join(outDir, "shared/fonts", f));
+      css += `@font-face{font-family:'${family}';font-style:${m[2]};font-weight:${m[1]};font-display:block;src:url(fonts/${f}) format('woff2')}\n`;
+    }
+  }
+  write("shared/fonts.css", css);
   write("artifact.json", JSON.stringify({ schemaVersion: 1, id: artifactId, title: canvas.title, pages: canvas.pages.map((p) => p.id) }, null, 2) + "\n");
   return { frames: Object.values(pages).reduce((a, b) => a + b, 0), pages, pumls, stats };
 }
