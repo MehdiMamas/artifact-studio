@@ -89,23 +89,29 @@ const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 export function registerCompare(c: Ctx) {
   const { app, db, A } = c;
-  let top: string | undefined;
+  const tops = new Map<string, string>();
   const plans = new Map<string, Plan>();
   // shortcut: checkouts are kept for the life of the data folder (a tree is a few files; delete <data>/checkouts to reclaim space) and the last 50 plans stay in memory; sweep checkouts with gc when it matters.
   let work: { at: number; plan: Plan } | undefined;
-  const root = async (): Promise<string> => {
+  /** The git root of one artifact (each canvas is its own repository; an old hub is one repository for all, found the same way). */
+  const root = async (artifactId?: string): Promise<string> => {
     if (c.hosted) throw stop("REF_NOT_FOUND", "History and compare are not available for projects opened from GitHub yet.");
-    top ??= await gitRoot(c.dir);
+    const dir = (artifactId && c.artifactOf(artifactId)?.root) || c.dir;
+    let top = tops.get(dir);
+    if (!top) {
+      top = await gitRoot(dir);
+      if (top) tops.set(dir, top);
+    }
     if (!top) throw stop("REF_NOT_FOUND", "This folder is not inside a git repository, so there is nothing to compare.");
     return top;
   };
 
-  const refOf = async (ref: string, allowWork: boolean): Promise<Spec> => {
+  const refOf = async (ref: string, allowWork: boolean, artifactId?: string): Promise<Spec> => {
     if (ref === WORKTREE) {
       if (!allowWork) throw stop("INVALID_ARGUMENT", "Only the newer side can be the working tree.");
       return { info: WORK };
     }
-    const g = await root();
+    const g = await root(artifactId);
     const [commit, onB] = await Promise.all([resolveCommit(g, ref), onBranch(g, ref).catch(() => true)]); // the branch check takes the ref itself, so both run at once
     if (!commit) throw stop("REF_NOT_FOUND", `No such commit: ${ref}`);
     return { info: { ...infoOf(commit), ...(onB ? {} : { orphan: true }) }, commit };
@@ -119,7 +125,7 @@ export function registerCompare(c: Ctx) {
       const m = c.artifactOf(artifactId);
       return { dir: c.dir, tree: WORKTREE, plan, m, invalid: m && !m.valid ? plan.findings.filter((f) => f.severity === "error") : undefined };
     }
-    const g = await root();
+    const g = await root(artifactId);
     const tree = await treeAt(g, spec.commit.sha, rel);
     if (!tree) return undefined;
     const co = resolve(await checkout(g, tree, c.checkouts));
@@ -211,9 +217,9 @@ export function registerCompare(c: Ctx) {
   async function open(q: { base: string; head: string; page?: string }, artifactId: string) {
     const m = c.artifactOf(artifactId);
     if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
-    const rel = fwd(relative(await root(), m.root));
-    const headP = refOf(q.head, true);
-    const baseP = q.base === "none" ? undefined : refOf(q.base, false);
+    const rel = fwd(relative(await root(artifactId), m.root));
+    const headP = refOf(q.head, true, artifactId);
+    const baseP = q.base === "none" ? undefined : refOf(q.base, false, artifactId);
     baseP?.catch(() => {}); // a head error is reported first; this keeps the base's own failure from being unhandled
     const head = await headP;
     const base = await baseP;
@@ -226,8 +232,8 @@ export function registerCompare(c: Ctx) {
   }
 
   /** The merge base of two commits and, for a merge head, its parents with their branch names. */
-  const history = async (base: Spec | undefined, head: Spec): Promise<Pick<CompareResponse, "mergeBase" | "parents">> => {
-    const g = await root();
+  const history = async (base: Spec | undefined, head: Spec, artifactId: string): Promise<Pick<CompareResponse, "mergeBase" | "parents">> => {
+    const g = await root(artifactId);
     const ps = head.commit && head.commit.parents.length > 1 ? head.commit.parents : [];
     const names = await branchNames(g, ps);
     const parents = ps.length ? { parents: ps.map((sha, i) => ({ sha, short: sha.slice(0, 7), name: names[i] ?? "" })) } : {};
@@ -241,8 +247,8 @@ export function registerCompare(c: Ctx) {
   const hashesAt = async (sha: string, artifactId: string, onlyPage?: string): Promise<{ hashes: Map<string, string | null>; queued: number; pages: string[] }> => {
     const m = c.artifactOf(artifactId);
     if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
-    const g = await root();
-    const spec = await refOf(sha, false);
+    const g = await root(artifactId);
+    const spec = await refOf(sha, false, artifactId);
     const b = await build(spec, artifactId, fwd(relative(g, m.root)));
     if (!b?.m) throw stop("ARTIFACT_NOT_FOUND", `The artifact does not exist at ${spec.info.short}.`);
     if (b.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${spec.info.short}.`, { details: { sha: spec.info.sha, findings: b.invalid } });
@@ -262,8 +268,8 @@ export function registerCompare(c: Ctx) {
   const view = async (ref: string, artifactId: string, pageId?: string) => {
     const m = c.artifactOf(artifactId);
     if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
-    const spec = await refOf(ref, false);
-    const b = await build(spec, artifactId, fwd(relative(await root(), m.root)));
+    const spec = await refOf(ref, false, artifactId);
+    const b = await build(spec, artifactId, fwd(relative(await root(artifactId), m.root)));
     if (!b?.m) throw stop("ARTIFACT_NOT_FOUND", `The artifact does not exist at ${spec.info.short}.`);
     if (b.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${spec.info.short}.`, { details: { sha: spec.info.sha, findings: b.invalid } });
     const page = b.m.pages.find((p) => p.id === (pageId ?? b.m!.art.pages[0]));
@@ -284,7 +290,7 @@ export function registerCompare(c: Ctx) {
     guard(async (req) => {
       const m = c.artifactOf(req.params.artifact);
       if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
-      const g = c.hosted ? undefined : await gitRoot(c.dir);
+      const g = c.hosted ? undefined : await gitRoot(m.root);
       if (!g) return { git: false, dirty: false, commits: [] } satisfies CommitsResponse;
       const rel = fwd(relative(g, m.root));
       const { limit = 50, ref: at = "HEAD", all = false } = req.query;
@@ -321,7 +327,7 @@ export function registerCompare(c: Ctx) {
     guard(async (req) => {
       const m = c.artifactOf(req.params.artifact);
       if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
-      const g = await root();
+      const g = await root(req.params.artifact);
       const rel = fwd(relative(g, m.root));
       const { current, list } = await branches(g);
       // shortcut: one git call per branch for the counts; a repository with hundreds of branches wants a batched for-each-ref ahead-behind (git 2.41+).
@@ -343,7 +349,7 @@ export function registerCompare(c: Ctx) {
     { schema: { params: c.params({ artifact: c.str() }), querystring: { type: "object", required: ["base", "head"], properties: { base: ref, head: ref, page: c.str() } } } },
     guard(async (req) => {
       const { base, head, bb, hb, pageId } = await open(req.query, req.params.artifact);
-      const histP = history(base, head); // git runs while the frames are read and diffed
+      const histP = history(base, head, req.params.artifact); // git runs while the frames are read and diffed
       histP.catch(() => {}); // a throw below must not leave this one unhandled
       const engine = await c.engine();
       const a = frames(bb, pageId);
@@ -396,7 +402,7 @@ export function registerCompare(c: Ctx) {
       const frameFile = posix.join(rel, "pages", pageId, one.src);
       const all = [frameFile, ...[...deps].map((d) => posix.join(rel, d))];
       // Without a base the whole file is new: diff against git's empty tree.
-      const text = await diff(await root(), base?.commit?.sha ?? EMPTY_TREE, head.commit?.sha ?? WORKTREE, all);
+      const text = await diff(await root(req.params.artifact), base?.commit?.sha ?? EMPTY_TREE, head.commit?.sha ?? WORKTREE, all);
       const chunks = text.split(/^(?=diff --git )/m).filter(Boolean);
       const pathOf = (ch: string) => /^diff --git a\/(.+) b\//.exec(ch)?.[1] ?? "";
       const count = (ch: string, sign: string) => ch.split("\n").filter((l) => l.startsWith(sign) && !l.startsWith(sign.repeat(3))).length;

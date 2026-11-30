@@ -7,6 +7,7 @@ import { gunzipSync } from "node:zlib";
 import { McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
 import * as z from "zod";
+import { onOrigin } from "../core/git/repo.ts";
 import { branches, checkout, gitRoot, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
 import { realInside } from "../core/format/scan.ts";
 import type { Finding, Frame, Page } from "../core/format/types.ts";
@@ -22,7 +23,7 @@ import type { Studio } from "../server/app.ts";
 import type { ErrorCode } from "../server/errors.ts";
 import type { CommitsResponse, CompareFrame, CompareResponse, SnapshotResponse, SourceDiffResponse } from "../server/types.ts";
 
-type Code = ErrorCode | "RENDER_FAILED" | "NOT_COMMITTED";
+type Code = ErrorCode | "RENDER_FAILED" | "NOT_COMMITTED" | "NOT_PUSHED";
 
 class ToolError extends Error {
   code: Code;
@@ -108,13 +109,14 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
   };
   const api = (artifact: string) => `/api/repos/local/${encodeURIComponent(repo)}/artifacts/${encodeURIComponent(artifact)}`;
 
-  const git = async () => {
-    const g = await gitRoot(dir);
+  /** The git root of an artifact folder: each canvas is its own repository (an old hub is one for all, found the same way). */
+  const git = async (at: string = dir) => {
+    const g = await gitRoot(at);
     if (!g) throw new ToolError("REF_NOT_FOUND", "This folder is not inside a git repository, so it has no commits.", "Use ref WORKTREE, or commit the folder.");
     return g;
   };
-  const commitOf = async (ref: string) => {
-    const c = await resolveCommit(await git(), ref);
+  const commitOf = async (ref: string, at: string = dir) => {
+    const c = await resolveCommit(await git(at), ref);
     if (!c) throw new ToolError("REF_NOT_FOUND", `No such branch, tag or commit: ${ref}.`, "list_commits lists the commits.");
     return c;
   };
@@ -131,6 +133,8 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
     throw new ToolError("INVALID_ARGUMENT", "This folder has more than one artifact; say which.", `Artifacts: ${ids.join(", ")}.`, { path: ["artifact"] });
   };
 
+  const rootOf = (id: string) => studio.replan().manifests.find((m) => m.art.id === id)?.root ?? dir;
+
   /** One side (the working tree or a commit) of the artifact; with `loose`, an invalid or missing manifest is not an error. */
   async function side(a: { project?: string; artifact?: string; ref?: string; page?: string }, loose = false): Promise<Side> {
     const work = studio.replan();
@@ -140,10 +144,11 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
     let s: Side;
     if (ref === WORKTREE) s = { ref, sha: null, tree: WORKTREE, root: work.manifests.find((m) => m.art.id === id)!.root, plan: work };
     else {
-      const c = await commitOf(ref);
-      const g = await git();
+      const at = work.manifests.find((m) => m.art.id === id)!.root;
+      const c = await commitOf(ref, at);
+      const g = await git(at);
       // shortcut: a commit's artifact is looked for in the folder the artifact has in the working tree; an artifact moved since is not found at older commits.
-      const rel = fwd(relative(g, work.manifests.find((m) => m.art.id === id)!.root));
+      const rel = fwd(relative(g, at));
       const tree = await treeAt(g, c.sha, rel);
       if (!tree) throw new ToolError("ARTIFACT_NOT_FOUND", `The artifact ${id} does not exist at ${c.short}.`, "list_commits lists the commits that have it.");
       const co = resolve(await checkout(g, tree, join(opts.data, "checkouts")));
@@ -297,9 +302,9 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       }) as never);
 
     tool("list_projects", "Projects you can read, with their artifacts, pages and frame counts.", {}, async () => {
-      const g = await gitRoot(dir);
-      const head = g ? await resolveCommit(g, "HEAD") : undefined;
       const plan = studio.replan();
+      const g = await gitRoot(plan.manifests[0]?.root ?? dir);
+      const head = g ? await resolveCommit(g, "HEAD") : undefined;
       return {
         data: {
           projects: [{
@@ -312,7 +317,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
 
     tool("list_commits", "Commits that touch the artifact, newest first.", { ...where, limit: z.number().int().min(1).max(100).default(20), before: z.string().regex(REF).optional().describe("List the commits older than this one."), all: z.boolean().default(false).describe("Every branch, not only the current one.") }, async (a) => {
       const id = artifactId(a, studio.replan());
-      const before = a.before ? (await commitOf(a.before)).sha : undefined;
+      const before = a.before ? (await commitOf(a.before, rootOf(id))).sha : undefined;
       const r = await call<CommitsResponse>("GET", `${api(id)}/commits`, { limit: String(Math.min(200, a.limit + (before ? 1 : 0))), ref: before ?? "HEAD", all: String(a.all) });
       if (r.code !== 200) throw new ToolError("ARTIFACT_NOT_FOUND", "The commits could not be listed.");
       const list = r.body.commits.filter((c) => c.sha !== before).slice(0, a.limit);
@@ -442,12 +447,12 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       return { data: { sha: s.sha, valid: !findings.some((f) => f.severity === "error"), findings } };
     });
 
-    const resolveRef = async (ref: string) => (ref === WORKTREE ? { ref, sha: null } : { ref, sha: (await commitOf(ref)).sha });
+    const resolveRef = async (ref: string, at: string) => (ref === WORKTREE ? { ref, sha: null } : { ref, sha: (await commitOf(ref, at)).sha });
     /** The comparison, waiting up to `ms` while it is pending. */
     async function comparison(a: { project?: string; artifact?: string; page?: string; base: string; head: string }, ms: number) {
       if (a.base === WORKTREE) throw new ToolError("INVALID_ARGUMENT", "Only head can be WORKTREE.", undefined, { path: ["base"] });
       const id = artifactId(a, studio.replan());
-      const [base, head] = await Promise.all([resolveRef(a.base), resolveRef(a.head)]);
+      const [base, head] = await Promise.all([resolveRef(a.base, rootOf(id)), resolveRef(a.head, rootOf(id))]);
       const until = Date.now() + ms;
       for (;;) {
         const r = await call<CompareResponse & { error?: { message?: string; details?: { findings?: unknown } } }>("GET", `${api(id)}/compare`, { base: base.sha!, head: head.sha ?? WORKTREE, ...(a.page ? { page: a.page } : {}) });
@@ -516,6 +521,9 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const s = await side(a);
       if (a.frame) frameOf(s, a.frame);
       const base = a.compareBase ? (await commitOf(a.compareBase)).sha : undefined;
+      // A link another laptop opens must point at a commit GitHub has; a local-only folder (no origin) is not held to this.
+      const at = rootOf(s.m!.art.id);
+      for (const sha of [s.sha, base]) if (sha && (await onOrigin(await git(at), sha)) === "no") throw new ToolError("NOT_PUSHED", `Commit ${sha.slice(0, 7)} is not on GitHub yet, so the link would not open on another laptop.`, "Wait for the push (the badge on My canvases shows queued or rejected), then ask again.");
       const art = encodeURIComponent(s.m!.art.id);
       let url = `${origin()}/local/a/${art}/${base ? `compare/${base}...${s.sha}` : `c/${s.sha}`}${a.frame ? `/f/${encodeURIComponent(a.frame)}` : ""}`;
       const q = new URLSearchParams({ ...(a.page ? { page: a.page } : {}), ...(a.comment ? { comment: a.comment } : {}) }).toString();

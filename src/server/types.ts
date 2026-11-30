@@ -132,7 +132,7 @@ export type ServerEvent =
   /** An approval, a change request or a comment changed the review state of an artifact at a commit. */
   | { type: "review"; artifact: string; sha: string; status: ReviewStatus }
   /** The folder's git HEAD moved to a commit the viewer has not shown yet. */
-  | { type: "commit"; sha: string }
+  | { type: "commit"; sha: string; root?: string }
   | { type: "frame"; artifact: string; page: string; frameId: string; render: RenderInfo };
 
 export interface SearchHit {

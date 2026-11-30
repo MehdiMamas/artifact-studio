@@ -20,6 +20,8 @@ export interface Local {
   owner: string;
   repo: string;
   repoId: number;
+  /** `studio serve`: the folder is a hub of canvas repositories (#59). */
+  hub?: boolean;
 }
 
 /** `commit` reads the canvas as it was at that commit (read-only); without it, the working tree. */

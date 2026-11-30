@@ -10,8 +10,8 @@ import type { ReviewStatus, ServerEvent } from "./types.ts";
 type Hashes = (sha: string, artifactId: string, onlyPage?: string) => Promise<{ hashes: Map<string, string | null>; queued: number; pages: string[] }>;
 interface Helpers {
   hashesAt: Hashes;
-  refOf: (ref: string, allowWork: boolean) => Promise<{ info: { sha: string; short: string } }>;
-  root: () => Promise<string>;
+  refOf: (ref: string, allowWork: boolean, artifactId?: string) => Promise<{ info: { sha: string; short: string } }>;
+  root: (artifactId?: string) => Promise<string>;
 }
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -84,8 +84,8 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
 
   /** The review state at `ref`: the newest review made at or before it; an approval is stale when frames now have other images. */
   const statusAt = async (artifact: string, ref: string) => {
-    const spec = await h.refOf(ref, false);
-    const g = await h.root();
+    const spec = await h.refOf(ref, false, artifact);
+    const g = await h.root(artifact);
     let last: ReviewRow | undefined;
     for (const r of reviewsOf(artifact)) {
       if (await within(r.sha, spec.info.sha, g)) {
@@ -131,8 +131,8 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
     { schema: { params: c.params({ artifact: c.str() }), querystring: { type: "object", properties: { ref: q, frame: c.str(), page: c.str(), state: { enum: ["open", "resolved", "all"] } } } } },
     guard(async (req) => {
       if (!c.artifactOf(req.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
-      const g = await h.root();
-      const at = (await h.refOf(req.query.ref ?? "HEAD", false)).info;
+      const g = await h.root(req.params.artifact);
+      const at = (await h.refOf(req.query.ref ?? "HEAD", false, req.params.artifact)).info;
       const { state = "all" } = req.query;
       const rows = commentRows(req.params.artifact);
       const seen = new Map<string, boolean>();
@@ -221,7 +221,7 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
       const was = row.resolvedAt === null ? "open" : "resolved";
       if (req.body.expectedState && req.body.expectedState !== was) throw stop("CONFLICT", `The comment is already ${was}.`, { hint: "Reload the comments and try again.", details: { state: was } });
       // The sha it was resolved at is where the work is now (HEAD, or the commit the page asked for), not the commit the comment was made on.
-      const at = req.body.sha ?? (req.body.state === "resolved" && !c.hosted ? (await h.refOf("HEAD", false)).info.sha : row.sha);
+      const at = req.body.sha ?? (req.body.state === "resolved" && !c.hosted ? (await h.refOf("HEAD", false, row.artifactId)).info.sha : row.sha);
       if (req.body.state === "resolved") db.prepare("UPDATE comments SET resolvedAt = ?, resolvedBy = ?, resolvedSha = ? WHERE id = ?").run(now(), me(req), at, row.id);
       else db.prepare("UPDATE comments SET resolvedAt = NULL, resolvedBy = NULL, resolvedSha = NULL WHERE id = ?").run(row.id);
       void announce(row.artifactId, at);
@@ -286,16 +286,22 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
 
   // commit.new: the folder's git HEAD moved (a commit, a pull, a checkout). The first look only records HEAD. Hosted mode has no git.
   if (c.hosted) return () => {};
-  let head: string | undefined;
+  const heads = new Map<string, string>(); // one head per git root: each canvas is its own repository
   let busy = false;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
-      const g = await gitRoot(c.dir);
-      const sha = g ? (await resolveCommit(g, "HEAD"))?.sha : undefined;
-      if (sha && head && sha !== head) emit({ type: "commit", sha });
-      if (sha) head = sha;
+      const roots = new Set(c.replan().manifests.map((m) => m.root));
+      if (!roots.size) roots.add(c.dir);
+      for (const dir of roots) {
+        const g = await gitRoot(dir);
+        const sha = g ? (await resolveCommit(g, "HEAD"))?.sha : undefined;
+        if (!g || !sha) continue;
+        const prev = heads.get(g);
+        if (prev && sha !== prev) emit({ type: "commit", sha, root: g });
+        heads.set(g, sha);
+      }
     } catch {
       /* git busy or the folder is mid-checkout: look again next time */
     } finally {

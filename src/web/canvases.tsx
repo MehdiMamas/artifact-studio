@@ -1,0 +1,194 @@
+// My canvases (#59): the home screen of a hub of canvas repositories, and the first-run checks that stand in front of it.
+import { useCallback, useEffect, useState } from "react";
+import type { Check } from "../core/git/repo.ts";
+import type { CanvasRow, CanvasesResponse } from "../server/canvases.ts";
+import { json } from "./api.ts";
+
+const post = <T,>(url: string, body: unknown) => json<T>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const ago = (iso: string) => {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (!Number.isFinite(s)) return "";
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+};
+
+const TITLE: Record<Check["id"], [string, string]> = {
+  git: ["git is new enough", "git 2.25 or newer is needed for blobless clones."],
+  gh: ["gh is installed", "The GitHub CLI (gh) is not installed. Studio uses its login to list your canvases and to create repos."],
+  auth: ["gh is signed in with repo scope", "gh is not signed in with the repo scope."],
+  helper: ["git can push over HTTPS", "git does not yet use your gh login to push."],
+};
+
+export function Checks({ checks, onRecheck, busy }: { checks: Check[]; onRecheck: () => void; busy: boolean }) {
+  const bad = checks.find((c) => !c.ok);
+  return (
+    <main className="home" aria-label="Set up this laptop">
+      <h1>Set up this laptop</h1>
+      <ol className="list">
+        {checks.map((c) => (
+          <li key={c.id}>
+            <span>{TITLE[c.id][0]}</span>
+            <span className={c.ok ? "muted" : "err"}>{c.ok ? "ok" : c === bad ? "fix" : "next"}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="muted">Studio checks these on first start and at every start after. It never installs or signs in for you; it shows the command.</p>
+      {bad && (
+        <section>
+          <h2>{TITLE[bad.id][1]}</h2>
+          {bad.found && <pre>{bad.found}</pre>}
+          {bad.fix.map((f) => <p key={f}><code>{f}</code></p>)}
+          <p className="muted">Then press Re-check.</p>
+        </section>
+      )}
+      <p><button type="button" onClick={onRecheck} disabled={busy}>Re-check</button></p>
+    </main>
+  );
+}
+
+function Row({ c, me, onOpen, onRelink, busy }: { c: CanvasRow; me: string; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; busy: boolean }) {
+  const href = `/?${new URLSearchParams({ artifact: c.folder })}`;
+  return (
+    <li>
+      <div>
+        <div>
+          {c.repo ? c.repo.replace("/", " / ") : c.name} <span className="muted">{c.private ? "Private" : "Public"}</span>
+          {!c.local && <span className="muted"> · not on this machine</span>}
+          {c.remoteMissing && <b className="err"> · remote missing</b>}
+          {c.noOrigin && <b className="err"> · no GitHub repo</b>}
+          {c.push === "queued" && <span className="muted"> · queued ({c.ahead})</span>}
+          {c.push === "rejected" && <b className="err"> · rejected ({c.ahead})</b>}
+          {!c.push && c.ahead > 0 && <span className="muted"> · ahead {c.ahead}</span>}
+          {c.openComments > 0 && <span className="muted"> · {c.openComments} open comment{c.openComments === 1 ? "" : "s"}</span>}
+        </div>
+        <div className="muted">{c.newestTag.replace(/^.*\//, "")} {c.lastCommit ? ago(c.lastCommit) : ""}{c.mine || !me ? "" : ""}</div>
+      </div>
+      {c.remoteMissing || c.noOrigin ? (
+        <button type="button" onClick={() => onRelink(c)}>Re-link</button>
+      ) : c.local ? (
+        <a className="btn" href={href}>Open</a>
+      ) : (
+        <button type="button" disabled={busy} onClick={() => onOpen(c)}>{busy ? "Cloning…" : "Open"}</button>
+      )}
+    </li>
+  );
+}
+
+export function MyCanvases() {
+  const [data, setData] = useState<CanvasesResponse>();
+  const [checks, setChecks] = useState<Check[]>();
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState<"mine" | "shared">("mine");
+  const [q, setQ] = useState("");
+  const [opening, setOpening] = useState("");
+  const [relink, setRelink] = useState<CanvasRow>();
+  const [target, setTarget] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async (fresh = false) => {
+    try {
+      const cs = await json<Check[]>("/api/checks");
+      setChecks(cs);
+      if (cs.some((c) => !c.ok)) return;
+      setData(await json<CanvasesResponse>(`/api/canvases${fresh ? "?fresh=1" : ""}`));
+      setErr("");
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }, []);
+  useEffect(() => void load(), [load]);
+
+  if (checks?.some((c) => !c.ok)) return <Checks checks={checks} busy={busy} onRecheck={() => { setBusy(true); void load(true).finally(() => setBusy(false)); }} />;
+
+  const open = async (c: CanvasRow) => {
+    setOpening(c.repo);
+    setErr("");
+    try {
+      const { folder } = await post<{ folder: string }>("/api/canvases/open", { repo: c.repo });
+      location.href = `/?${new URLSearchParams({ artifact: folder })}`;
+    } catch (e) {
+      setErr((e as Error).message);
+      setOpening("");
+    }
+  };
+  const create = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      const { folder } = await post<{ folder: string }>("/api/canvases", { name });
+      location.href = `/?${new URLSearchParams({ artifact: folder })}`;
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(false);
+    }
+  };
+  const link = async (create: boolean) => {
+    if (!relink) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await post(`/api/canvases/${encodeURIComponent(relink.folder)}/relink`, create ? { create: true } : { repo: target });
+      setRelink(undefined);
+      await load(true);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  const rows = (data?.canvases ?? []).filter((c) => (tab === "mine" ? c.mine : !c.mine) && (c.repo || c.name).toLowerCase().includes(q.toLowerCase()));
+  const mine = data?.canvases.filter((c) => c.mine).length ?? 0;
+  const shared = (data?.canvases.length ?? 0) - mine;
+  const first = data && data.canvases.length > 0 && data.canvases.every((c) => !c.local);
+
+  return (
+    <main className="home" aria-label="My canvases">
+      <header className="row">
+        <h1>My canvases</h1>
+        {data?.me && <span className="muted">github.com/{data.me}</span>}
+        <button type="button" onClick={() => setCreating(true)}>New canvas</button>
+      </header>
+      {err && <p className="err" role="alert">{err}</p>}
+      {data?.offline && <p className="muted">Offline. Canvases on this laptop open from their copy; the others need a network.</p>}
+      {creating && (
+        <form onSubmit={(e) => { e.preventDefault(); void create(); }}>
+          <h2>New canvas</h2>
+          <p><input aria-label="Canvas name" placeholder="my-project" value={name} onChange={(e) => setName(e.target.value)} pattern="[a-z0-9][a-z0-9-]*" required /></p>
+          <p className="muted">Creates a private GitHub repo called {data?.me}/{name || "<name>"}-canvas with the topic studio-canvas, and a folder in your hub.</p>
+          <button type="submit" disabled={busy}>Create canvas and repo</button> <button type="button" onClick={() => setCreating(false)}>Cancel</button>
+        </form>
+      )}
+      {relink && (
+        <section>
+          <h2>Remote missing: {relink.folder}</h2>
+          <p>{relink.repo ? `GitHub has no repo ${relink.repo}.` : `${relink.folder} has no GitHub repo.`} The local copy and its history are safe. Nothing can be saved to GitHub until you choose.</p>
+          <p><label>Link to another repo <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder={`${data?.me}/${relink.folder}-canvas`} /></label></p>
+          <button type="button" disabled={busy || !target} onClick={() => void link(false)}>Link this repo</button> <button type="button" disabled={busy} onClick={() => void link(true)}>Create it again and push</button> <button type="button" onClick={() => setRelink(undefined)}>Cancel</button>
+        </section>
+      )}
+      {!data && !err && <p className="muted">Loading…</p>}
+      {first && !creating && (
+        <section>
+          <h2>Your hub is empty on this laptop</h2>
+          <p>Signed in with the gh login already on this machine as {data.me}. GitHub holds {data.canvases.length} canvas{data.canvases.length === 1 ? "" : "es"}; nothing is copied until you open one. Opening one clones it with <code>git clone --filter=blob:none</code>: history now, file contents when needed.</p>
+        </section>
+      )}
+      {data && (
+        <>
+          <p>
+            <button type="button" aria-pressed={tab === "mine"} onClick={() => setTab("mine")}>Mine {mine}</button>{" "}
+            <button type="button" aria-pressed={tab === "shared"} onClick={() => setTab("shared")}>Shared with you {shared}</button>{" "}
+            <input type="search" aria-label="Find a canvas" placeholder="Find a canvas…" value={q} onChange={(e) => setQ(e.target.value)} />
+          </p>
+          {rows.length === 0 ? <p className="muted">No canvases here.</p> : (
+            <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
+          )}
+        </>
+      )}
+    </main>
+  );
+}

@@ -5,6 +5,7 @@ import { api, getLocal, json, mergeRenders } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
+import { MyCanvases } from "./canvases.tsx";
 import { Timeline } from "./history.tsx";
 import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview, type PinMark } from "./reviews.tsx";
 import { Boundary, ElementRows, Hl, KeyMap, Preview, SourceTab } from "./inspect.tsx";
@@ -78,10 +79,10 @@ export function App({ repo }: { repo?: Local }) {
         const { artifacts } = await api(l).artifacts();
         setArtifacts(artifacts);
         // ?artifact= names the canvas, so each one in a hub with several has its own link; local mode's bare "/" (the logo) lists them all when there are several; any other link with no artifact, or a folder with one canvas, opens the first canvas.
-        if (!repo && !q0.toString() && artifacts.length > 1) return;
+        if (!repo && !q0.toString() && (artifacts.length > 1 || l.hub)) return;
         // A link to a project that is not here lands on the projects list instead of a different canvas.
         if (!repo && q0.get("artifact") && !artifacts.some((a) => a.id === q0.get("artifact")) && artifacts.length > 1) return location.replace("/");
-        setArtifact(artifacts.find((a) => a.id === q0.get("artifact"))?.id ?? artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
+        setArtifact(artifacts.find((a) => a.id === q0.get("artifact") || a.root === q0.get("artifact"))?.id ?? artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
       })
       .catch((e: Error & { status?: number }) => (e.status === 401 ? location.assign("/") : setError({ title: "The studio server did not answer", text: e.message })));
   }, []);
@@ -336,7 +337,7 @@ export function App({ repo }: { repo?: Local }) {
     </Boundary>
   );
 
-  if (!repo && !q0.toString() && !error && (!artifacts || artifacts.length > 1)) return <Projects local={local} artifacts={artifacts} />;
+  if (!repo && !q0.toString() && !error && (local?.hub || !artifacts || artifacts.length > 1)) return local?.hub ? <MyCanvases /> : <Projects local={local} artifacts={artifacts} />;
 
   return (
     <div className="app">
