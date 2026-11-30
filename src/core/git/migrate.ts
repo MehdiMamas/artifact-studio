@@ -36,18 +36,22 @@ export interface Plan {
 }
 
 const lines = (s: string) => s.split("\n").filter(Boolean);
-const ghUrl = (repo: string) => `https://github.com/${repo}.git`;
+const JUNK = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]); // files the OS makes; they are not uncommitted work
+const ghUrl =(repo: string) => `https://github.com/${repo}.git`;
 
 /** Read-only: `gh repo view`, `git ls-remote` and git reads. Nothing is created and the hub's objects are not touched. */
 export async function plan(hub: string, owner: string, r: Run = run, url = ghUrl): Promise<Plan> {
   const branch = (await r("git", ["rev-parse", "--abbrev-ref", "HEAD"], hub)).trim();
-  const dirty = lines(await r("git", ["status", "--porcelain"], hub)).length;
+  const dirty = lines(await r("git", ["status", "--porcelain"], hub)).filter((l) => !JUNK.has(l.slice(3).split("/").pop()!)).length;
   const rows: PlanRow[] = [];
   for (const e of readdirSync(hub, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!e.isDirectory() || !existsSync(join(hub, e.name, "artifact.json"))) continue;
     const id = e.name;
     const repo = `${owner}/${id}${SUFFIX}`;
-    const view = await r("gh", ["repo", "view", repo, "--json", "name,repositoryTopics"]).then((o) => JSON.parse(o || "{}") as { repositoryTopics?: { name?: string; topic?: { name?: string } }[] }, () => undefined);
+    const view = await r("gh", ["repo", "view", repo, "--json", "name,repositoryTopics"]).then((o) => JSON.parse(o || "{}") as { repositoryTopics?: { name?: string; topic?: { name?: string } }[] }, (e: Error) => {
+      if (/Could not resolve/i.test(e.message)) return undefined; // not found: the repository is to be created
+      throw e; // anything else (sign-in, network) must not look like "missing"
+    });
     const exists = !!view;
     const hasTopic = !!view?.repositoryTopics?.some((t) => (t.name ?? t.topic?.name) === TOPIC);
     const refs = exists ? lines(await r("git", ["ls-remote", url(repo)])).map((l) => l.split(/\s+/)[1]!) : [];
@@ -66,7 +70,8 @@ export async function plan(hub: string, owner: string, r: Run = run, url = ghUrl
     const target = refs.includes("refs/heads/master") && !refs.includes("refs/heads/main") ? "master" : "main";
     const hasMain = refs.includes(`refs/heads/${target}`);
     const bytes = lines(await r("git", ["ls-tree", "-r", "-l", "HEAD", id], hub)).reduce((n, l) => n + (Number(/^\S+ \S+ \S+\s+(\d+)\t/.exec(l)?.[1]) || 0), 0);
-    const skip = !nameOk(id) ? "name is not lowercase letters, digits and dashes" : commits === 0 ? "no commits touch this folder" : exists && hasMain && hasTopic && !missingTags.length ? "already complete on GitHub" : undefined;
+    const heads = refs.filter((f) => f.startsWith("refs/heads/"));
+    const skip = !nameOk(id) ? "name is not lowercase letters, digits and dashes" : heads.length && !heads.some((h) => h === "refs/heads/main" || h === "refs/heads/master") ? `its branch is ${heads[0]!.slice(11)}, not main or master; refused, fix it by hand` : commits === 0 ? "no commits touch this folder" : exists && hasMain && hasTopic && !missingTags.length ? "already complete on GitHub" : undefined;
     rows.push({ id, repo, exists, target, hasMain, hasTopic, commits, tags, missingTags, skippedTags, bytes, ...(skip ? { skip } : {}) });
   }
   return { branch, dirty, rows };
@@ -100,8 +105,10 @@ export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Pr
   if (bad) throw new Error(`refusing to migrate: ${bad}.`);
   const work = mkdtempSync(join(tmpdir(), "studio-migrate-"));
   const clean = () => rmSync(work, { recursive: true, force: true });
-  const onInt = () => (clean(), process.exit(130));
-  process.once("SIGINT", onInt);
+  const sigs = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
+  const onSig = (s: keyof typeof sigs) => () => (clean(), process.exit(sigs[s]));
+  const handlers = (Object.keys(sigs) as (keyof typeof sigs)[]).map((s) => [s, onSig(s)] as const);
+  for (const [s, h] of handlers) process.once(s, h);
   const done: string[] = [];
   const skippedTags: string[] = [];
   let at = "";
@@ -112,20 +119,20 @@ export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Pr
       if (row.skip) continue;
       at = row.repo;
       if (!row.exists) await r("gh", ["repo", "create", row.repo, "--private"]);
-      if (!row.hasTopic) await r("gh", ["repo", "edit", row.repo, "--add-topic", TOPIC]);
       await r("git", ["-C", clone, "subtree", "split", `--prefix=${row.id}`, "-b", `split-${row.id}`]);
       const to = url(row.repo);
-      await r("git", ["-C", clone, "push", to, `split-${row.id}:refs/heads/${row.target}`]);
+      // Skipped when the branch is already there, so a repository missing only tags can still be completed.
+      if (!row.hasMain) await r("git", ["-C", clone, "push", to, `split-${row.id}:refs/heads/${row.target}`]);
+      // The topic comes after a push that worked, so a refused push never tags a repository that is not ours.
+      if (!row.hasTopic) await r("gh", ["repo", "edit", row.repo, "--add-topic", TOPIC]);
       // A tag points at a hub commit; the same split of that commit is its commit in the new repository.
       for (const t of row.missingTags) {
+        let sha = "";
         try {
-          const sha = (await r("git", ["-C", clone, "subtree", "split", `--prefix=${row.id}`, `refs/tags/${t}`])).trim();
-          if (!sha) throw new Error("no commit");
-          await r("git", ["-C", clone, "push", to, `${sha}:refs/tags/${t}`]);
-        } catch (e) {
-          if (/rejected|denied|Could not resolve|unable to access/i.test((e as Error).message)) throw e; // a push problem stops the run; only a tag that cannot be split is left behind
-          skippedTags.push(t);
-        }
+          sha = (await r("git", ["-C", clone, "subtree", "split", `--prefix=${row.id}`, `refs/tags/${t}`])).trim();
+        } catch {}
+        if (sha) await r("git", ["-C", clone, "push", to, `${sha}:refs/tags/${t}`]); // a push error stops the run
+        else skippedTags.push(t);
       }
       done.push(row.repo);
       at = "";
@@ -133,7 +140,7 @@ export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Pr
   } catch (e) {
     throw new Error(`${(e as Error).message.split("\n")[0]}\nfinished: ${done.join(", ") || "none"}\nincomplete: ${at || "none (stopped before the first repository)"}. Run it again to complete it.`);
   } finally {
-    process.off("SIGINT", onInt);
+    for (const [s, h] of handlers) process.off(s, h);
     clean();
   }
   return { done, skippedTags };

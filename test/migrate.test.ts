@@ -45,7 +45,7 @@ function makeHub(branch = "main") {
 function fakeGh(existing: Record<string, string[]> = {}) {
   const repos = new Map(Object.entries(existing));
   const created: string[] = [];
-  const state = { failPush: "" };
+  const state = { failPush: "", failMsg: "remote: denied", viewError: "" };
   const dir = `remote-${++n}`;
   const bare = (repo: string) => join(tmp, dir, `${repo}.git`);
   for (const repo of repos.keys()) execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare(repo)], { env });
@@ -53,12 +53,13 @@ function fakeGh(existing: Record<string, string[]> = {}) {
     if (cmd === "git") {
       if (args.includes("push") && state.failPush && args.at(-1)!.includes(state.failPush)) {
         state.failPush = "";
-        throw new Error("remote: denied");
+        throw new Error(state.failMsg);
       }
       return execFileSync("git", args, { cwd, env }).toString();
     }
     const repo = args[2]!;
     if (args[1] === "view") {
+      if (state.viewError) throw new Error(state.viewError);
       if (!repos.has(repo)) throw new Error("Could not resolve to a Repository");
       return JSON.stringify({ name: repo, repositoryTopics: repos.get(repo)!.map((name) => ({ name })) });
     }
@@ -123,6 +124,54 @@ describe("migrate plan (dry run)", () => {
     expect(refusal(q)).toMatch(/"other"; only main or master/);
     await expect(apply(hub, q, g.r, g.url)).rejects.toThrow(/only main or master/);
     expect(g.created).toEqual([]);
+  });
+});
+
+describe("errors are not mistaken for missing things", () => {
+  it("a tag push that fails with Authentication failed stops the run, is not reported as left behind, and the topic is not set", async () => {
+    const hub = makeHub();
+    const g = fakeGh();
+    const p = await plan(hub, "me", g.r, g.url);
+    g.state.failPush = ":refs/tags/a/v1";
+    g.state.failMsg = "fatal: Authentication failed for 'https://github.com/me/a-canvas.git'";
+    await expect(apply(hub, p, g.r, g.url)).rejects.toThrow(/Authentication failed[\s\S]*incomplete: me\/a-canvas/);
+  });
+
+  it("a refused branch push never sets the topic", async () => {
+    const hub = makeHub();
+    const g = fakeGh();
+    const p = await plan(hub, "me", g.r, g.url);
+    g.state.failPush = "refs/heads/main";
+    await expect(apply(hub, p, g.r, g.url)).rejects.toThrow(/denied/);
+    expect(g.repos.get("me/a-canvas")).toEqual([]);
+  });
+
+  it("gh repo view failing for any reason but not-found stops the plan", async () => {
+    const g = fakeGh();
+    g.state.viewError = "HTTP 401: Bad credentials";
+    await expect(plan(makeHub(), "me", g.r, g.url)).rejects.toThrow(/Bad credentials/);
+  });
+
+  it("an existing repo whose branch is neither main nor master is refused", async () => {
+    const hub = makeHub();
+    const g = fakeGh({ "me/a-canvas": [] });
+    const seed = join(tmp, `seed-${++n}`);
+    mkdirSync(seed);
+    git(seed, "init", "-q", "-b", "dev");
+    git(seed, "commit", "-q", "--allow-empty", "-m", "old");
+    git(seed, "push", "-q", g.url("me/a-canvas"), "dev");
+    const p = await plan(hub, "me", g.r, g.url);
+    expect(p.rows[0]!.skip).toMatch(/its branch is dev, not main or master; refused/);
+    const res = await apply(hub, p, g.r, g.url);
+    expect(res.done).toEqual(["me/b-canvas"]);
+    expect(git(g.url("me/a-canvas"), "branch", "-a").trim()).toBe("dev");
+  });
+
+  it("OS junk files do not make the hub dirty", async () => {
+    const hub = makeHub();
+    const g = fakeGh();
+    for (const f of [".DS_Store", "a/.DS_Store", "Thumbs.db", "desktop.ini"]) writeFileSync(join(hub, f), "");
+    expect((await plan(hub, "me", g.r, g.url)).dirty).toBe(0);
   });
 });
 
