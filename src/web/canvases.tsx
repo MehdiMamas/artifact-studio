@@ -49,7 +49,7 @@ export function Checks({ checks, onRecheck, busy }: { checks: Check[]; onRecheck
   );
 }
 
-function Row({ c, me, onOpen, onRelink, busy }: { c: CanvasRow; me: string; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; busy: boolean }) {
+function Row({ c, me, onOpen, onRelink, onSync, busy, syncing }: { c: CanvasRow; me: string; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; onSync: (c: CanvasRow) => void; busy: boolean; syncing: boolean }) {
   const href = `/?${new URLSearchParams({ artifact: c.folder })}`;
   return (
     <li>
@@ -62,14 +62,20 @@ function Row({ c, me, onOpen, onRelink, busy }: { c: CanvasRow; me: string; onOp
           {c.push === "queued" && <span className="muted"> · queued ({c.ahead})</span>}
           {c.push === "rejected" && <b className="err"> · rejected ({c.ahead})</b>}
           {!c.push && c.ahead > 0 && <span className="muted"> · ahead {c.ahead}</span>}
+          {c.behind > 0 && !c.diverged && <span className="muted"> · behind {c.behind}</span>}
+          {c.diverged && <b className="err"> · Diverged (ahead {c.ahead}, behind {c.behind})</b>}
           {c.openComments > 0 && <span className="muted"> · {c.openComments} open comment{c.openComments === 1 ? "" : "s"}</span>}
         </div>
+        {c.sync && <div className={c.sync.result === "conflict" || c.sync.result === "failed" ? "err" : "muted"} role="status">{c.sync.message}</div>}
         <div className="muted">{c.newestTag.replace(/^.*\//, "")} {c.lastCommit ? ago(c.lastCommit) : ""}{c.mine || !me ? "" : ""}</div>
       </div>
       {c.remoteMissing || c.noOrigin ? (
         <button type="button" onClick={() => onRelink(c)}>Re-link</button>
       ) : c.local ? (
-        <a className="btn" href={href}>Open</a>
+        <span>
+          {c.behind > 0 && <button type="button" disabled={syncing} onClick={() => onSync(c)}>{syncing ? "Syncing…" : "Sync"}</button>}{" "}
+          <a className="btn" href={href}>Open</a>
+        </span>
       ) : (
         <button type="button" disabled={busy} onClick={() => onOpen(c)}>{busy ? "Cloning…" : "Open"}</button>
       )}
@@ -89,6 +95,7 @@ export function MyCanvases() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState("");
 
   const load = useCallback(async (fresh = false) => {
     try {
@@ -115,6 +122,18 @@ export function MyCanvases() {
       setErr((e as Error).message);
       setOpening("");
     }
+  };
+  const sync = async (c: CanvasRow) => {
+    setSyncing(c.folder);
+    setErr("");
+    try {
+      const out = await post<{ result: string }>(`/api/canvases/${encodeURIComponent(c.folder)}/sync`, {});
+      if (out.result === "detached") setErr(`${c.folder} is not on a branch (detached HEAD), so there is nothing to sync. Check out its branch first.`);
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setSyncing("");
   };
   const create = async () => {
     setBusy(true);
@@ -186,7 +205,7 @@ export function MyCanvases() {
             <input type="search" aria-label="Find a canvas" placeholder="Find a canvas…" value={q} onChange={(e) => setQ(e.target.value)} />
           </p>
           {rows.length === 0 ? <p className="muted">No canvases here.</p> : (
-            <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
+            <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} syncing={syncing === c.folder} onSync={sync} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
           )}
         </>
       )}

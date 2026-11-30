@@ -53,6 +53,7 @@ const stub: Run = async (cmd, args, cwd) => {
     }
     return "";
   }
+  if (args[0] === "fetch") return ""; // the poller's fetch has its own tests (sync.test.ts); here it must not reach the real github.com
   const a = args.filter((x) => x !== "--filter=blob:none").map((x) => x.replace(/^https:\/\/github\.com\/(.+)\.git$/, join(tmp, "remotes", "$1.git")));
   return (await exec("git", a, { cwd, env })).stdout;
 };
