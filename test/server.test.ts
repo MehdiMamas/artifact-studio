@@ -35,6 +35,12 @@ describe("local server", () => {
     expect((await get(`${A}/snapshot?page=v1`)).json<SnapshotResponse>().frames).toHaveLength(1);
   });
 
+  it("a permanent link names its artifact, so a hub with several canvases opens the right one", async () => {
+    const r = await get(`/local/a/shop-blueprint/c/${"a".repeat(40)}?page=v1`);
+    expect(r.statusCode).toBe(302);
+    expect(new URLSearchParams(r.headers.location!.split("?")[1]).get("artifact")).toBe("shop-blueprint");
+  });
+
   it("answers 404 for another repository, artifact, page, frame or ref", async () => {
     for (const url of ["/api/repos/other/shop/artifacts", "/api/repos/local/nope/artifacts", `${R}/artifacts/x/snapshot`, `${A}/snapshot?page=zz`, `${A}/snapshot?ref=main`, `${A}/frames/zz`])
       expect((await get(url)).statusCode, url).toBe(404);

@@ -70,7 +70,8 @@ export function App({ repo }: { repo?: Local }) {
         void json<Health>("/healthz").then(setHealth, () => {});
         const { artifacts } = await api(l).artifacts();
         setArtifacts(artifacts);
-        setArtifact(artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
+        // ?artifact= names the canvas, so each one in a hub with several has its own link.
+        setArtifact(artifacts.find((a) => a.id === q0.get("artifact"))?.id ?? artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
       })
       .catch((e: Error & { status?: number }) => (e.status === 401 ? location.assign("/") : setError({ title: "The studio server did not answer", text: e.message })));
   }, []);
@@ -166,7 +167,7 @@ export function App({ repo }: { repo?: Local }) {
   }, [client, snap, sel?.id, !!mode, png]);
 
   useEffect(() => {
-    if (snap) setQuery({ page: snap.page.id, sel: selected, mode, section, q: q.trim() || null });
+    if (snap) setQuery({ artifact: snap.artifact.id, page: snap.page.id, sel: selected, mode, section, q: q.trim() || null });
   }, [snap, selected, mode, section, q]);
 
   const onVisible = (ids: string[]) => {

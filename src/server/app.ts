@@ -498,7 +498,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     const m = /^(?:c\/([0-9a-f]{40})|compare\/([0-9a-f]{40}|none)\.\.\.([0-9a-f]{40}))(?:\/f\/([^/]{1,200}))?$/.exec(req.params["*"]);
     if (!m) return sendError(reply, "NOT_FOUND", "No such link.");
     const [, sha, a, b, frame] = m;
-    const q = new URLSearchParams({ ...(req.query.page ? { page: req.query.page } : {}), compare: "1", a: a ?? "none", b: (b ?? sha)!, ...(frame ? { frame } : {}) });
+    const q = new URLSearchParams({ artifact: req.params.artifact, ...(req.query.page ? { page: req.query.page } : {}), compare: "1", a: a ?? "none", b: (b ?? sha)!, ...(frame ? { frame } : {}) });
     return reply.redirect(`/?${q}`);
   });
 
