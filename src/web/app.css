@@ -47,6 +47,9 @@ select.pick { appearance: auto; }
 .pin.done { background: var(--muted); }
 .pin.new { outline: 2px solid var(--surface); }
 .cv canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* Keyboard twin of the link pills: off screen until a button in it has focus. */
+.arrowlinks { position: absolute; left: -9999px; top: 12px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 13px; }
+.arrowlinks:focus-within { left: 12px; z-index: 5; }
 /* No will-change: with it the browser keeps the layer's first raster and stretches it, so frames blur after a zoom. */
 .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fr { position: absolute; background: var(--surface) center / 100% 100% no-repeat; border: calc(1px / var(--z)) solid var(--border); }

@@ -1,3 +1,4 @@
+import type { LinkRow } from "../core/render/links.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { ArtifactRow, FrameDetail, FrameRow, Health, RenderInfo, SearchResponse, SnapshotResponse } from "../server/types.ts";
@@ -60,6 +61,12 @@ export function App({ repo }: { repo?: Local }) {
   const [bump, setBump] = useState(0);
   const [dlg, setDlg] = useState(false);
   // Review pins: the frame being pinned (a draft with no element open), the point just clicked, and the pins of the frame's comments.
+  // Link arrows (#57): off by default on a phone; the choice is kept per browser.
+  const [arrowsOn, setArrowsOn] = useState(() => {
+    try { const v = localStorage.getItem("studio.arrows"); if (v) return v === "on"; } catch { /* storage blocked */ }
+    return window.innerWidth >= 768;
+  });
+  const [links, setLinks] = useState<LinkRow[]>([]);
   const [pinning, setPinning] = useState<string | null>(null);
   const [pinAt, setPinAt] = useState<{ frame: string; x: number; y: number } | null>(null);
   const [pinMarks, setPinMarks] = useState<PinMark[]>([]);
@@ -181,6 +188,16 @@ export function App({ repo }: { repo?: Local }) {
       clearInterval(flush);
     };
   }, [client, snap]);
+
+  // The page's links are read again when the page changes and when a render run ends (new snapshots hold new links).
+  useEffect(() => {
+    if (!client || !snap || progress.total > 0) return;
+    let live = true;
+    // All pages: every page's links, with the source frame named as the canvas names it (`page/frameId`).
+    const pages = isAll ? snap.page.sections.map((x) => x.id) : [snap.page.id];
+    void Promise.all(pages.map((p) => client.links(snap.artifact.id, p).then((r) => (isAll ? r.links.map((l) => ({ ...l, from: allId(p, l.from) })) : r.links), (): LinkRow[] => []))).then((r) => live && setLinks(r.flat()));
+    return () => { live = false; };
+  }, [client, snap, progress.total, isAll]);
 
   // A commit's frames still rendering: ask again until they are in (the render events name the working tree's frames only).
   useEffect(() => {
@@ -366,6 +383,7 @@ export function App({ repo }: { repo?: Local }) {
         {health && (health.disk.state === "low" || health.disk.state === "full") && <span className="chip err" role="status" title={health.disk.used === undefined ? undefined : `${Math.round(health.disk.used * 100)}% of the disk is used`}>Storage is nearly full</span>}
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{all.length} frames</span>
+        <button className="btn" aria-pressed={arrowsOn} title="Show link arrows between frames" onClick={() => { setArrowsOn(!arrowsOn); try { localStorage.setItem("studio.arrows", arrowsOn ? "off" : "on"); } catch { /* storage blocked */ } }}>Link arrows</button>
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
         <button className="btn" disabled={!selected} title={selected ? "Play from the selected frame (P)" : "Select a frame to play"} onClick={() => selected && open(selected, "play")}>Play</button>
         <button className="btn p" disabled={!snap || isAll} title={isAll ? "Compare works on one page. Pick a page in the page select." : undefined} onClick={() => { setSelected(null); setCmp(true); }}>Compare</button>
@@ -411,7 +429,7 @@ export function App({ repo }: { repo?: Local }) {
             />
           </Boundary>
           <Boundary className="cv">
-            <Canvas bands={isAll ? bands.filter((b) => !section || b.page === section) : undefined} onBand={setPage} frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} marks={marks} keys={!mode && !help} pins={{ marks: pinMarks, pinning, at: pinAt, onPlace: (frame, x, y) => setPinAt({ frame, x, y }) }} live={sel && fsnap?.id === sel.id ? { snap: fsnap.s, el, onEl: (i) => { setEl(i); if (i !== null) setTab("Inspect"); }, onLink: (t) => follow(t, null) } : undefined} />
+            <Canvas bands={isAll ? bands.filter((b) => !section || b.page === section) : undefined} onBand={setPage} frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} marks={marks} keys={!mode && !help} pins={{ marks: pinMarks, pinning, at: pinAt, onPlace: (frame, x, y) => setPinAt({ frame, x, y }) }} arrows={arrowsOn && links.length ? { rows: links, id: (p, f) => (isAll ? allId(p, f) : p === snap.page.id ? f : undefined), onFollow: (t) => follow(t, null) } : undefined} live={sel && fsnap?.id === sel.id ? { snap: fsnap.s, el, onEl: (i) => { setEl(i); if (i !== null) setTab("Inspect"); }, onLink: (t) => follow(t, null) } : undefined} />
           </Boundary>
           {section && (
             <div className="secbar" role="status">

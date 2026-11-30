@@ -138,7 +138,7 @@ function mdScan(text: string): Ref[] {
 export function scanFrame(opts: {
   root: string; // artifact root
   file: string; // absolute frame file
-  frameFiles: Set<string>; // absolute paths of all frames on the page
+  frameFiles: Set<string>; // absolute paths of every frame of the artifact (links may cross pages)
 }): Hit[] {
   const { root, file, frameFiles } = opts;
   const hits: Hit[] = [];
@@ -192,7 +192,7 @@ export function scanFrame(opts: {
       return hit("V016", `"${u}" points to a file that does not exist; add the file or fix the path.`);
     if (!realInside(root, target)) return hit("V014", `Path "${u}" resolves outside the artifact root through a link; keep files inside it.`);
     if (r.link) {
-      if (!frameFiles.has(target)) hit("V016", `Link "${u}" is not a frame of this page; add a frame for it or fix the link.`);
+      if (!frameFiles.has(target)) hit("V016", `Link "${u}" is not a frame of this artifact; add a frame for it or fix the link.`);
       return;
     }
     if (assets.has(target)) return;

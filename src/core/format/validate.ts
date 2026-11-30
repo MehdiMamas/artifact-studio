@@ -147,6 +147,7 @@ function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: 
     seenIds.add(a.data.id);
   }
 
+  const framesOf = new Map<Loaded, Set<string>>();
   for (const a of loaded) {
     const seenPages = new Set<string>();
     for (const pid of a.data.pages) {
@@ -157,6 +158,24 @@ function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: 
       seenPages.add(pid);
       validatePage(a, pid);
     }
+  }
+
+  // Every frame file of every page of the artifact: a link may open a frame of another page (#57). A page that cannot be read adds none; its own check reports it.
+  function artifactFrames(a: Loaded): Set<string> {
+    let out = framesOf.get(a);
+    if (!out) {
+      out = new Set();
+      for (const pid of a.data.pages) {
+        const dir = join(a.root, "pages", pid);
+        try {
+          for (const f of (JSON.parse(readFileSync(join(dir, "page.json"), "utf8")) as Page).frames ?? []) if (typeof f?.src === "string") out.add(resolve(dir, f.src));
+        } catch {
+          /* unreadable page.json */
+        }
+      }
+      framesOf.set(a, out);
+    }
+    return out;
   }
 
   function validatePage(a: Loaded, pid: string) {
@@ -194,6 +213,7 @@ function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: 
 
     const abs = (f: Frame) => resolve(pageDir, f.src);
     const frameFiles = new Set(page.frames.map(abs));
+    const linkable = artifactFrames(a);
     const bySrc = new Map<string, Frame[]>();
     for (const f of page.frames) bySrc.set(abs(f), [...(bySrc.get(abs(f)) ?? []), f]);
     const usedSections = new Set<string>();
@@ -230,7 +250,7 @@ function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: 
         err("V017", `Frame source is over 2 MB; split it or shrink it.`);
         continue;
       }
-      for (const h of scanFrame({ root: a.root, file, frameFiles })) err(h.code, h.message, h.line);
+      for (const h of scanFrame({ root: a.root, file, frameFiles: linkable })) err(h.code, h.message, h.line);
     }
 
     // V008: file under frames/ that no frame references.

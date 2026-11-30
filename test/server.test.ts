@@ -126,6 +126,10 @@ describe("local server", () => {
     expect((await get(`/img/1/${png}?w=5`)).statusCode).toBe(400);
     const detail = (await get(`${A}/frames/cart`)).json<FrameDetail>();
     expect(detail.render.status).toBe("ok");
+    // The page's links (#57): cart's one link is to cart-empty, on the same page.
+    const links = (await get(`${A}/pages/v2/links`)).json<{ links: { from: string; to: string; kind: string }[] }>().links;
+    expect(links.map((l) => [l.from, l.to, l.kind])).toEqual([["cart", "cart-empty", "frame"]]);
+    expect((await get(`${A}/pages/zz/links`)).statusCode).toBe(404);
     // Asking again finds it cached instead of queueing a second render.
     const again = await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart"] } });
     expect(again.json()).toEqual({ queued: 0, cached: 1 });
@@ -134,6 +138,30 @@ describe("local server", () => {
     expect((await get(`${A}/snapshot`)).json<SnapshotResponse>().frames.find((f) => f.id === "cart")?.render.status).toBe("queued");
     const stale = await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart"] } });
     expect(stale.json()).toEqual({ queued: 1, cached: 0 });
+  }, 60_000);
+
+  it("the links route names a link to another page's frame, and answers 404 for an unknown artifact", async () => {
+    const d = join(tmp, "cross");
+    cpSync("test/fixtures/valid", d, { recursive: true });
+    const page = join(d, "pages", "v1", "page.json");
+    writeFileSync(page, readFileSync(page, "utf8").replace("]\n}", `, { "id": "x", "title": "X", "src": "frames/x.html", "x": 1000, "y": 0, "w": 400, "h": 300 }]\n}`));
+    writeFileSync(join(d, "pages", "v1", "frames", "x.html"), "<!doctype html><title>X</title><p>x</p>");
+    const empty = join(d, "pages", "v2", "frames", "cart-empty.html");
+    writeFileSync(empty, readFileSync(empty, "utf8").replace("</main>", '<a href="../../v1/frames/x.html">elsewhere</a></main>'));
+    const s2 = await buildApp({ dir: d, data: join(tmp, "data2") });
+    try {
+      const B = "/api/repos/local/cross/artifacts/shop-blueprint";
+      await s2.app.inject({ method: "POST", url: `${B}/render`, headers: host, payload: { frames: ["cart-empty"] } });
+      let rows: { from: string; to: string; page: string; kind: string }[] = [];
+      for (let i = 0; i < 300 && !rows.length; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        rows = (await s2.app.inject({ method: "GET", url: `${B}/pages/v2/links`, headers: host })).json<{ links: typeof rows }>().links;
+      }
+      expect(rows.map((l) => [l.from, l.page, l.to, l.kind])).toContainEqual(["cart-empty", "v1", "x", "page"]);
+      expect((await s2.app.inject({ method: "GET", url: "/api/repos/local/cross/artifacts/nope/pages/v2/links", headers: host })).statusCode).toBe(404);
+    } finally {
+      await s2.close();
+    }
   }, 60_000);
 
   it("sees a same-size edit that only changes the file's mtime", async () => {
