@@ -51,6 +51,10 @@ select.pick { appearance: auto; }
 .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fr { position: absolute; background: var(--surface) center / 100% 100% no-repeat; border: calc(1px / var(--z)) solid var(--border); }
 /* Only on an image made at the exact on-screen width (Canvas.tsx): pixel for pixel, no blur from a fractional position. */
+.band { position: absolute; display: flex; align-items: center; background: var(--accent); color: #fff; border-radius: calc(6px / var(--z)); cursor: pointer; }
+/* The label keeps a readable size when the stack is zoomed out, but never taller than its band (28px x 10 in a 360 band), so it does not run over frames. */
+.band span { display: flex; align-items: baseline; gap: 12px; padding-left: 24px; font: 600 28px/1 var(--font-body); white-space: nowrap; transform: scale(min(10, max(1, calc(0.5 / var(--z))))); transform-origin: 0 50%; }
+.band i { font: 500 .7em/1 var(--font-mono); font-style: normal; }
 .fr.px { image-rendering: pixelated; }
 .fr.wait { background-color: var(--line); }
 .fr.bad { background-color: var(--error-bg); border-color: var(--error); }
