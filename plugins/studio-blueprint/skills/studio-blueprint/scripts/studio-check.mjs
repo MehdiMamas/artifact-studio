@@ -24,6 +24,7 @@
 // Diagrams follow the owner's A2E style (c23): a flow frame has swimlanes, numbered steps, a red failure branch, a legend
 // and note cards; the cover is a "Start here" sitemap linking every screen; a product has an edge-case evidence table.
 // Screen sizes (c25, #2032): Phone 414x896 and Desktop 1920x920 presets (PRESETS), each screen in both, slash titles, one diagram width per page, a components page.
+// With --base <ref>, c25 judges only frames added or changed since that ref (frame file or its page.json entry); without it, every frame.
 // Palette (c24): the design page names where its colours and type come from (data-palette-source); a canvas about a product
 // uses that product's own palette, so every colour on its diagram, cover and other frames is one of the token values.
 // App screens are rebuilt markup, never a screenshot: an <img> wider than 320px fails in a screen (c20), and so does an
@@ -563,6 +564,22 @@ export function check(rootDir, opts = {}) {
   }
   // c25 screen sizes, names, pairs, diagram widths, components (#2032). Screen frame title: `Journey / Screen / State / Device`.
   if (studio) {
+    // With --base, c25 judges only frames added or changed since that ref (file or page.json entry), so a small fix on an old canvas does not fail for the whole backlog.
+    const git = opts.gitRunner || ((args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
+    let prefix = null;
+    if (opts.base) { try { prefix = git(['-C', String(rootDir), 'rev-parse', '--show-prefix']).trim(); git(['-C', String(rootDir), 'rev-parse', '--verify', '--quiet', `${opts.base}^{commit}`]); } catch { prefix = null; } }
+    const pageJson = new Map();
+    const changed = (b) => {
+      if (prefix === null) return true;
+      try {
+        if (!pageJson.has(b.pageId)) pageJson.set(b.pageId, JSON.parse(git(['-C', String(rootDir), 'show', `${opts.base}:${prefix}pages/${b.pageId}/page.json`])).frames || []);
+        const oe = pageJson.get(b.pageId).find((f) => f.id === b.entry.id);
+        const { is_interactive, ...cur } = b.entry; // is_interactive is added by the loader, not in page.json
+        if (!oe || JSON.stringify(oe) !== JSON.stringify(cur)) return true;
+        return git(['-C', String(rootDir), 'show', `${opts.base}:${prefix}${b.path}`]).trim() !== readFileSync(join(rootDir, ...b.path.split('/')), 'utf8').trim();
+      } catch { return true; }
+    };
+    const chg = new Map(curBoards.map((b) => [b, changed(b)]));
     const declared = {}; // other devices: a design-page element data-device="Name" data-viewport="WxH" data-source="https://..."
     for (const b of curBoards) for (const t of b.tags) {
       const m = /^(\d+)x(\d+)$/i.exec((t.attrs['data-viewport'] || '').trim());
@@ -571,29 +588,32 @@ export function check(rootDir, opts = {}) {
     const groups = new Map();
     for (const b of screens) {
       const w = whereOf(b);
+      const mine = chg.get(b);
       const title = String(b.entry.title ?? '');
       const parts = title.split(' / ').map((x) => x.trim());
-      if (parts.length !== 4 || parts.some((x) => !x)) fail('c25', w, `screen frame title ${JSON.stringify(title)} is not in the form "Journey / Screen / State / Device", e.g. "Sign in / Login / Error / Phone".`);
-      else if (/\d{3,4}\s*[x×]\s*\d{3,4}|\d\s*px\b/i.test(title)) fail('c25', w, 'a screen frame title names pixels. The device name (Phone, Desktop) is enough; sizes live on the design page.');
+      if (parts.length !== 4 || parts.some((x) => !x)) mine && fail('c25', w, `screen frame title ${JSON.stringify(title)} is not in the form "Journey / Screen / State / Device", e.g. "Sign in / Login / Error / Phone".`);
+      else if (/\d{3,4}\s*[x×]\s*\d{3,4}|\d\s*px\b/i.test(title)) mine && fail('c25', w, 'a screen frame title names pixels. The device name (Phone, Desktop) is enough; sizes live on the design page.');
       // a title that is not in slash form still gets its size and pair checked: device from the title word, else from the exact size
       const named = parts.length === 4 ? parts[3] : /\bphone\b/i.test(title) ? 'Phone' : /\bdesktop\b/i.test(title) ? 'Desktop' : Object.keys(PRESETS).find((k) => PRESETS[k].w === b.entry.w && PRESETS[k].h === b.entry.h);
       const dev = named || '';
       const want = dev in PRESETS ? PRESETS[dev] : declared[dev];
-      if (!dev) fail('c25', w, `a screen frame of ${b.entry.w}x${b.entry.h} is on no preset size and names no device. Use Phone ${PRESETS.Phone.w}x${PRESETS.Phone.h} or Desktop ${PRESETS.Desktop.w}x${PRESETS.Desktop.h}, or declare the device on the design page.`);
-      else if (!want) fail('c25', w, `device "${dev}" is not Phone or Desktop and the design page declares no such device. Declare it with data-device="${dev}" data-viewport="WxH" data-source="https://..." (its exact published viewport), or use Phone or Desktop.`);
-      else if (b.entry.w !== want.w || b.entry.h !== want.h) fail('c25', w, `a ${dev} screen frame is ${b.entry.w}x${b.entry.h}; it must be ${want.w}x${want.h} CSS px. Keep the frame at the viewport and let a long screen scroll inside it.`);
+      if (!dev) mine && fail('c25', w, `a screen frame of ${b.entry.w}x${b.entry.h} is on no preset size and names no device. Use Phone ${PRESETS.Phone.w}x${PRESETS.Phone.h} or Desktop ${PRESETS.Desktop.w}x${PRESETS.Desktop.h}, or declare the device on the design page.`);
+      else if (!want) mine && fail('c25', w, `device "${dev}" is not Phone or Desktop and the design page declares no such device. Declare it with data-device="${dev}" data-viewport="WxH" data-source="https://..." (its exact published viewport), or use Phone or Desktop.`);
+      else if (b.entry.w !== want.w || b.entry.h !== want.h) mine && fail('c25', w, `a ${dev} screen frame is ${b.entry.w}x${b.entry.h}; it must be ${want.w}x${want.h} CSS px. Keep the frame at the viewport and let a long screen scroll inside it.`);
       const key = (parts.length === 4 ? parts.slice(0, 3).join(' / ') : `${b.attrs['data-screen']} / ${b.attrs['data-state'] || 'default'}`).toLowerCase();
       if (!groups.has(key)) groups.set(key, new Set());
       if (dev) groups.get(key).add(dev);
+      if (mine) groups.get(key).dirty = true;
     }
-    for (const [key, devs] of groups) for (const need of ['Phone', 'Desktop']) if (!devs.has(need)) fail('c25', key, `this screen has no ${need} frame. Every screen exists as Desktop and as Phone: add "${key.replace(/ \/ [^/]*$/, '')} / ${need}".`);
+    for (const [key, devs] of groups) if (devs.dirty) for (const need of ['Phone', 'Desktop']) if (!devs.has(need)) fail('c25', key, `this screen has no ${need} frame. Every screen exists as Desktop and as Phone: add "${key.replace(/ \/ [^/]*$/, '')} / ${need}".`);
     const widths = new Map();
     for (const b of curBoards.filter((x) => 'data-diagram' in x.attrs || 'data-scenario' in x.attrs)) {
       if (!widths.has(b.pageId)) widths.set(b.pageId, new Set());
       widths.get(b.pageId).add(b.entry.w);
+      if (chg.get(b)) widths.get(b.pageId).dirty = true;
     }
-    for (const [pid, ws] of widths) if (ws.size > 1) fail('c25', `pages/${pid}`, `diagram frames of ${ws.size} different widths (${[...ws].join(', ')}). Use one width per page, free heights, on a grid with fixed gaps.`);
-    if (screens.length && !pageById('components') && !curBoards.some((b) => 'data-components' in b.attrs)) fail('c25', 'canvas', 'the canvas has screens but no components page. Add a "components" page (or, on a one-page canvas, a frame with data-components on its root) with every shared piece once and each variant state labelled.');
+    for (const [pid, ws] of widths) if (ws.dirty && ws.size > 1) fail('c25', `pages/${pid}`, `diagram frames of ${ws.size} different widths (${[...ws].join(', ')}). Use one width per page, free heights, on a grid with fixed gaps.`);
+    if (screens.some((b) => chg.get(b)) && !pageById('components') && !curBoards.some((b) => 'data-components' in b.attrs)) fail('c25', 'canvas', 'the canvas has screens but no components page. Add a "components" page (or, on a one-page canvas, a frame with data-components on its root) with every shared piece once and each variant state labelled.');
   }
 
   // c22 play flow: every screen links on (or is a marked dead end), and is reachable

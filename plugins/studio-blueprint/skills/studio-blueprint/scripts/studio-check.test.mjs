@@ -133,3 +133,26 @@ test('c25: screens without a components page fail', () => {
   rmSync(join(dir, 'pages', 'components'), { recursive: true, force: true });
   assert.match(c25(run(dir, stub)), /no components page/);
 });
+
+// #2032 --base: c25 judges only frames added or changed since the base
+const g = (dir, ...a) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+const legacy = () => {
+  const s = setup();
+  editPage(s.dir, 'flow', (pg) => { frame(pg, 'screen-home-phone').w = 390; }); // old canvas already off-preset
+  g(s.dir, 'init', '-q'); g(s.dir, 'add', '-A'); g(s.dir, 'commit', '-qm', 'old'); g(s.dir, 'tag', 'base');
+  return s;
+};
+
+test('c25 with --base: an old violation is not flagged; without --base it is', () => {
+  const { dir, stub } = legacy();
+  assert.match(c25(run(dir, stub)), /a Phone screen frame is 390x896/);
+  assert.equal(c25(run(dir, stub, '--base', 'base')), '');
+});
+
+test('c25 with --base: a frame changed since the base is flagged, the untouched old one is not', () => {
+  const { dir, stub } = legacy();
+  editPage(dir, 'flow', (pg) => { frame(pg, 'screen-home-desktop').h = 1080; });
+  const out = c25(run(dir, stub, '--base', 'base'));
+  assert.match(out, /a Desktop screen frame is 1920x1080/);
+  assert.doesNotMatch(out, /390x896/);
+});
