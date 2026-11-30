@@ -67,6 +67,8 @@ jobs:
           docker compose -f compose.yaml -f compose.env.yaml config -q
           image=$(grep -oE 'caddy:2@sha256:[0-9a-f]{64}' compose.caddy.yaml)
           docker run --rm -e STUDIO_DOMAIN=studio.example.org -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" caddy validate --config /etc/caddy/Caddyfile
+      - name: Start from no containers or volumes (a self-hosted runner keeps the last run's /data)
+        run: docker compose down -v --remove-orphans || true
       - name: Build the image
         run: |
           docker compose build
@@ -140,3 +142,6 @@ jobs:
       - name: Logs
         if: always()
         run: docker compose logs
+      - name: Remove the containers and volumes
+        if: always()
+        run: docker compose down -v --remove-orphans
