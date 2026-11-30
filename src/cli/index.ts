@@ -16,7 +16,7 @@ import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -98,6 +98,26 @@ if (cmd === "server") {
   await new Promise(() => {});
 }
 
+if (cmd === "new") {
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { hub: { type: "string" } } });
+  const name = positionals[0] ?? "";
+  const { createCanvas, listCanvases, nameOk, whoami } = await import("../core/git/repo.ts");
+  if (!nameOk(name)) {
+    console.error(`studio: a canvas name is lowercase letters, digits and dashes.\n${usage}`);
+    process.exit(2);
+  }
+  const hub = resolve(values.hub ?? join(homedir(), "studio-hub"));
+  try {
+    const me = await whoami();
+    const dir = await createCanvas(hub, me, name, await listCanvases(me), undefined);
+    console.log(`studio: created ${me}/${name}-canvas at ${dir}`);
+  } catch (e) {
+    console.error(`studio: ${(e as Error).message.split("\n")[0]}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
 if (cmd === "serve" || cmd === "mcp") {
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: "string" }, data: { type: "string" }, "allow-host": { type: "string", multiple: true } } });
   const dir = resolve(positionals[0] ?? ".");
@@ -141,7 +161,7 @@ if (cmd === "serve" || cmd === "mcp") {
     process.on("SIGTERM", stop);
     await new Promise(() => {});
   }
-  const { app, close } = await buildApp({ dir, data, webDir, log: stderr, allowHosts, prerender: true }); // stderr, so a `serve` log never mixes with output a script reads
+  const { app, close } = await buildApp({ dir, data, webDir, log: stderr, allowHosts, prerender: true, requireOrigin: true }); // stderr, so a `serve` log never mixes with output a script reads
   await app.listen({ host: "127.0.0.1", port });
   const addr = app.server.address();
   console.log(`studio: serving ${dir} at http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}`);
