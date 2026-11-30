@@ -72,6 +72,8 @@ export function App({ repo }: { repo?: Local }) {
         setArtifacts(artifacts);
         // ?artifact= names the canvas, so each one in a hub with several has its own link; local mode's bare "/" (the logo) lists them all when there are several; any other link with no artifact, or a folder with one canvas, opens the first canvas.
         if (!repo && !q0.toString() && artifacts.length > 1) return;
+        // A link to a project that is not here lands on the projects list instead of a different canvas.
+        if (!repo && q0.get("artifact") && !artifacts.some((a) => a.id === q0.get("artifact")) && artifacts.length > 1) return location.replace("/");
         setArtifact(artifacts.find((a) => a.id === q0.get("artifact"))?.id ?? artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
       })
       .catch((e: Error & { status?: number }) => (e.status === 401 ? location.assign("/") : setError({ title: "The studio server did not answer", text: e.message })));
@@ -105,6 +107,7 @@ export function App({ repo }: { repo?: Local }) {
       .catch((e: Error & { status?: number; body?: { findings?: { code: string; file: string; message: string }[] } }) => {
         if (!alive) return;
         if (e.status === 401) return location.assign("/"); // the sign-in ended: back to the sign-in page
+        if (page && (e.body as { code?: string } | undefined)?.code === "PAGE_NOT_FOUND") return setPage(undefined); // a page that is gone opens the first page
         const f = e.body?.findings ?? [];
         setError({ title: e.status === 422 ? "This artifact is not valid" : "Could not open the artifact", text: [e.message, ...f.slice(0, 8).map((x) => `${x.code} ${x.file} ${x.message}`)].join("\n") });
       });
