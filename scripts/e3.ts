@@ -37,7 +37,8 @@ try {
   page.on("pageerror", (e) => console.error("page error:", e.message));
   await page.goto(url);
   await page.waitForSelector(".stage img", { timeout: 120_000 });
-  await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".stage img")].every((i) => i.complete && i.naturalWidth > 0));
+  // both sides: on a slow runner the second render lands later than the first
+  await page.waitForFunction(() => { const i = [...document.querySelectorAll<HTMLImageElement>(".stage img")]; return i.length === 2 && i.every((x) => x.complete && x.naturalWidth > 0); }, undefined, { timeout: 120_000 });
   const imgs = await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>(".stage img")].map((i) => ({ w: i.naturalWidth, h: i.naturalHeight, drawn: Math.round(i.getBoundingClientRect().width * devicePixelRatio) })));
   console.log("images", imgs.map((i) => `${i.w}x${i.h} (drawn ${i.drawn} px)`).join(" "));
   // The stage asks for the device width it draws (src/web/api.ts sizedUrl): both sides the same size, never narrower than drawn, still a 16:10 frame.
