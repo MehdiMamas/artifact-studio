@@ -175,6 +175,65 @@ describe("errors are not mistaken for missing things", () => {
   });
 });
 
+describe("an existing branch", () => {
+  const first = async () => {
+    const hub = makeHub();
+    const g = fakeGh();
+    await apply(hub, await plan(hub, "me", g.r, g.url), g.r, g.url);
+    return { hub, g, a: g.url("me/a-canvas") };
+  };
+
+  it("ahead of our split: the branch is left alone and a missing tag is still completed", async () => {
+    const { hub, g, a } = await first();
+    const w = join(tmp, `w-${++n}`);
+    git(tmp, "clone", "-q", a, w);
+    git(w, "commit", "-q", "--allow-empty", "-m", "theirs");
+    git(w, "push", "-q", "origin", "main");
+    const tip = git(a, "rev-parse", "main").trim();
+    git(a, "tag", "-d", "a/v2");
+    const res = await apply(hub, await plan(hub, "me", g.r, g.url), g.r, g.url);
+    expect(res.refused).toEqual([]);
+    expect(git(a, "rev-parse", "main").trim()).toBe(tip);
+    expect(git(a, "tag", "-l").trim().split("\n")).toEqual(["a/v1", "a/v2", "a/v3"]);
+  });
+
+  it("behind our split: it is fast-forwarded", async () => {
+    const { hub, g, a } = await first();
+    git(a, "update-ref", "refs/heads/main", "main~1");
+    git(a, "tag", "-d", "a/v3"); // a repository with every tag counts as complete, so one tag is missing here
+    expect(git(a, "rev-list", "--count", "main").trim()).toBe("1");
+    await apply(hub, await plan(hub, "me", g.r, g.url), g.r, g.url);
+    expect(git(a, "rev-list", "--count", "main").trim()).toBe("2");
+  });
+
+  it("unrelated history: the row is refused, no topic is set, no tag is pushed, the branch is untouched", async () => {
+    const hub = makeHub();
+    const g = fakeGh({ "me/a-canvas": [] });
+    const a = g.url("me/a-canvas");
+    const seed = join(tmp, `seed-${++n}`);
+    mkdirSync(seed);
+    git(seed, "init", "-q", "-b", "main");
+    git(seed, "commit", "-q", "--allow-empty", "-m", "someone else's");
+    git(seed, "push", "-q", a, "main");
+    const tip = git(a, "rev-parse", "main").trim();
+    const res = await apply(hub, await plan(hub, "me", g.r, g.url), g.r, g.url);
+    expect(res.done).toEqual(["me/b-canvas"]);
+    expect(res.refused).toHaveLength(1);
+    expect(res.refused[0]).toMatch(new RegExp(`^me/a-canvas: its main \\(${tip.slice(0, 7)}\\) does not share history with this canvas's split \\(\\w{7}\\); not ours or diverged\\. Nothing changed; rename or fix by hand\\.$`));
+    expect(g.repos.get("me/a-canvas")).toEqual([]);
+    expect(git(a, "tag", "-l").trim()).toBe("");
+    expect(git(a, "rev-parse", "main").trim()).toBe(tip);
+  });
+
+  it("splitting the same folder twice gives the same commit", () => {
+    const w = join(tmp, `w-${++n}`);
+    git(tmp, "clone", "-q", makeHub(), w);
+    const one = git(w, "subtree", "split", "--prefix=a", "-b", "s1").trim();
+    const two = git(w, "subtree", "split", "--prefix=a", "-b", "s2").trim();
+    expect(one).toBe(two);
+  });
+});
+
 describe("hub branch", () => {
   it("a hub on master migrates, and the canvas repo gets main", async () => {
     const hub = makeHub("master");

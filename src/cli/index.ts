@@ -130,6 +130,8 @@ if (cmd === "migrate") {
     if (values.apply) {
       const res = await apply(hub, p);
       console.log(`studio: migrated ${res.done.length} canvases${res.skippedTags.length ? `; tags left behind: ${res.skippedTags.join(", ")}` : ""}. ${hub} is unchanged.`);
+      for (const m of res.refused) console.error(`studio: refused ${m}`);
+      if (res.refused.length) process.exit(1);
     }
   } catch (e) {
     console.error(`studio: ${(e as Error).message}`);

@@ -37,7 +37,7 @@ export interface Plan {
 
 const lines = (s: string) => s.split("\n").filter(Boolean);
 const JUNK = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]); // files the OS makes; they are not uncommitted work
-const ghUrl =(repo: string) => `https://github.com/${repo}.git`;
+const ghUrl = (repo: string) => `https://github.com/${repo}.git`;
 
 /** Read-only: `gh repo view`, `git ls-remote` and git reads. Nothing is created and the hub's objects are not touched. */
 export async function plan(hub: string, owner: string, r: Run = run, url = ghUrl): Promise<Plan> {
@@ -100,7 +100,7 @@ export function render(p: Plan, applying: boolean): string {
  * `git subtree split` in a throwaway clone, push the branch (never forced: a rejected push stops the run) and every tag it lacks.
  * A failure names the finished canvases and the incomplete repository; running again completes it.
  */
-export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Promise<{ done: string[]; skippedTags: string[] }> {
+export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Promise<{ done: string[]; skippedTags: string[]; refused: string[] }> {
   const bad = refusal(p);
   if (bad) throw new Error(`refusing to migrate: ${bad}.`);
   const work = mkdtempSync(join(tmpdir(), "studio-migrate-"));
@@ -111,6 +111,7 @@ export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Pr
   for (const [s, h] of handlers) process.once(s, h);
   const done: string[] = [];
   const skippedTags: string[] = [];
+  const refused: string[] = [];
   let at = "";
   try {
     const clone = join(work, "hub");
@@ -121,8 +122,24 @@ export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Pr
       if (!row.exists) await r("gh", ["repo", "create", row.repo, "--private"]);
       await r("git", ["-C", clone, "subtree", "split", `--prefix=${row.id}`, "-b", `split-${row.id}`]);
       const to = url(row.repo);
-      // Skipped when the branch is already there, so a repository missing only tags can still be completed.
-      if (!row.hasMain) await r("git", ["-C", clone, "push", to, `split-${row.id}:refs/heads/${row.target}`]);
+      const push = () => r("git", ["-C", clone, "push", to, `split-${row.id}:refs/heads/${row.target}`]);
+      if (!row.hasMain) await push();
+      else {
+        // The branch is there: ahead of or equal to our split means nothing to push (tags may still be missing), behind means a fast-forward, anything else is not ours.
+        const ref = `refs/remotes/canvas/${row.id}`;
+        await r("git", ["-C", clone, "fetch", to, `refs/heads/${row.target}:${ref}`]);
+        const ours = (await r("git", ["-C", clone, "rev-parse", `split-${row.id}`])).trim();
+        const theirs = (await r("git", ["-C", clone, "rev-parse", ref])).trim();
+        const isAnc = (a: string, b: string) => r("git", ["-C", clone, "merge-base", "--is-ancestor", a, b]).then(() => true, () => false);
+        if (!(await isAnc(ours, theirs))) {
+          if (await isAnc(theirs, ours)) await push();
+          else {
+            refused.push(`${row.repo}: its ${row.target} (${theirs.slice(0, 7)}) does not share history with this canvas's split (${ours.slice(0, 7)}); not ours or diverged. Nothing changed; rename or fix by hand.`);
+            at = "";
+            continue;
+          }
+        }
+      }
       // The topic comes after a push that worked, so a refused push never tags a repository that is not ours.
       if (!row.hasTopic) await r("gh", ["repo", "edit", row.repo, "--add-topic", TOPIC]);
       // A tag points at a hub commit; the same split of that commit is its commit in the new repository.
@@ -143,5 +160,5 @@ export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Pr
     for (const [s, h] of handlers) process.off(s, h);
     clean();
   }
-  return { done, skippedTags };
+  return { done, skippedTags, refused };
 }
