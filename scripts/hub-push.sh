@@ -1,7 +1,7 @@
 #!/bin/bash
 # Saves every canvas of a hub to its own private GitHub repo (<owner>/<id>-canvas, topic studio-canvas):
 # creates the repo if missing, pushes the canvas folder's history as main and its <id>/* tags.
-# shortcut: mirrors a one-repo hub by `git subtree split`; replaced when the hub becomes a folder of canvas repos (#58).
+# shortcut: mirrors a one-repo hub by `git subtree split`; replaced when the hub becomes a folder of canvas repos (#59).
 # Usage: hub-push.sh [hub dir, default ~/studio-hub] [owner, default MehdiMamas]
 set -euo pipefail
 hub="${1:-$HOME/studio-hub}"
