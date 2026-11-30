@@ -40,6 +40,8 @@ export interface Ctx {
   worktree: (pageId: string, jobs: FrameJob[]) => Map<string, RenderInfo>;
   /** The data disk is at 95% or more: renders end as store_full until space is freed. */
   diskFull: () => boolean;
+  /** A render job of this canvas folder is queued or running. */
+  rendering: (root: string) => boolean;
   queue: (job: FrameJob, priority: Priority, tree: string) => void;
 }
 

@@ -49,7 +49,7 @@ export function Checks({ checks, onRecheck, busy }: { checks: Check[]; onRecheck
   );
 }
 
-function Row({ c, me, onOpen, onRelink, onSync, busy, syncing }: { c: CanvasRow; me: string; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; onSync: (c: CanvasRow) => void; busy: boolean; syncing: boolean }) {
+function Row({ c, me, onOpen, onRelink, onSync, onPin, busy, syncing }: { c: CanvasRow; me: string; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; onSync: (c: CanvasRow) => void; onPin: (c: CanvasRow) => void; busy: boolean; syncing: boolean }) {
   const href = `/?${new URLSearchParams({ artifact: c.folder })}`;
   return (
     <li>
@@ -57,6 +57,7 @@ function Row({ c, me, onOpen, onRelink, onSync, busy, syncing }: { c: CanvasRow;
         <div>
           {c.repo ? c.repo.replace("/", " / ") : c.name} <span className="muted">{c.private ? "Private" : "Public"}</span>
           {!c.local && <span className="muted"> · not on this machine</span>}
+          {c.pinned && <span className="muted"> · pinned</span>}
           {c.remoteMissing && <b className="err"> · remote missing</b>}
           {c.noOrigin && <b className="err"> · no GitHub repo</b>}
           {c.push === "queued" && <span className="muted"> · queued ({c.ahead})</span>}
@@ -74,12 +75,52 @@ function Row({ c, me, onOpen, onRelink, onSync, busy, syncing }: { c: CanvasRow;
       ) : c.local ? (
         <span>
           {c.behind > 0 && <button type="button" disabled={syncing} onClick={() => onSync(c)}>{syncing ? "Syncing…" : "Sync"}</button>}{" "}
+          <button type="button" aria-pressed={c.pinned} title="A pinned canvas is never removed from this laptop to save space" onClick={() => onPin(c)}>{c.pinned ? "Unpin" : "Pin"}</button>{" "}
           <a className="btn" href={href}>Open</a>
         </span>
       ) : (
-        <button type="button" disabled={busy} onClick={() => onOpen(c)}>{busy ? "Cloning…" : "Open"}</button>
+        <span>
+          <button type="button" aria-pressed={c.pinned} title="A pinned canvas is never removed from this laptop to save space" onClick={() => onPin(c)}>{c.pinned ? "Unpin" : "Pin"}</button>{" "}
+          <button type="button" disabled={busy} onClick={() => onOpen(c)}>{busy ? "Cloning…" : "Open"}</button>
+        </span>
       )}
     </li>
+  );
+}
+
+function Space({ onDone, onError }: { onDone: () => void; onError: (m: string) => void }) {
+  const [s, setS] = useState<{ days: number; capMb: number }>();
+  const [note, setNote] = useState("");
+  useEffect(() => void json<{ days: number; capMb: number }>("/api/settings/offload").then(setS, () => {}), []);
+  if (!s) return null;
+  const save = async () => {
+    try {
+      setS(await json("/api/settings/offload", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(s) }));
+      setNote("Saved.");
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
+  const free = async () => {
+    try {
+      const { offloaded } = await post<{ offloaded: string[] }>("/api/canvases/offload", {});
+      setNote(offloaded.length ? `Removed from this laptop: ${offloaded.join(", ")}. GitHub still has them.` : "Nothing to remove: every canvas is recent, pinned, or has work GitHub does not have yet.");
+      onDone();
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
+  return (
+    <details>
+      <summary>Space on this laptop</summary>
+      <p className="muted">A canvas you have not opened for a while is removed from this laptop, only when it is clean and fully on GitHub. Opening it clones it again. Pinned canvases stay.</p>
+      <p>
+        <label>Remove after <input type="number" min={1} max={3650} value={s.days} onChange={(e) => setS({ ...s, days: Number(e.target.value) })} /> days unopened</label>{" "}
+        <label>Keep at most <input type="number" min={0.1} step={0.1} value={s.capMb / 1024} onChange={(e) => setS({ ...s, capMb: Math.max(1, Math.round(Number(e.target.value) * 1024)) })} /> GB</label>{" "}
+        <button type="button" onClick={() => void save()}>Save</button> <button type="button" onClick={() => void free()}>Free up space now</button>
+      </p>
+      {note && <p className="muted" role="status">{note}</p>}
+    </details>
   );
 }
 
@@ -135,6 +176,15 @@ export function MyCanvases() {
     }
     setSyncing("");
   };
+  const pin = async (c: CanvasRow) => {
+    setErr("");
+    try {
+      await post(`/api/canvases/${encodeURIComponent(c.folder)}/pin`, { pinned: !c.pinned });
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
   const create = async () => {
     setBusy(true);
     setErr("");
@@ -173,6 +223,7 @@ export function MyCanvases() {
         <button type="button" onClick={() => setCreating(true)}>New canvas</button>
       </header>
       {err && <p className="err" role="alert">{err}</p>}
+      {data?.attention.map((m) => <p key={m} className="err" role="alert">Needs attention: {m}</p>)}
       {data?.offline && <p className="muted">Offline. Canvases on this laptop open from their copy; the others need a network.</p>}
       {creating && (
         <form onSubmit={(e) => { e.preventDefault(); void create(); }}>
@@ -204,8 +255,9 @@ export function MyCanvases() {
             <button type="button" aria-pressed={tab === "shared"} onClick={() => setTab("shared")}>Shared with you {shared}</button>{" "}
             <input type="search" aria-label="Find a canvas" placeholder="Find a canvas…" value={q} onChange={(e) => setQ(e.target.value)} />
           </p>
+          <Space onDone={() => void load()} onError={setErr} />
           {rows.length === 0 ? <p className="muted">No canvases here.</p> : (
-            <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} syncing={syncing === c.folder} onSync={sync} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
+            <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} syncing={syncing === c.folder} onSync={sync} onPin={pin} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
           )}
         </>
       )}

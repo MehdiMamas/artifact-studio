@@ -320,7 +320,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   app.addHook("onRequest", async (req, reply) => {
     if (!new RegExp(`^${hosts}$`, "i").test(req.headers.host ?? "")) return sendError(reply, "BAD_HOST", "Open this server at http://127.0.0.1.");
     // A page on another site can post here without reading the answer; a browser says where it came from.
-    if (req.method === "POST" && req.headers.origin !== undefined && !new RegExp(`^https?://${hosts}$`, "i").test(req.headers.origin)) return sendError(reply, "FORBIDDEN", "Requests from other sites are refused.");
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin !== undefined && !new RegExp(`^https?://${hosts}$`, "i").test(req.headers.origin)) return sendError(reply, "FORBIDDEN", "Requests from other sites are refused.");
   });
   app.addHook("onSend", async (_req, reply) => {
     reply.header("X-Content-Type-Options", "nosniff");
@@ -352,6 +352,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     `${A}/snapshot`,
     { schema: { params: params({ artifact: str() }), querystring: query } },
     guard(async (req, reply) => {
+      // Any load of a canvas, by link, bookmark or MCP, is an open: offload counts from it.
+      const root = artifactOf(req.params.artifact)?.root;
+      if (root) canvases.opened(basename(root));
       // A commit: the canvas as it was then, from the same machinery as compare.
       if (atCommit(req.query.ref)) {
         const v = await cmp.view(req.query.ref!, req.params.artifact, req.query.page);
@@ -678,10 +681,11 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     engine: () => renderer.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),
     diskFull: () => disk() >= 0.95,
+    rendering: (root) => [...waiting].some((k) => { const j = byKey.get(k); return !!j?.artifact && artifactOf(j.artifact)?.root === root; }),
     queue: (j, priority, tree) => enqueueJob(j, priority, tree),
   };
   stopReviews = registerReviews(ctx, (cmp = registerCompare(ctx)), emit);
-  const canvases = registerCanvases(ctx, opts.run, isHub);
+  const canvases = registerCanvases(ctx, opts.run, isHub, opts.data);
   if (isHub) events.on("e", (e: ServerEvent) => e.type === "commit" && e.root && canvases.pushSoon(e.root));
   const stopReviewsOnly = stopReviews;
   stopReviews = () => (stopReviewsOnly(), canvases.close());

@@ -1,11 +1,13 @@
 // My canvases (#59): the hub is a folder of canvas repositories. The list joins GitHub's repos (topic studio-canvas) with the folders on this laptop; opening a canvas clones it;
 // a push watcher sends new commits and their tags to GitHub, and says "queued" (no network, retried) or "rejected" (GitHub refused, never retried).
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, listCanvases, nameOk, fetchCanvas, originOf, push, repoOfUrl, run, syncCanvas, unpushed, whoami } from "../core/git/repo.ts";
+import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, keepReason, listCanvases, localReason, nameOk, fetchCanvas, originOf, push, repoOfUrl, run, syncCanvas, unpushed, whoami } from "../core/git/repo.ts";
 import type { CanvasRepo, Check, PushState, Run, SyncResult } from "../core/git/repo.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, stop } from "./compare.ts";
+import { DAY, HOUR, dirSize, moveAway, openState, removeInside } from "./offload.ts";
+import type { OffloadSettings } from "./offload.ts";
 
 export interface CanvasRow {
   /** owner/<name>-canvas; empty for a folder that has no repository yet. */
@@ -22,6 +24,8 @@ export interface CanvasRow {
   noOrigin: boolean;
   /** A folder of the old one-repository hub. */
   legacy: boolean;
+  /** Never offloaded. */
+  pinned: boolean;
   lastCommit: string;
   newestTag: string;
   openComments: number;
@@ -43,11 +47,15 @@ export interface CanvasesResponse {
   canvases: CanvasRow[];
   /** The GitHub list could not be read (offline): the rows are the folders on this laptop only. */
   offline: boolean;
+  /** Things on this laptop that Studio could not settle itself (a clone left aside, a failed removal): each says what to do. */
+  attention: string[];
 }
 
 export interface Canvases {
   /** A commit landed in this repository: send it. */
   pushSoon: (root: string) => void;
+  /** A viewer loaded this canvas (any way of opening it): its last-opened time moves, at most once an hour. */
+  opened: (folder: string) => void;
   close: () => void;
 }
 
@@ -59,11 +67,29 @@ const FETCH = 120_000;
 export const folderOk = (f: string) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f) && !f.includes("..");
 
 /** `active` is false for a folder that is not a hub (one repository served alone): nothing is pushed for it. */
-export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases {
+export function registerCanvases(c: Ctx, r: Run = run, active = true, data: string): Canvases {
   const { app, db } = c;
   const hub = c.dir;
   let me = "";
   let cache: { at: number; list: CanvasRepo[] } | undefined;
+  const idOf = (f: string) => {
+    try {
+      const s = statSync(join(hub, f));
+      return `${s.ino}:${Math.round(s.birthtimeMs)}`;
+    } catch {
+      return undefined;
+    }
+  };
+  const said = new Set<string>();
+  const say = (m: string) => { // a problem that stays is logged once per process, not on every pass or snapshot
+    if (said.has(m)) return;
+    said.add(m);
+    app.log.error(m);
+  };
+  const state = openState(join(data, "canvas-state.json"), Date.now, idOf, say);
+  const attention = new Map<string, string>(); // what needs a person, by path; rebuilt from the disk at the start of each pass
+  const trash = join(data, "offload-trash");
+  const touched = new Map<string, number>(); // when each canvas was last opened or loaded, in memory: a canvas in use is never offloaded
   const pushes = new Map<string, PushState>();
   const opening = new Map<string, Promise<void>>();
 
@@ -133,6 +159,143 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
   fetcher.unref();
   if (active) void fetchAll().catch(() => {});
 
+  // Offload: a canvas not opened for `days`, or the oldest ones while the clones take more than the cap, are removed from this laptop,
+  // but only when nothing would be lost. Pinned canvases stay. GitHub keeps the rest; the list still shows it and the next open clones it again.
+  const inUse = (f: string, dir: string) => {
+    const t = Math.max(touched.get(f) ?? 0, state.peek(f).openedAt ?? 0);
+    return syncing.has(dir) || busy.has(dir) || opening.has(f) || Date.now() - t < 600_000 || c.rendering(dir);
+  };
+  const asideOf = (f: string) => join(hub, `.offload-${f}`);
+  const brokenOf = (f: string) => join(hub, `.broken-${f}`);
+  const need = (key: string, m: string) => {
+    attention.set(key, m);
+    say(m);
+  };
+  /** A clone left at `.offload-<f>` (a crash, or a restore that could not happen): put it back when the canvas folder is free; otherwise leave both and report it. */
+  const recover = () => {
+    attention.clear();
+    if (!existsSync(hub)) return;
+    for (const n of readdirSync(hub)) {
+      const f = n.startsWith(".offload-") ? n.slice(9) : "";
+      if (!folderOk(f)) continue;
+      const from = join(hub, n);
+      const dir = join(hub, f);
+      if (existsSync(brokenOf(f))) need(from, `${n} is a clone whose removal failed partway, so it may be incomplete. Studio leaves it. Check it, then delete it and .broken-${f} in the hub folder by hand.`);
+      else if (existsSync(dir)) need(from, `Both ${f} and ${n} exist in the hub folder. Studio leaves both alone and never merges them: keep the one you want and delete the other by hand.`);
+      else {
+        try {
+          renameSync(from, dir);
+          app.log.info(`${n} was put back as ${f}.`);
+        } catch (e) {
+          need(from, `${n} could not be put back as ${f}: ${(e as Error).message}`);
+        }
+      }
+    }
+  };
+  /** Removed clones wait 24 hours in the trash folder, so a write that landed late is still found: the last check runs again before the copy is deleted. */
+  const purge = async () => {
+    if (!existsSync(trash)) return;
+    for (const n of readdirSync(trash)) {
+      const at = Number(/-(\d{10,})$/.exec(n)?.[1]);
+      if (!at || Date.now() - at < DAY) continue;
+      const p = join(trash, n);
+      try {
+        const why = await localReason(p, r).catch(() => "git failed");
+        if (why) need(p, `${p} was removed from the hub but now shows work that GitHub does not have (${why}), so it was kept. Look at it, then delete it by hand.`);
+        else removeInside(trash, p);
+      } catch (e) {
+        say(`purging ${p} failed: ${(e as Error).message}`);
+      }
+    }
+  };
+  /** The clone is not removed after all: it goes back as the canvas, unless something took its place meanwhile. */
+  const putBack = (f: string) => {
+    const dir = join(hub, f);
+    if (existsSync(dir)) return need(asideOf(f), `${f} was created again while Studio was checking it, so the old clone stays at .offload-${f}. Studio never merges or overwrites: keep the one you want and delete the other by hand.`);
+    try {
+      renameSync(asideOf(f), dir);
+    } catch (e) {
+      need(asideOf(f), `${f} was left at .offload-${f}: ${(e as Error).message}`);
+    }
+  };
+  const pass = async (): Promise<string[]> => {
+    recover();
+    await purge();
+    if (!state.ok()) {
+      say("canvas-state.json cannot be read: no canvas was offloaded.");
+      return [];
+    }
+    const { days, capMb } = state.settings();
+    const here = folders().filter((f) => existsSync(join(hub, f, ".git")));
+    try {
+      state.seen(here);
+    } catch (e) {
+      say((e as Error).message);
+      return [];
+    }
+    const sizes = new Map(here.map((f) => [f, dirSize(join(hub, f))]));
+    let total = [...sizes.values()].reduce((a, b) => a + b, 0);
+    const order = here.map((f) => ({ f, openedAt: state.peek(f).openedAt ?? Date.now(), pinned: state.peek(f).pinned })).filter((x) => !x.pinned).sort((a, b) => a.openedAt - b.openedAt);
+    const gone: string[] = [];
+    for (const x of order) {
+      const dir = join(hub, x.f);
+      if (Date.now() - x.openedAt <= days * DAY && total <= capMb * 1048576) break; // oldest first: the rest are newer, and the total only falls
+      const aside = asideOf(x.f);
+      let moved = false;
+      try {
+        if (inUse(x.f, dir) || (await keepReason(dir, r).catch(() => "git failed"))) continue;
+        if (inUse(x.f, dir)) continue; // the check above waited on GitHub: a session may have opened it meanwhile
+        renameSync(dir, aside); // a writer that lands from here on is seen by the check below
+        moved = true;
+        if (await localReason(aside, r).catch(() => "git failed")) continue;
+        try {
+          moveAway(aside, join(trash, `${x.f}-${Date.now()}`), trash);
+        } catch (e) {
+          if (!(e as { partial?: boolean }).partial) throw e; // nothing moved: it is put back below
+          moved = false; // part of it is gone: never put back as the canvas
+          const m = `Removing ${x.f} stopped partway (${(e as Error).message}). What is left stays at .offload-${x.f} and may be incomplete: GitHub still has the canvas. Check it, then delete it and .broken-${x.f} by hand.`;
+          try {
+            writeFileSync(brokenOf(x.f), m);
+          } catch { /* the message is still shown and logged */ }
+          need(aside, m);
+          continue;
+        }
+        moved = false;
+        if (existsSync(dir) && !existsSync(join(dir, ".git"))) say(`${dir} was made again while ${x.f} was being removed and has no clone in it: left as it is.`);
+        total -= sizes.get(x.f) ?? 0;
+        gone.push(x.f);
+      } catch (e) {
+        app.log.error(`offload of ${x.f} failed: ${(e as Error).message}`);
+      } finally {
+        if (moved) putBack(x.f);
+        if (gone.includes(x.f)) {
+          pushes.delete(dir);
+          syncs.delete(dir);
+        }
+      }
+    }
+    if (gone.length) c.replan();
+    return gone;
+  };
+  // One pass at a time: the hourly timer and "Free up space now" share a running pass instead of overlapping.
+  let passing: Promise<string[]> | undefined;
+  const offload = () => (passing ??= pass().finally(() => { passing = undefined; }));
+  const sweeper = setInterval(() => { if (active) void offload().catch(() => {}); }, HOUR);
+  sweeper.unref();
+  if (active) void offload().catch(() => {});
+
+  /** A viewer loaded the canvas: the time moves at most once an hour (the file is not rewritten on every load). */
+  const opened = (folder: string, force = false) => {
+    if (!folderOk(folder) || !existsSync(join(hub, folder, ".git"))) return;
+    touched.set(folder, Date.now());
+    try {
+      const at = state.peek(folder).openedAt;
+      if (force || at === undefined || Date.now() - at >= HOUR) state.touch(folder);
+    } catch (e) {
+      say((e as Error).message);
+    }
+  };
+
   const openComments = (id: string) => (db.prepare("SELECT COUNT(*) AS n FROM comments WHERE repoId = ? AND artifactId = ? AND resolvedAt IS NULL AND parentId IS NULL").get(c.repoId, id) as { n: number }).n;
 
   const local = async (folder: string, base: Pick<CanvasRow, "repo" | "name" | "mine" | "private">): Promise<CanvasRow> => {
@@ -149,6 +312,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     return {
       ...base,
       folder,
+      pinned: state.peek(folder).pinned,
       local: true,
       remoteMissing: false,
       noOrigin: has && !origin,
@@ -184,7 +348,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
       const origin = existsSync(dir) ? await originOf(dir, r) : undefined;
       const here = existsSync(join(dir, "artifact.json")) && (!origin || repoOfUrl(origin)?.toLowerCase() === x.repo.toLowerCase());
       if (here) used.add(folder);
-      out.push(here ? await local(folder, { repo: x.repo, name: x.name, mine: x.mine, private: x.private }) : { repo: x.repo, name: x.name, folder, mine: x.mine, private: x.private, local: false, remoteMissing: false, noOrigin: false, legacy: false, lastCommit: x.pushedAt, newestTag: "", openComments: 0, ahead: 0, behind: 0, diverged: false });
+      out.push(here ? await local(folder, { repo: x.repo, name: x.name, mine: x.mine, private: x.private }) : { repo: x.repo, name: x.name, folder, mine: x.mine, private: x.private, local: false, remoteMissing: false, noOrigin: false, legacy: false, pinned: state.peek(folder).pinned, lastCommit: x.pushedAt, newestTag: "", openComments: 0, ahead: 0, behind: 0, diverged: false });
     }
     for (const f of folders()) {
       if (used.has(f)) continue;
@@ -193,7 +357,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
       const origin = existsSync(join(hub, f, ".git")) ? await originOf(join(hub, f), r) : undefined;
       out.push({ ...row, repo: origin ? (repoOfUrl(origin) ?? "") : "", remoteMissing: !offline && !!origin });
     }
-    return { me: m, canvases: out, offline };
+    return { me: m, canvases: out, offline, attention: [...attention.values()] };
   }));
 
   app.post<{ Body: { repo: string } }>(
@@ -218,6 +382,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
           throw stop(classify((e as Error).message) === "offline" ? "GITHUB_UNAVAILABLE" : "INTERNAL", classify((e as Error).message) === "offline" ? "The clone stopped: no network." : "The clone failed.", { hint: "Nothing was left on disk. Try again." });
         }
       }
+      opened(folder, true);
       c.replan();
       return { folder };
     }),
@@ -237,6 +402,41 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
       return { folder: name, dir: folder };
     }),
   );
+
+  app.post<{ Params: { folder: string }; Body: { pinned: boolean } }>(
+    "/api/canvases/:folder/pin",
+    { schema: { params: c.params({ folder: c.str(80) }), body: { type: "object", required: ["pinned"], additionalProperties: false, properties: { pinned: { type: "boolean" } } } } },
+    guard(async (req) => {
+      if (!folderOk(req.params.folder)) throw stop("INVALID_ARGUMENT", "That is not a canvas folder.");
+      const m = await who().catch(() => "");
+      const repos = await list().catch(() => [] as CanvasRepo[]);
+      if (!existsSync(join(hub, req.params.folder)) && !repos.some((x) => folderFor(x, repos, m) === req.params.folder)) throw stop("NOT_FOUND", "No such canvas.");
+      try {
+        state.pin(req.params.folder, req.body.pinned);
+      } catch (e) {
+        throw stop("INTERNAL", (e as Error).message);
+      }
+      return { pinned: req.body.pinned };
+    }),
+  );
+  app.get("/api/settings/offload", guard(async (): Promise<OffloadSettings> => state.settings()));
+  app.put<{ Body: OffloadSettings }>(
+    "/api/settings/offload",
+    { schema: { body: { type: "object", required: ["days", "capMb"], additionalProperties: false, properties: { days: { type: "integer", minimum: 1, maximum: 3650 }, capMb: { type: "integer", minimum: 1, maximum: 10485760 } } } } },
+    guard(async (req) => {
+      try {
+        state.setSettings({ days: req.body.days, capMb: req.body.capMb });
+      } catch (e) {
+        throw stop("INTERNAL", (e as Error).message);
+      }
+      return state.settings();
+    }),
+  );
+  // "Free up space now": the same pass the hourly timer makes.
+  app.post("/api/canvases/offload", guard(async () => {
+    if (!active) throw stop("NOT_FOUND", "Offloading needs a hub folder.");
+    return { offloaded: await offload() };
+  }));
 
   // Sync: fast-forward when only behind, rebase when diverged; a conflict is put back exactly as it was. Never --force.
   app.post<{ Params: { folder: string } }>(
@@ -301,5 +501,5 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     }),
   );
 
-  return { pushSoon, close: () => { clearInterval(retry); clearInterval(fetcher); } };
+  return { pushSoon, opened, close: () => { clearInterval(retry); clearInterval(fetcher); clearInterval(sweeper); } };
 }
