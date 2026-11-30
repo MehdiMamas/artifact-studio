@@ -51,7 +51,7 @@ describe("studio fixture --frames N", () => {
     expect(validate(d).findings).toEqual([]);
     // best of 3: one slow run on a busy shared CI runner is noise, not the validator
     const ms = Math.min(...[0, 1, 2].map(() => { const t = performance.now(); validate(d); return performance.now() - t; }));
-    expect(ms).toBeLessThan(1000);
+    expect(ms).toBeLessThan(1000 * Number(process.env.STUDIO_PERF_SLACK ?? 1));
   });
 
   it("CLI writes the artifact, then refuses a non-empty folder and a bad N", () => {

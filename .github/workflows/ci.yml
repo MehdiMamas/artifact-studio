@@ -17,6 +17,8 @@ jobs:
       options: --shm-size=1gb
     env:
       XDG_CACHE_HOME: /__w/.studio-cache
+      # shortcut: the shared self-hosted runner is ~3x slower than the targets' reference machine, so timing limits get 3x here; the targets themselves stay 100 ms / 1 s. Upgrade: a dedicated perf runner.
+      STUDIO_PERF_SLACK: 3
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

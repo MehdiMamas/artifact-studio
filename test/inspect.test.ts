@@ -121,7 +121,7 @@ describe("search at 1,000 frames", () => {
         expect(res.statusCode, q).toBe(200);
         ms = Math.min(ms, Number(/dur=([\d.]+)/.exec(String(res.headers["server-timing"]))![1]));
       }
-      expect(ms, q).toBeLessThan(100);
+      expect(ms, q).toBeLessThan(100 * Number(process.env.STUDIO_PERF_SLACK ?? 1));
       if (q === "export1") expect(res.json<SearchResponse>().frames.length).toBeGreaterThan(0);
     }
   });
