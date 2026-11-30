@@ -80,7 +80,7 @@ select.pick { appearance: auto; }
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .rail, .count, .top .pick.ref, .top .btn { display: none; }
-  .cv, .app .msg.stale { grid-column: 1; }
+  .cv, .app .msg.stale, .atbar { grid-column: 1; }
   .panel { grid-column: 1; grid-row: 2; align-self: end; width: auto; height: 46%; z-index: 2; border-left: 0; border-top: 1px solid var(--border); }
   .mini { display: none; }
   /* The sheet covers the lower 46% of the canvas, so the zoom control sits above it. */
@@ -262,6 +262,8 @@ mark { background: var(--accent-bg); color: var(--accent); border-radius: 2px; }
 .chip.rv.err { background: var(--error-bg); color: var(--error); }
 /* Floats over the canvas like .banner: in the same grid row as the canvas it sat underneath it, and its buttons could not be clicked. */
 .msg.stale { grid-column: 2; z-index: 3; align-self: start; margin: 12px; padding: 8px 12px; border-radius: 6px; font-size: 13px; background: var(--error-bg); color: var(--error); }
+.atbar { grid-column: 2; grid-row: 2; z-index: 3; align-self: start; justify-self: start; margin: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 6px; font-size: 13px; background: var(--surface); border: 1px solid var(--border); color: var(--ink); }
+.atbar .btn { height: 28px; padding: 0 10px; font-size: 13px; }
 .modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .4); display: flex; align-items: center; justify-content: center; }
 .modal .card { background: var(--surface); border-radius: 8px; padding: 16px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; }
 .modal h2 { margin: 0; font-size: 16px; }

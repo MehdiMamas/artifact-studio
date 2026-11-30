@@ -50,14 +50,17 @@ export function App({ repo }: { repo?: Local }) {
   const [q, setQ] = useState(q0.get("q") ?? "");
   const [hits, setHits] = useState<SearchResponse>();
   const [help, setHelp] = useState(false);
-  const client = useMemo(() => local && api(local), [local]);
+  // ?commit= opens the canvas as it was at that commit: read-only, no comments.
+  const commit = q0.get("commit") ?? undefined;
+  const client = useMemo(() => local && api(local, commit), [local]);
   const [bump, setBump] = useState(0);
   const [dlg, setDlg] = useState(false);
   // Review pins: the frame being pinned (a draft with no element open), the point just clicked, and the pins of the frame's comments.
   const [pinning, setPinning] = useState<string | null>(null);
   const [pinAt, setPinAt] = useState<{ frame: string; x: number; y: number } | null>(null);
   const [pinMarks, setPinMarks] = useState<PinMark[]>([]);
-  const rv = useReview(client, artifact, bump);
+  const rv0 = useReview(client, artifact, bump);
+  const rv = commit ? { ...rv0, off: true } : rv0;
   const asked = useRef(new Set<string>());
   const timer = useRef(0);
   // What to open once the next snapshot arrives: the URL on first load, or a Play link into another page.
@@ -141,6 +144,13 @@ export function App({ repo }: { repo?: Local }) {
       clearInterval(flush);
     };
   }, [client, snap]);
+
+  // A commit's frames still rendering: ask again until they are in (the render events name the working tree's frames only).
+  useEffect(() => {
+    if (!commit || !client || !snap || ![...renders.values()].some((r) => r.status === "queued")) return;
+    const t = setTimeout(() => void client.snapshot(snap.artifact.id, snap.page.id).then((s) => setRenders((m) => mergeRenders(m, new Map(s.frames.map((f) => [f.id, f.render])))), () => {}), 1500);
+    return () => clearTimeout(t);
+  }, [commit, client, snap, renders]);
 
   // Search: 150 ms after the last key, the previous request cancelled.
   useEffect(() => {
@@ -293,7 +303,7 @@ export function App({ repo }: { repo?: Local }) {
         </span>
         {snap && art && art.pages.length > 0 && (
           <select className="pick" aria-label="Page" value={snap.page.id} onChange={(e) => setPage(e.target.value)}>
-            {art.pages.map((p) => <option key={p.id} value={p.id}>Page: {p.title}</option>)}
+            {art.pages.filter((p) => !commit || snap.artifact.pages.includes(p.id)).map((p) => <option key={p.id} value={p.id}>Page: {p.title}</option>)}
           </select>
         )}
         <span className="pick ref" title="Local mode reads the working tree; refs arrive with GitHub mode">Working tree</span>
@@ -306,6 +316,13 @@ export function App({ repo }: { repo?: Local }) {
         <button className="btn p" disabled={!snap} onClick={() => { setSelected(null); setCmp(true); }}>Compare</button>
       </header>
 
+      {commit && snap && (
+        <div className="atbar" role="status">
+          <span>Viewing <b className="mono">{snap.commit.short}</b> · {new Date(snap.commit.date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
+          <a className="btn" href={`/?${new URLSearchParams({ artifact: snap.artifact.id, page: snap.page.id })}`}>Latest</a>
+          <a className="btn" href={`/?${new URLSearchParams({ artifact: snap.artifact.id, page: snap.page.id, compare: "1", b: snap.commit.sha })}`}>Compare with previous</a>
+        </div>
+      )}
       {!rv.off && <StaleBanner r={rv.r} onCompare={() => { enterCompare(rv.r!.review!.sha, rv.r!.sha); setSelected(null); setCmp(true); }} onReview={() => setDlg(true)} />}
       {dlg && client && artifact && rv.r && <ApproveDialog client={client} artifact={artifact} r={rv.r} onClose={() => setDlg(false)} onDone={() => setBump((n) => n + 1)} />}
 
