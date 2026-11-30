@@ -81,6 +81,14 @@ describe("local server", () => {
       expect(img.headers["cache-control"]).toBe("private, max-age=31536000, immutable");
       expect(img.rawPayload.subarray(1, 4).toString()).toBe("PNG");
     }
+    // ?w= is the 2x resized to that width (sharp's Lanczos, so zoomed-out frames stay sharp); wider than the 2x gives the 2x.
+    const two = (await get(`/img/1/${png}?size=2x`)).rawPayload;
+    const sized = await get(`/img/1/${png}?w=300`);
+    expect(sized.statusCode).toBe(200);
+    expect(sized.rawPayload.readUInt32BE(16)).toBe(300);
+    expect((await get(`/img/1/${png}?w=300`)).rawPayload.equals(sized.rawPayload)).toBe(true);
+    expect((await get(`/img/1/${png}?w=8000`)).rawPayload.equals(two)).toBe(true);
+    expect((await get(`/img/1/${png}?w=5`)).statusCode).toBe(400);
     const detail = (await get(`${A}/frames/cart`)).json<FrameDetail>();
     expect(detail.render.status).toBe("ok");
     // Asking again finds it cached instead of queueing a second render.

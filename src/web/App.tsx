@@ -155,17 +155,17 @@ export function App({ repo }: { repo?: Local }) {
 
   const sel = selected === null ? undefined : snap?.frames.find((f) => f.id === selected);
   const png = sel && renders.get(sel.id)?.status === "ok" ? renders.get(sel.id)?.png : undefined;
-  // The element snapshot of the frame in Preview, fetched once it has rendered.
+  // The element snapshot of the selected frame, fetched once it has rendered: the canvas makes it live in place, Preview reuses it.
   useEffect(() => {
     setEl(null);
     setSrcAt({});
-    if (!client || !snap || !sel || !mode || !png) return;
+    if (!client || !snap || !sel || !png) return;
     let alive = true;
     client.frameSnapshot(snap.artifact.id, snap.page.id, sel.id).then((s) => alive && setFsnap({ id: sel.id, s }), () => {});
     return () => {
       alive = false;
     };
-  }, [client, snap, sel?.id, !!mode, png]);
+  }, [client, snap, sel?.id, png]);
 
   useEffect(() => {
     if (snap) setQuery({ artifact: snap.artifact.id, page: snap.page.id, sel: selected, mode, section, q: q.trim() || null });
@@ -192,10 +192,16 @@ export function App({ repo }: { repo?: Local }) {
     if (selected) setFocus((f) => ({ id: selected, n: (f?.n ?? 0) + 1 }));
   };
   // A Play link names "pageId/frameId"; another page loads first and then opens the frame.
-  const follow = (target: string) => {
+  // From the canvas (m null) the target is selected and brought into view; from Play it opens in Play.
+  const follow = (target: string, m: Mode | null = "play") => {
     const [pg, id] = [target.slice(0, target.indexOf("/")), target.slice(target.indexOf("/") + 1)];
-    if (!snap || pg === snap.page.id) return open(id, "play");
-    want.current = { id, mode: "play" };
+    if (snap && pg === snap.page.id) {
+      if (m) return open(id, m);
+      setSelected(id);
+      return setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
+    }
+    if (!snap) return;
+    want.current = { id, mode: m };
     setPage(pg);
   };
 
@@ -333,7 +339,7 @@ export function App({ repo }: { repo?: Local }) {
             />
           </Boundary>
           <Boundary className="cv">
-            <Canvas frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} marks={marks} keys={!mode && !help} pins={{ marks: pinMarks, pinning, at: pinAt, onPlace: (frame, x, y) => setPinAt({ frame, x, y }) }} />
+            <Canvas frames={frames} renders={renders} repoId={snap.repo.id} selected={selected} focus={focus} onSelect={pick} onVisible={onVisible} marks={marks} keys={!mode && !help} pins={{ marks: pinMarks, pinning, at: pinAt, onPlace: (frame, x, y) => setPinAt({ frame, x, y }) }} live={sel && fsnap?.id === sel.id ? { snap: fsnap.s, el, onEl: (i) => { setEl(i); if (i !== null) setTab("Inspect"); }, onLink: (t) => follow(t, null) } : undefined} />
           </Boundary>
           {section && (
             <div className="secbar" role="status">

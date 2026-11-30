@@ -1,7 +1,7 @@
 // Compare mode (issue #5): two commits of one page, the changed-frames canvas, and the divider.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CommitInfo, CommitsResponse, CompareFrame, CompareResponse, FrameRow, RenderInfo, SourceDiffResponse } from "../server/types.ts";
-import { imgUrl } from "./api.ts";
+import { sizedUrl } from "./api.ts";
 import type { api } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { Branches, Timeline } from "./history.tsx";
@@ -345,7 +345,7 @@ function Stage({ repoId, f, data, zoom, slider, outline, at, onAt }: { repoId: n
   const src = (x: { w: number; png?: string }) => {
     if (!x.png) return undefined;
     const px = x.w * s * dpr;
-    return imgUrl(repoId, x.png, px <= 256 ? "thumb" : px <= x.w ? "1x" : "2x");
+    return sizedUrl(repoId, x.png, x.w, px);
   };
 
   // The divider and the B clip move with a compositor-only transform and clip-path written straight to the DOM: no React render, no layout.

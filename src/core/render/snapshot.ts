@@ -80,7 +80,7 @@ export const COLLECT = `(() => {
     const r = el.getAttribute("role");
     if (r) return r;
     const t = el.localName;
-    if (t === "a" && el.hasAttribute("href")) return "link";
+    if (t === "a" && (el.hasAttribute("href") || el.hasAttribute("data-href"))) return "link";
     if (t === "button") return "button";
     if (t === "img") return el.getAttribute("alt") === "" ? "presentation" : "img";
     if (/^h[1-6]$/.test(t)) return "heading";
@@ -167,7 +167,7 @@ export const COLLECT = `(() => {
       facts: {
         id: el.id || undefined,
         alt: t === "img" ? el.getAttribute("alt") : undefined,
-        href: t === "a" && el.hasAttribute("href") ? el.getAttribute("href") : undefined,
+        href: t === "a" ? el.getAttribute("href") ?? el.getAttribute("data-href") ?? undefined : undefined,
         natural: t === "img" ? [el.naturalWidth, el.naturalHeight] : undefined,
         control: control || undefined,
         labelled: control ? !!nameOf(el) : undefined,

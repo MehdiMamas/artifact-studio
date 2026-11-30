@@ -2,8 +2,10 @@
 // to read are in the DOM (one element each, at most MAX_DOM); every other visible frame is a coloured rectangle on one 2D canvas.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
+import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import type { FrameRow, RenderInfo } from "../server/types.ts";
-import { imgUrl } from "./api.ts";
+import { bucket, imgUrl, sizedUrl, widthUrl } from "./api.ts";
+import { hitNode } from "./inspect-lib.ts";
 
 interface View {
   x: number;
@@ -24,6 +26,8 @@ interface Props {
   /** False while an overlay (Preview, a dialog) owns the keyboard. */
   keys?: boolean;
   /** Review pins: markers for existing comments, and a click on the `pinning` frame places a new one (frame-relative point) instead of selecting. */
+  /** The selected frame is live in place (#42 item 3): hover outlines elements, a click inspects one, a link click follows it. */
+  live?: { snap: Snapshot; el: number | null; onEl: (i: number | null) => void; onLink: (target: string) => void };
   pins?: { marks: { id: number; frame: string; x: number; y: number; open: boolean }[]; pinning: string | null; at: { frame: string; x: number; y: number } | null; onPlace: (frame: string, x: number, y: number) => void };
 }
 
@@ -31,11 +35,10 @@ const MAX_DOM = 160;
 const MIN_DOM_PX = 120;
 const MAX_ZOOM = 8;
 const PAD = 48;
-const SIZES = ["thumb", "1x", "2x"] as const;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const pct = (z: number) => `${z < 0.01 ? (z * 100).toFixed(1) : Math.round(z * 100)}%`;
 
-export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true, pins }: Props) {
+export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onVisible, marks, keys = true, pins, live }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const rects = useRef<HTMLCanvasElement>(null);
@@ -48,10 +51,16 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   const markColors = useRef<Record<string, string>>({});
   // Thumbnails drawn on the 2D canvas for frames too small for an element; each loads once and redraws when ready.
   const thumbs = useRef(new Map<string, HTMLImageElement>());
-  const [dom, setDom] = useState<{ i: number; tier: number }[]>([]);
+  const [dom, setDom] = useState<{ i: number; url?: string; px?: boolean }[]>([]);
+  // Per frame, the image URL on screen; a new one replaces it only once loaded, so a frame never blanks while it sharpens.
+  const shown = useRef(new Map<string, { url: string; px: number }>());
+  const loaded = useRef(new Set<string>());
+  const loading = useRef(new Set<string>());
+  const still = useRef({ z: 0, timer: 0 });
   const zoomLabel = useRef<HTMLButtonElement>(null);
   const [sized, setSized] = useState(false);
   const [drag, setDrag] = useState(false);
+  const [hover, setHover] = useState<{ node?: SnapNode; link: boolean }>({ link: false });
   const drawIn = useRef({ frames, renders, selected, onVisible, marks });
   drawIn.current = { frames, renders, selected, onVisible, marks };
 
@@ -110,8 +119,43 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
         if (!(sx > w || sy > h || sx + f.w * z < 0 || sy + f.h * z < 0)) flat.push(i);
       }
     }
-    const list = near.map((i) => ({ i, tier: ((px) => (px <= 256 ? 0 : px <= frames[i]!.w ? 1 : 2))(frames[i]!.w * z * dpr) }));
-    const domSig = list.map((d) => `${d.i}:${d.tier}`).join(",");
+    // While zooming, a frame keeps its image unless it would be blown up. Once still for 180 ms it gets one exactly its width in
+    // device pixels, drawn pixel for pixel: the browser's own filter blurs even a same-size image at a fractional position.
+    const st = still.current;
+    if (z !== st.z) {
+      st.z = z;
+      clearTimeout(st.timer);
+      st.timer = window.setTimeout(() => {
+        st.timer = 0;
+        schedule();
+      }, 180);
+    }
+    const list = near.map((i) => {
+      const f = frames[i]!;
+      const r = renders.get(f.id);
+      if (r?.status !== "ok" || !r.png) return { i };
+      const px = f.w * z * dpr;
+      const was = shown.current.get(f.id);
+      const exact = Math.round(px);
+      const want = !st.timer ? { px: exact, url: widthUrl(repoId, r.png, f.w, exact) } : was && was.px >= px * 0.75 ? was : { px: bucket(px * 1.3), url: sizedUrl(repoId, r.png, f.w, px * 1.3) };
+      if (want.url !== was?.url && !loaded.current.has(want.url) && was?.url.includes(r.png)) {
+        if (!loading.current.has(want.url)) {
+          loading.current.add(want.url);
+          const img = new Image();
+          img.onload = img.onerror = () => {
+            loading.current.delete(want.url);
+            loaded.current.add(want.url);
+            schedule();
+          };
+          img.src = want.url;
+        }
+        return { i, url: was.url };
+      }
+      loaded.current.add(want.url);
+      shown.current.set(f.id, want);
+      return { i, url: want.url, px: !st.timer && exact < f.w * 2 };
+    });
+    const domSig = list.map((d) => `${d.i}:${d.url}:${d.px}`).join(",");
     if (domSig !== sig.current.dom) {
       sig.current.dom = domSig;
       setDom(list);
@@ -187,6 +231,8 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
     const W = 184, H = 120, pad = 6;
+    // Sized here, not on resize: the minimap remounts whenever a page has no frames for a moment.
+    if (c.width !== Math.round(W * dpr)) [c.width, c.height] = [Math.round(W * dpr), Math.round(H * dpr)];
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const s = Math.min((W - pad * 2) / bounds.w, (H - pad * 2) / bounds.h);
@@ -239,17 +285,16 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     colors.current = { muted: v("--muted", "#5C6066"), line: v("--line", "#DDDEDA"), error: v("--error", "#B3261E"), accent: v("--accent", "#2F4BD8"), border: v("--border", "#898C92") };
     markColors.current = { added: v("--dg-ok", "#6FD08C"), removed: v("--dg-error", "#FF8A80"), failed: v("--dg-error", "#FF8A80"), modified: v("--dg-warn", "#F2C14E"), resized: v("--dg-warn", "#F2C14E"), moved: v("--dg-accent", "#9DB0FF"), ghost: v("--dg-accent", "#9DB0FF"), "source-only": v("--dg-line", "#8C93A1"), hit: v("--accent", "#2F4BD8") };
     const resize = () => {
+      // The observer can fire after an unmount removed the canvas and before this effect's cleanup runs.
+      const c = rects.current;
+      if (!c) return;
       const { width, height } = el.getBoundingClientRect();
       size.current = { w: width, h: height };
       const dpr = window.devicePixelRatio || 1;
-      const c = rects.current!;
       c.width = Math.round(width * dpr);
       c.height = Math.round(height * dpr);
       c.style.width = `${width}px`;
       c.style.height = `${height}px`;
-      const m = mini.current!;
-      m.width = Math.round(184 * dpr);
-      m.height = Math.round(120 * dpr);
       setSized(width > 0);
       schedule();
     };
@@ -335,7 +380,23 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     }
     gesture.current = { sx: e.clientX, sy: e.clientY, vx: view.current.x, vy: view.current.y, moved: false };
   };
+  // The live frame's local point under the pointer (frame CSS px), or undefined outside it.
+  const liveAt = (e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
+    const f = live && selected !== null ? frames[byId.get(selected) ?? -1] : undefined;
+    if (!f) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const { x, y, z } = view.current;
+    const lx = (e.clientX - r.left - x) / z - f.x, ly = (e.clientY - r.top - y) / z - f.y;
+    return lx >= 0 && ly >= 0 && lx <= f.w && ly <= f.h ? { x: lx, y: ly } : undefined;
+  };
+  const linkAt = (p: { x: number; y: number }) => live?.snap.links.find((l) => p.x >= l.box[0] && p.y >= l.box[1] && p.x <= l.box[0] + l.box[2] && p.y <= l.box[1] + l.box[3]);
   const move = (e: RPointerEvent<HTMLDivElement>) => {
+    if (live && !gesture.current && e.pointerType === "mouse") {
+      const p = liveAt(e);
+      const node = p && hitNode(live.snap.nodes, p.x, p.y);
+      const link = !!(p && linkAt(p)?.frame);
+      if (node !== hover.node || link !== hover.link) setHover({ node, link });
+    }
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const p = pinch.current;
     if (p && touches.current.size === 2) {
@@ -368,6 +429,11 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     const r = e.currentTarget.getBoundingClientRect();
     const { x, y, z } = view.current;
     const wx = (e.clientX - r.left - x) / z, wy = (e.clientY - r.top - y) / z;
+    const lp = !pins?.pinning && liveAt(e);
+    if (live && lp) {
+      const l = linkAt(lp);
+      return l?.frame ? live.onLink(l.frame) : live.onEl(hitNode(live.snap.nodes, lp.x, lp.y)?.i ?? null);
+    }
     for (let i = frames.length - 1; i >= 0; i--) {
       const f = frames[i]!;
       if (wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h) return pins?.pinning === f.id ? pins.onPlace(f.id, Math.round(wx - f.x), Math.round(wy - f.y)) : onSelect(f.id);
@@ -377,23 +443,37 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
   return (
-    <div ref={box} className={`cv${drag ? " drag" : ""}${pins?.pinning ? " pinning" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => { lift(e); gesture.current = null; }}>
+    <div ref={box} className={`cv${drag ? " drag" : ""}${pins?.pinning ? " pinning" : ""}${hover.link ? " onlink" : hover.node ? " oninspect" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => { lift(e); gesture.current = null; }}>
       <canvas ref={rects} aria-hidden="true" />
       <div ref={layer} className="layer" data-testid="layer">
-        {dom.map(({ i, tier }) => {
+        {dom.map(({ i, url, px }) => {
           const f = frames[i];
           if (!f) return null;
           const r = renders.get(f.id);
-          const url = r?.status === "ok" && r.png ? imgUrl(repoId, r.png, SIZES[tier]!) : undefined;
           return (
             <div
               key={f.id}
-              className={`fr${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}${marks?.has(f.id) ? ` mk-${marks.get(f.id)}` : ""}`}
+              className={`fr${px ? " px" : ""}${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}${marks?.has(f.id) ? ` mk-${marks.get(f.id)}` : ""}`}
               data-label={`${f.title} · ${f.w}×${f.h}`}
               style={{ left: f.x, top: f.y, width: f.w, height: f.h, "--w": f.w, backgroundImage: url && `url(${url})` } as CSSProperties}
             />
           );
         })}
+        {live && (() => {
+          const f = selected === null ? undefined : frames[byId.get(selected) ?? -1];
+          if (!f) return null;
+          const at = (n: { box: [number, number, number, number] }, cls: string, key: string | number) => (
+            <div key={key} className={cls} style={{ left: f.x + n.box[0], top: f.y + n.box[1], width: n.box[2], height: n.box[3] }} />
+          );
+          const sel = live.el === null ? undefined : live.snap.nodes[live.el];
+          return (
+            <>
+              {live.snap.links.map((l, i) => l.frame && at(l, "plink", `l${i}`))}
+              {hover.node && hover.node !== sel && at(hover.node, "hov", "h")}
+              {sel && at(sel, "psel", "s")}
+            </>
+          );
+        })()}
         {[...(pins?.marks ?? []).map((m) => ({ ...m, key: m.id, at: false })), ...(pins?.at ? [{ id: 0, ...pins.at, open: true, key: "new", at: true }] : [])].map((m) => {
           const f = frames[byId.get(m.frame) ?? -1];
           return f && <i key={m.key} className={`pin${m.open ? "" : " done"}${m.at ? " new" : ""}`} data-testid="pin" style={{ left: f.x + m.x, top: f.y + m.y }}>{m.at ? "+" : m.id}</i>;

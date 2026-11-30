@@ -21,7 +21,7 @@ import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
 
 /** Bump when anything that changes pixels or snapshots changes (flags, collector, pre-compile). */
-export const ENGINE_VERSION = "1";
+export const ENGINE_VERSION = "2";
 export const ORIGIN = "http://frame.invalid";
 export const CSP = "script-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
 const SETTLE_MS = 10_000;

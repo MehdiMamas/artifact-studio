@@ -6,6 +6,7 @@ import { basename, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
+import sharp from "sharp";
 import type { FastifyInstance } from "fastify";
 import { diskState, diskUsed } from "./disk.ts";
 import { handleError, newRequestId, sendError } from "./errors.ts";
@@ -433,21 +434,45 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     },
   );
 
-  app.get<{ Params: { repoId: string; hash: string }; Querystring: { size?: keyof typeof SIZES } }>(
+  // Resized copies of the 2x PNG, made on request and kept in memory; the browser keeps each for a year anyway.
+  const sized = new Map<string, Buffer>();
+  let sizedBytes = 0;
+  app.get<{ Params: { repoId: string; hash: string }; Querystring: { size?: keyof typeof SIZES; w?: number } }>(
     "/img/:repoId/:hash",
     {
       schema: {
         params: { type: "object", properties: { repoId: { type: "string", pattern: "^\\d{1,9}$" }, hash: { type: "string", pattern: "^[0-9a-f]{64}$" } } },
-        querystring: { type: "object", properties: { size: { type: "string", enum: Object.keys(SIZES) } } },
+        querystring: { type: "object", properties: { size: { type: "string", enum: Object.keys(SIZES) }, w: { type: "integer", minimum: 16, maximum: 8192 } } },
       },
     },
     async (req, reply) => {
-      const col = SIZES[req.query.size ?? "2x"];
+      const w = req.query.w;
+      const col = SIZES[w ? "2x" : req.query.size ?? "2x"];
       const row = db.prepare(`SELECT ${col} AS h FROM renders WHERE repoId = ? AND png = ? LIMIT 1`).get(Number(req.params.repoId), `sha256:${req.params.hash}`) as { h: string | null } | undefined;
       if (!row?.h || !cs.has(row.h)) return sendError(reply, "FRAME_NOT_FOUND", "This image is not rendered.");
       // "Last opened" for gc: at most once an hour per image, so a busy canvas does not write on every request.
       db.prepare("UPDATE renders SET openedAt = ? WHERE repoId = ? AND png = ? AND openedAt < ?").run(now(), Number(req.params.repoId), `sha256:${req.params.hash}`, now() - 3600);
-      return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(cs.get(row.h));
+      let hit: Buffer | undefined;
+      if (w) {
+        const key = `${row.h}:${w}`;
+        hit = sized.get(key);
+        if (hit) sized.delete(key); // re-inserted below: the Map's order is the LRU order
+        else {
+          const img = sharp(cs.path(row.h), { limitInputPixels: false });
+          // Asked wider than the 2x: the 2x as it is.
+          if (w < ((await img.metadata()).width ?? 0)) {
+            hit = await img.resize({ width: w, kernel: "lanczos3" }).png().toBuffer();
+            sizedBytes += hit.length;
+            for (const [k, b] of sized) {
+              if (sizedBytes <= 128 * 2 ** 20) break;
+              sized.delete(k);
+              sizedBytes -= b.length;
+            }
+          }
+        }
+        if (hit) sized.set(key, hit);
+      }
+      return reply.header("Cache-Control", "private, max-age=31536000, immutable").type("image/png").send(hit ?? cs.get(row.h));
     },
   );
 

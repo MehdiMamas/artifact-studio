@@ -50,6 +50,8 @@ select.pick { appearance: auto; }
 /* No will-change: with it the browser keeps the layer's first raster and stretches it, so frames blur after a zoom. */
 .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fr { position: absolute; background: var(--surface) center / 100% 100% no-repeat; border: calc(1px / var(--z)) solid var(--border); }
+/* Only on an image made at the exact on-screen width (Canvas.tsx): pixel for pixel, no blur from a fractional position. */
+.fr.px { image-rendering: pixelated; }
 .fr.wait { background-color: var(--line); }
 .fr.bad { background-color: var(--error-bg); border-color: var(--error); }
 .fr.sel { outline: calc(2px / var(--z)) solid var(--accent); }
@@ -215,6 +217,13 @@ mark { background: var(--accent-bg); color: var(--accent); border-radius: 2px; }
 .badge { position: absolute; left: -2px; top: 100%; margin-top: 4px; padding: 1px 6px; border-radius: 3px; background: var(--accent); color: var(--on-accent); white-space: nowrap; }
 .plink { position: absolute; padding: 0; border: 0; outline: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); cursor: pointer; }
 .plink:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+/* The same marks on the canvas's live frame: world coordinates, so line widths undo the zoom, and the canvas takes the clicks. */
+.layer .hov, .layer .psel, .layer .plink { pointer-events: none; }
+.layer .hov { outline-width: calc(1px / var(--z)); }
+.layer .psel { outline-width: calc(2px / var(--z)); }
+.layer .plink { outline-width: calc(1px / var(--z)); background: none; }
+.cv.onlink { cursor: pointer; }
+.cv.oninspect { cursor: crosshair; }
 .plink:disabled { outline-color: var(--dg-muted); background: none; cursor: not-allowed; }
 .pbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 6px 8px 6px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 13px; z-index: 1; }
 
