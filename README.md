@@ -30,7 +30,7 @@ If a step is missing, the first screen names the exact command to run (for examp
 
 ### Moving an old one-repository hub (one time)
 
-`studio migrate` prints, per canvas folder in `~/studio-hub`, the repository it maps to, whether it exists, what it lacks, the approximate commit count and the `<name>/vN` tags it would carry or leave behind (a tag on a commit from before the folder existed, or off `main`). It is a dry run: nothing is created. It warns when the hub has uncommitted files or is not on `main`.
+`studio migrate` prints, per canvas folder in `~/studio-hub`, the repository it maps to, whether it exists, what it lacks, the approximate commit count and the `<name>/vN` tags it would carry or leave behind (a tag on a commit from before the folder existed, or off `main`). It is a dry run: nothing is created. It warns when the hub has uncommitted files or is not on `main` or `master`.
 
 `studio migrate --apply` refuses in those two cases, creates the missing private repositories (with the `studio-canvas` topic) and pushes each folder's history and tags. It never deletes or rewrites the old hub and never force-pushes. If it stops partway it names the finished canvases and the incomplete repository; run it again and it completes that repository (main, topic, missing tags). A repository that is already complete is skipped. Annotated tags arrive as plain tags (the message is not carried).
 

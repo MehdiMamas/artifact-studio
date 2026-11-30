@@ -10,7 +10,9 @@ export interface PlanRow {
   id: string;
   repo: string;
   exists: boolean;
-  /** Existing repository has a main branch / the topic. A new one has neither. */
+  /** The branch pushed in the canvas repository: main, or master when an existing repository's default is master. */
+  target: string;
+  /** Existing repository has that branch / the topic. A new one has neither. */
   hasMain: boolean;
   hasTopic: boolean;
   /** Approximate: commits that touch the folder (merges and renames can shift it); the split repository gets the folder's own history. */
@@ -61,25 +63,26 @@ export async function plan(hub: string, owner: string, r: Run = run, url = ghUrl
       else tags.push(tag);
     }
     const missingTags = exists ? tags.filter((t) => !remoteTags.has(t)) : tags;
-    const hasMain = refs.includes("refs/heads/main");
+    const target = refs.includes("refs/heads/master") && !refs.includes("refs/heads/main") ? "master" : "main";
+    const hasMain = refs.includes(`refs/heads/${target}`);
     const bytes = lines(await r("git", ["ls-tree", "-r", "-l", "HEAD", id], hub)).reduce((n, l) => n + (Number(/^\S+ \S+ \S+\s+(\d+)\t/.exec(l)?.[1]) || 0), 0);
     const skip = !nameOk(id) ? "name is not lowercase letters, digits and dashes" : commits === 0 ? "no commits touch this folder" : exists && hasMain && hasTopic && !missingTags.length ? "already complete on GitHub" : undefined;
-    rows.push({ id, repo, exists, hasMain, hasTopic, commits, tags, missingTags, skippedTags, bytes, ...(skip ? { skip } : {}) });
+    rows.push({ id, repo, exists, target, hasMain, hasTopic, commits, tags, missingTags, skippedTags, bytes, ...(skip ? { skip } : {}) });
   }
   return { branch, dirty, rows };
 }
 
 /** Why a real run must not start, or undefined. */
 export const refusal = (p: Plan): string | undefined =>
-  p.branch !== "main" ? `the hub is on "${p.branch}", not main; switch it to main first` : p.dirty ? `the hub has ${p.dirty} uncommitted file${p.dirty === 1 ? "" : "s"}; commit them first (the split only sees committed work)` : undefined;
+  p.branch === "HEAD" ? "the hub is on a detached HEAD; check out main or master first" : p.branch !== "main" && p.branch !== "master" ? `the hub is on "${p.branch}"; only main or master can be migrated, switch it first` : p.dirty ? `the hub has ${p.dirty} uncommitted file${p.dirty === 1 ? "" : "s"}; commit them first (the split only sees committed work)` : undefined;
 
 export function render(p: Plan, applying: boolean): string {
   const out: string[] = [];
   const bad = refusal(p);
   if (bad) out.push(`${applying ? "refusing" : "warning"}: ${bad}`);
   for (const r of p.rows) {
-    const what = r.skip ?? (r.exists ? `complete it: ${[!r.hasMain && "main", !r.hasTopic && "topic", r.missingTags.length && `${r.missingTags.length} tags`].filter(Boolean).join(", ")}` : "create it");
-    out.push(`${r.skip ? "skip" : applying ? "do  " : "would"}  ${r.repo}  exists=${r.exists}  ~commits=${r.commits}  tags=${r.tags.length}  ${(r.bytes / 1024).toFixed(0)} KiB  (${what})`);
+    const what = r.skip ?? (r.exists ? `complete it: ${[!r.hasMain && r.target, !r.hasTopic && "topic", r.missingTags.length && `${r.missingTags.length} tags`].filter(Boolean).join(", ")}` : "create it");
+    out.push(`${r.skip ? "skip" : applying ? "do  " : "would"}  ${r.repo}  exists=${r.exists}  ~commits=${r.commits}  tags=${r.tags.length}  ${(r.bytes / 1024).toFixed(0)} KiB  (${what})${r.target === "main" ? "" : `  pushes to ${r.target}, the existing default`}`);
     for (const t of r.skippedTags) out.push(`        tag ${t.tag} left behind: ${t.why}`);
   }
   const todo = p.rows.filter((r) => !r.skip);
@@ -89,7 +92,7 @@ export function render(p: Plan, applying: boolean): string {
 
 /**
  * The real run. Per canvas that is not skipped: create the private repository if missing, make sure it has the topic, split the folder's history with
- * `git subtree split` in a throwaway clone, push main (never forced: a rejected push stops the run) and every tag it lacks.
+ * `git subtree split` in a throwaway clone, push the branch (never forced: a rejected push stops the run) and every tag it lacks.
  * A failure names the finished canvases and the incomplete repository; running again completes it.
  */
 export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Promise<{ done: string[]; skippedTags: string[] }> {
@@ -112,7 +115,7 @@ export async function apply(hub: string, p: Plan, r: Run = run, url = ghUrl): Pr
       if (!row.hasTopic) await r("gh", ["repo", "edit", row.repo, "--add-topic", TOPIC]);
       await r("git", ["-C", clone, "subtree", "split", `--prefix=${row.id}`, "-b", `split-${row.id}`]);
       const to = url(row.repo);
-      await r("git", ["-C", clone, "push", to, `split-${row.id}:refs/heads/main`]);
+      await r("git", ["-C", clone, "push", to, `split-${row.id}:refs/heads/${row.target}`]);
       // A tag points at a hub commit; the same split of that commit is its commit in the new repository.
       for (const t of row.missingTags) {
         try {

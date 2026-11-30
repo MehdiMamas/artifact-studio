@@ -17,12 +17,12 @@ let n = 0;
  * Canvases a (2 commits) and b (1 commit). Tags: b/old on a commit from before b/ existed, a/v1, b/v1,
  * a/v2 on a commit that changed nothing in a/, and a/v3, an annotated tag on that same commit.
  */
-function makeHub() {
+function makeHub(branch = "main") {
   const hub = join(tmp, `hub-${++n}`);
   mkdirSync(join(hub, "a"), { recursive: true });
   mkdirSync(join(hub, "b"));
   mkdirSync(join(hub, "notes"));
-  git(hub, "init", "-q", "-b", "main");
+  git(hub, "init", "-q", "-b", branch);
   const commit = (f: string, text: string, msg: string) => {
     writeFileSync(join(hub, f), text);
     git(hub, "add", "-A");
@@ -120,9 +120,37 @@ describe("migrate plan (dry run)", () => {
     rmSync(join(hub, "a", "new.txt"));
     git(hub, "checkout", "-q", "-b", "other");
     const q = await plan(hub, "me", g.r, g.url);
-    expect(refusal(q)).toMatch(/"other", not main/);
-    await expect(apply(hub, q, g.r, g.url)).rejects.toThrow(/not main/);
+    expect(refusal(q)).toMatch(/"other"; only main or master/);
+    await expect(apply(hub, q, g.r, g.url)).rejects.toThrow(/only main or master/);
     expect(g.created).toEqual([]);
+  });
+});
+
+describe("hub branch", () => {
+  it("a hub on master migrates, and the canvas repo gets main", async () => {
+    const hub = makeHub("master");
+    const g = fakeGh();
+    const p = await plan(hub, "me", g.r, g.url);
+    expect(p.branch).toBe("master");
+    expect(refusal(p)).toBeUndefined();
+    await apply(hub, p, g.r, g.url);
+    expect(git(g.url("me/a-canvas"), "rev-list", "--count", "main").trim()).toBe("2");
+  });
+
+  it("an existing canvas repo whose default is master gets master, and the dry run says so; a detached HEAD is refused", async () => {
+    const hub = makeHub();
+    const g = fakeGh({ "me/a-canvas": ["studio-canvas"] });
+    const seed = join(tmp, `seed-${++n}`);
+    mkdirSync(seed);
+    git(seed, "init", "-q", "-b", "master");
+    git(seed, "commit", "-q", "--allow-empty", "-m", "old");
+    git(seed, "push", "-q", g.url("me/a-canvas"), "master");
+    const p = await plan(hub, "me", g.r, g.url);
+    expect(p.rows[0]).toMatchObject({ id: "a", target: "master", hasMain: true });
+    expect(p.rows[1]).toMatchObject({ id: "b", target: "main" });
+    expect(render(p, false)).toContain("pushes to master, the existing default");
+    git(hub, "checkout", "-q", "--detach");
+    expect(refusal(await plan(hub, "me", g.r, g.url))).toMatch(/detached HEAD/);
   });
 });
 
