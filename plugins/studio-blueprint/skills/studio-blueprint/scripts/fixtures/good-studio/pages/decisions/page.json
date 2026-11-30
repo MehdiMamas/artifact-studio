@@ -1,0 +1,15 @@
+{
+  "id": "decisions",
+  "title": "Decisions",
+  "frames": [
+    {
+      "id": "decisions",
+      "title": "Decisions",
+      "src": "frames/decisions.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 640
+    }
+  ]
+}

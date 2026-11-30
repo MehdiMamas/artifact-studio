@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "change-name",
+  "title": "[FILL] Name of the change",
+  "pages": [
+    "cover",
+    "flow",
+    "architecture",
+    "design",
+    "decisions",
+    "plan"
+  ]
+}

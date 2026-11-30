@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "password-reset",
+  "title": "Password reset",
+  "pages": [
+    "cover",
+    "flow",
+    "architecture",
+    "design",
+    "decisions",
+    "plan"
+  ]
+}

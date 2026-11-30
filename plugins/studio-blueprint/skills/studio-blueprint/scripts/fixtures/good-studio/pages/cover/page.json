@@ -1,0 +1,15 @@
+{
+  "id": "cover",
+  "title": "Cover",
+  "frames": [
+    {
+      "id": "cover",
+      "title": "Password reset",
+      "src": "frames/cover.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 820
+    }
+  ]
+}

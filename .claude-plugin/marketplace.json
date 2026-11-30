@@ -1,0 +1,11 @@
+{
+  "name": "artifact-studio",
+  "owner": { "name": "MehdiMamas" },
+  "plugins": [
+    {
+      "name": "studio-blueprint",
+      "source": "./plugins/studio-blueprint",
+      "description": "Blueprint canvases in Artifact Studio: Studio form of the blueprint steps and the studio-check.mjs gate."
+    }
+  ]
+}

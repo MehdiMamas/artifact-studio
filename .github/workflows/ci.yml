@@ -32,6 +32,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:plugin
       - run: npm run build
       - name: E3, the compare divider on two 2880x1800 images
         run: npm run e3

@@ -1,0 +1,24 @@
+{
+  "id": "plan",
+  "title": "Plan",
+  "frames": [
+    {
+      "id": "plan",
+      "title": "Plan",
+      "src": "frames/plan.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 700
+    },
+    {
+      "id": "questions",
+      "title": "Open questions",
+      "src": "frames/questions.html",
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 520
+    }
+  ]
+}
