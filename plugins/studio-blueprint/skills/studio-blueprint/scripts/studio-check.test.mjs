@@ -59,3 +59,16 @@ test('a title that names a feature instead of the project fails', () => {
   assert.equal(r.status, 1);
   assert.match(r.stdout, /must be the project name only/);
 });
+
+test('a small canvas split over several pages fails: 12 frames or fewer is one page', () => {
+  const { dir, stub } = setup();
+  for (const pid of JSON.parse(readFileSync(join(dir, 'artifact.json'), 'utf8')).pages) {
+    const p = join(dir, 'pages', pid, 'page.json');
+    const pg = JSON.parse(readFileSync(p, 'utf8'));
+    pg.frames = pg.frames.slice(0, 1);
+    writeFileSync(p, JSON.stringify(pg));
+  }
+  const r = run(dir, stub);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /frames are split over 6 pages/);
+});
