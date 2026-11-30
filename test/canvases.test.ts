@@ -147,7 +147,8 @@ describe("the canvas routes", () => {
     git(dir, "add", "-A");
     git(dir, "commit", "-m", "mine");
     const row = async () => ((await srv.app.inject({ method: "GET", url: "/api/canvases", headers: host })).json<{ canvases: { folder: string; push?: string; pushError?: string }[] }>().canvases.find((x) => x.folder === "alpha"))!;
-    expect(await until(async () => (await row()).push === "rejected", 12000)).toBe(true);
+    await until(async () => (await row()).push === "rejected", 12000);
+    expect(await row()).toMatchObject({ push: "rejected" });
     expect((await row()).pushError ?? "").not.toContain(hub);
     // GitHub goes back to what it had; the next commit is a plain fast-forward.
     git(bare("me/alpha-canvas"), "update-ref", "refs/heads/main", base);
