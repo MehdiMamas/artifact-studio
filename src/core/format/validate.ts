@@ -51,7 +51,7 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
     realRoots.clear();
     realMemo.map = undefined;
     realMemo.stats = undefined;
-    endScanRun();
+    endScanRun(resolve(rootDir));
   }
 }
 

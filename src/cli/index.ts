@@ -145,10 +145,10 @@ if (cmd === "serve" || cmd === "mcp") {
       so.setTimeout(1000, () => (so.destroy(), ok(false)));
       so.on("error", () => ok(false));
     });
-    const running = await fetch(`${at}/api/local`, { signal: AbortSignal.timeout(5000) })
+    const isServe = () => fetch(`${at}/api/local`, { signal: AbortSignal.timeout(5000) })
       .then((r) => r.json() as Promise<{ dir?: string }>)
-      .then((j) => j.dir === resolve(dir))
-      .catch((e: Error) => (e.name === "TimeoutError" ? held() : false));
+      .then((j) => j.dir === resolve(dir));
+    const running = await isServe().catch((e: Error) => (e.name === "TimeoutError" ? held().then((h) => h && isServe().catch(() => true)) : false)); // held and still silent after a second try: stay remote, tool calls fall back to this process's own studio
     let origin = running ? at : "";
     const mcp = await createStudioMcp({ dir, data, webDir, origin: () => origin, remote: running ? at : undefined });
     if (!running) {

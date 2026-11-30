@@ -147,8 +147,9 @@ interface Parsed {
 const parsedCache = new Map<string, Parsed>();
 let scanGen = 0;
 export const scanCacheStats = { parses: 0, size: () => parsedCache.size };
-export function endScanRun(): void {
-  for (const [k, v] of parsedCache) if (v.gen !== scanGen) parsedCache.delete(k);
+export function endScanRun(top: string): void {
+  // only entries under the validated folder: a compare checkout's run must not evict the working tree's entries
+  for (const [k, v] of parsedCache) if (v.gen !== scanGen && k.startsWith(top + sep)) parsedCache.delete(k);
   scanGen++;
 }
 

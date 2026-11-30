@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, readdirSync, rmSync, utimesSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -42,18 +43,59 @@ describe("validation cache", () => {
   });
 });
 
+const sh = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, stdio: "ignore" });
+const until = async (ok: () => boolean, ms = 15_000) => {
+  for (const t = Date.now(); !ok() && Date.now() - t < ms; ) await new Promise((r) => setTimeout(r, 100));
+  return ok();
+};
+const frames = (s: { plan: () => { manifests: { pages: { frames: unknown[] }[] }[] } }) => s.plan().manifests.flatMap((m) => m.pages.flatMap((p) => p.frames)).length;
+
 describe("commit watcher", () => {
-  it("does not replan, and a read-only process has no watcher", async () => {
+  it("does not replan per tick, and a read-only process has no watcher", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const rw = await buildApp({ dir: art(), data: join(tmp, "d1") });
-    const withWatcher = vi.getTimerCount();
     (planRender as ReturnType<typeof vi.fn>).mockClear();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(planRender).not.toHaveBeenCalled();
     await rw.close();
     vi.clearAllTimers();
+    // the watcher is the only 2 s interval this app starts: count the 2000 ms intervals through a spy
+    const spy = vi.spyOn(globalThis, "setInterval");
     const ro = await buildApp({ dir: art(), data: join(tmp, "d2"), worker: false });
-    expect(vi.getTimerCount()).toBeLessThan(withWatcher);
+    expect(spy.mock.calls.filter((c) => c[1] === 2000)).toHaveLength(0);
     await ro.close();
+    spy.mockClear();
+    const rw2 = await buildApp({ dir: art(), data: join(tmp, "d3") });
+    expect(spy.mock.calls.filter((c) => c[1] === 2000)).toHaveLength(1);
+    await rw2.close();
+    spy.mockRestore();
+  });
+
+  it("a commit that adds a frame reaches the plan and emits commit; a new canvas folder is picked up", async () => {
+    const hub = mkdtempSync(join(tmp, "hub-"));
+    const a = join(hub, "a");
+    cpSync(resolve(import.meta.dirname, "fixtures/valid"), a, { recursive: true });
+    sh(a, "init", "-q", "-b", "main");
+    sh(a, "add", "-A");
+    sh(a, "commit", "-q", "-m", "one");
+    const srv = await buildApp({ dir: hub, data: join(tmp, "d4") });
+    const events: string[] = [];
+    srv.subscribe((e) => e.type === "commit" && events.push(e.sha));
+    const before = frames(srv);
+    await new Promise((r) => setTimeout(r, 2500)); // the watcher records the first head
+    const pj = join(a, "pages/v1/page.json");
+    const p = JSON.parse(readFileSync(pj, "utf8"));
+    p.frames.push({ id: "extra", title: "Extra", src: "frames/extra.md", x: 1000, y: 0, w: 400, h: 300 });
+    writeFileSync(pj, JSON.stringify(p));
+    writeFileSync(join(a, "pages/v1/frames/extra.md"), "# extra\n");
+    sh(a, "add", "-A");
+    sh(a, "commit", "-q", "-m", "two");
+    expect(await until(() => events.length === 1)).toBe(true);
+    expect(frames(srv)).toBe(before + 1);
+    const b = join(hub, "b");
+    cpSync(resolve(import.meta.dirname, "fixtures/valid"), b, { recursive: true });
+    writeFileSync(join(b, "artifact.json"), readFileSync(join(b, "artifact.json"), "utf8").replace("shop-blueprint", "second"));
+    expect(await until(() => srv.plan().manifests.length === 2)).toBe(true);
+    await srv.close();
   });
 });
