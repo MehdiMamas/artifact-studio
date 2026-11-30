@@ -70,8 +70,8 @@ export function App({ repo }: { repo?: Local }) {
         void json<Health>("/healthz").then(setHealth, () => {});
         const { artifacts } = await api(l).artifacts();
         setArtifacts(artifacts);
-        // ?artifact= names the canvas, so each one in a hub with several has its own link; local mode's bare "/" (the logo) lists them all.
-        if (!repo && !q0.get("artifact")) return;
+        // ?artifact= names the canvas, so each one in a hub with several has its own link; local mode's bare "/" (the logo) lists them all when there are several; any other link with no artifact, or a folder with one canvas, opens the first canvas.
+        if (!repo && !q0.toString() && artifacts.length > 1) return;
         setArtifact(artifacts.find((a) => a.id === q0.get("artifact"))?.id ?? artifacts.find((a) => a.valid)?.id ?? artifacts[0]?.id);
       })
       .catch((e: Error & { status?: number }) => (e.status === 401 ? location.assign("/") : setError({ title: "The studio server did not answer", text: e.message })));
@@ -272,7 +272,7 @@ export function App({ repo }: { repo?: Local }) {
     </Boundary>
   );
 
-  if (!repo && !q0.get("artifact") && !error) return <Projects local={local} artifacts={artifacts} />;
+  if (!repo && !q0.toString() && !error && (!artifacts || artifacts.length > 1)) return <Projects local={local} artifacts={artifacts} />;
 
   return (
     <div className="app">
