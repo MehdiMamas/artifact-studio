@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   publish:
-    runs-on: ubuntu-latest # trusted publishing works only on GitHub-hosted runners
+    runs-on: ubuntu-latest # hosted-ok: npm trusted publishing does not support self-hosted runners (docs.npmjs.com/trusted-publishers)
     timeout-minutes: 15
     permissions:
       contents: read
