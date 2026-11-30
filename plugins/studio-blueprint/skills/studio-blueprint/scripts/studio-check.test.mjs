@@ -50,3 +50,12 @@ test('validator errors fail, --previous-ref is refused, a non-Studio dir fails',
   assert.equal(r.status, 1);
   assert.match(r.stdout, /not an Artifact Studio canvas/);
 });
+
+test('a title that names a feature instead of the project fails', () => {
+  const { dir, stub } = setup();
+  const p = join(dir, 'artifact.json');
+  writeFileSync(p, readFileSync(p, 'utf8').replace('"Password reset"', '"Password reset: talk me through"'));
+  const r = run(dir, stub);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /must be the project name only/);
+});

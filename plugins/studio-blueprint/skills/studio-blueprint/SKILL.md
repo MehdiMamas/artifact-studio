@@ -19,7 +19,7 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 - A link to a frame of another page or file is `data-href`, a same-page link `<a href>`.
 
 ## Source (replaces blueprint step 1)
-- The source is the canvas itself, `~/studio-hub/<project-slug>/` (a local git repo; `artifact.json` `id` = the slug). New: copy `template/studio/` (in this skill's folder) there. Nothing to pull back: owner edits arrive as Studio review comments and commits in the hub.
+- The source is the canvas itself, `~/studio-hub/<project-slug>/` (a local git repo; `artifact.json` `id` = the slug, and `title` = the project name only, never a feature or topic: it matches the id ignoring case, spaces and dashes, e.g. `Artifact Studio` for `artifact-studio`; topics go on the cover and in commit messages; the gate fails otherwise). New: copy `template/studio/` (in this skill's folder) there. Nothing to pull back: owner edits arrive as Studio review comments and commits in the hub.
 - Flow and edge-case frames: copy `template/studio/pages/flow/frames/flow-reset.html` and `edge-cases.html` (the whole template fails only on its `[FILL]` placeholders).
 
 ## As-is, To-be, issues (replaces steps 3 and 4 of the plan)
