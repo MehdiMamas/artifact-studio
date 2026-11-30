@@ -47,13 +47,14 @@ select.pick { appearance: auto; }
 .pin.done { background: var(--muted); }
 .pin.new { outline: 2px solid var(--surface); }
 .cv canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
-.layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+/* No will-change: with it the browser keeps the layer's first raster and stretches it, so frames blur after a zoom. */
+.layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fr { position: absolute; background: var(--surface) center / 100% 100% no-repeat; border: calc(1px / var(--z)) solid var(--border); }
 .fr.wait { background-color: var(--line); }
 .fr.bad { background-color: var(--error-bg); border-color: var(--error); }
 .fr.sel { outline: calc(2px / var(--z)) solid var(--accent); }
-/* The label stays 11px on screen whatever the zoom. */
-.fr::before { content: attr(data-label); position: absolute; left: 0; bottom: 100%; padding-bottom: calc(2px / var(--z)); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; font: 500 11px/16px var(--font-mono); white-space: nowrap; color: var(--muted); }
+/* The label stays 11px on screen whatever the zoom, and never wider than its frame on screen (--w is the frame width), so neighbours do not overlap. */
+.fr::before { content: attr(data-label); position: absolute; left: 0; bottom: 100%; padding-bottom: calc(2px / var(--z)); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; font: 500 11px/16px var(--font-mono); white-space: nowrap; color: var(--muted); max-width: calc(var(--w) * var(--z) * 1px); overflow: hidden; text-overflow: ellipsis; }
 .zoom { position: absolute; left: 16px; bottom: 16px; display: flex; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: 500 13px/30px var(--font-mono); }
 .zoom button { padding: 0 10px; border: 0; border-right: 1px solid var(--line); background: none; cursor: pointer; }
 .zoom button:last-child { border-right: 0; }

@@ -1,7 +1,7 @@
 // The canvas (Decision 3): one CSS-transformed layer of absolutely positioned frames. Only frames near the viewport and big enough
 // to read are in the DOM (one element each, at most MAX_DOM); every other visible frame is a coloured rectangle on one 2D canvas.
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent as RPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
 import type { FrameRow, RenderInfo } from "../server/types.ts";
 import { imgUrl } from "./api.ts";
 
@@ -46,6 +46,8 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   const sig = useRef({ dom: "", vis: "" });
   const colors = useRef({ muted: "#5C6066", line: "#DDDEDA", error: "#B3261E", accent: "#2F4BD8", border: "#898C92" });
   const markColors = useRef<Record<string, string>>({});
+  // Thumbnails drawn on the 2D canvas for frames too small for an element; each loads once and redraws when ready.
+  const thumbs = useRef(new Map<string, HTMLImageElement>());
   const [dom, setDom] = useState<{ i: number; tier: number }[]>([]);
   const zoomLabel = useRef<HTMLButtonElement>(null);
   const [sized, setSized] = useState(false);
@@ -137,8 +139,29 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
         const mk = marks?.get(f.id);
         const edge = mk && markColors.current[mk];
         if (mk === "dim") ctx.globalAlpha = 0.35;
-        if (mk !== "ghost") ctx.fillRect(f.x * z + x, f.y * z + y, Math.max(f.w * z, 1), Math.max(f.h * z, 1));
+        const r = renders.get(f.id);
+        const url = st === "ok" && r?.png && f.w * z >= 4 ? imgUrl(repoId, r.png, "thumb") : undefined;
+        let img = url ? thumbs.current.get(url) : undefined;
+        if (url && !img) {
+          img = new Image();
+          img.onload = schedule;
+          img.src = url;
+          thumbs.current.set(url, img);
+        }
+        if (mk !== "ghost") {
+          if (img?.complete && img.naturalWidth) {
+            if (mk !== "dim") ctx.globalAlpha = 1;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(img, f.x * z + x, f.y * z + y, f.w * z, f.h * z);
+          } else ctx.fillRect(f.x * z + x, f.y * z + y, Math.max(f.w * z, 1), Math.max(f.h * z, 1));
+        }
         if (edge) {
+          // Far out, an outline alone vanishes on a few-pixel frame: tint the whole frame so changes read as coloured blocks.
+          if (mk !== "ghost" && mk !== "source-only") {
+            ctx.globalAlpha = 0.45;
+            ctx.fillStyle = edge;
+            ctx.fillRect(f.x * z + x, f.y * z + y, Math.max(f.w * z, 2), Math.max(f.h * z, 2));
+          }
           ctx.globalAlpha = 1;
           ctx.strokeStyle = edge;
           ctx.lineWidth = 2;
@@ -171,7 +194,16 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     ctx.fillStyle = colors.current.border;
     ctx.globalAlpha = 0.5;
     for (const f of drawIn.current.frames) ctx.fillRect(f.x * s + ox, f.y * s + oy, Math.max(f.w * s, 1), Math.max(f.h * s, 1));
+    // Compare marks show on the minimap too, so changed frames can be found from anywhere.
     ctx.globalAlpha = 1;
+    const marks = drawIn.current.marks;
+    if (marks) for (const f of drawIn.current.frames) {
+      const c = markColors.current[marks.get(f.id) ?? ""];
+      const mk = marks.get(f.id);
+      if (!c || mk === "dim" || mk === "source-only") continue;
+      ctx.fillStyle = c;
+      ctx.fillRect(f.x * s + ox, f.y * s + oy, Math.max(f.w * s, 2), Math.max(f.h * s, 2));
+    }
     const { x, y, z } = view.current;
     const { w, h } = size.current;
     ctx.strokeStyle = colors.current.accent;
@@ -280,14 +312,42 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   }, [focus]);
 
   const gesture = useRef<{ sx: number; sy: number; vx: number; vy: number; moved: boolean } | null>(null);
+  // Touch pinch: two pointers zoom around their midpoint and pan with it.
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; mx: number; my: number; v: View } | null>(null);
+  const two = () => {
+    const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    const r = box.current!.getBoundingClientRect();
+    return { d: Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1), mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top };
+  };
+  const lift = (e: { pointerId: number }) => {
+    touches.current.delete(e.pointerId);
+    if (touches.current.size < 2) pinch.current = null;
+  };
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.current.size === 2) {
+      pinch.current = { ...two(), v: view.current };
+      if (gesture.current) gesture.current.moved = true; // a pinch never ends as a click
+      return;
+    }
     gesture.current = { sx: e.clientX, sy: e.clientY, vx: view.current.x, vy: view.current.y, moved: false };
   };
   const move = (e: RPointerEvent<HTMLDivElement>) => {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = pinch.current;
+    if (p && touches.current.size === 2) {
+      const n = two();
+      const z = clamp(p.v.z * (n.d / p.d), minZ(), MAX_ZOOM);
+      const wx = (p.mx - p.v.x) / p.v.z, wy = (p.my - p.v.y) / p.v.z;
+      view.current = { z, x: n.mx - wx * z, y: n.my - wy * z };
+      schedule();
+      return;
+    }
     const g = gesture.current;
-    if (!g) return;
+    if (!g || touches.current.size > 1) return;
     const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
     if (!g.moved && Math.hypot(dx, dy) > 3) {
       g.moved = true;
@@ -299,6 +359,8 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
     }
   };
   const up = (e: RPointerEvent<HTMLDivElement>) => {
+    lift(e);
+    if (touches.current.size) return; // the other finger of a pinch is still down
     const g = gesture.current;
     gesture.current = null;
     setDrag(false);
@@ -315,7 +377,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
   return (
-    <div ref={box} className={`cv${drag ? " drag" : ""}${pins?.pinning ? " pinning" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (gesture.current = null)}>
+    <div ref={box} className={`cv${drag ? " drag" : ""}${pins?.pinning ? " pinning" : ""}`} data-testid="canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => { lift(e); gesture.current = null; }}>
       <canvas ref={rects} aria-hidden="true" />
       <div ref={layer} className="layer" data-testid="layer">
         {dom.map(({ i, tier }) => {
@@ -328,7 +390,7 @@ export function Canvas({ frames, renders, repoId, selected, focus, onSelect, onV
               key={f.id}
               className={`fr${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}${marks?.has(f.id) ? ` mk-${marks.get(f.id)}` : ""}`}
               data-label={`${f.title} · ${f.w}×${f.h}`}
-              style={{ left: f.x, top: f.y, width: f.w, height: f.h, backgroundImage: url && `url(${url})` }}
+              style={{ left: f.x, top: f.y, width: f.w, height: f.h, "--w": f.w, backgroundImage: url && `url(${url})` } as CSSProperties}
             />
           );
         })}

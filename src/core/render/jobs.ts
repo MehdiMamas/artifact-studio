@@ -18,11 +18,22 @@ export interface Plan {
 const json = <T>(p: string): T => JSON.parse(readFileSync(p, "utf8").replace(/^﻿/, "")) as T;
 const fwd = (p: string) => p.split(sep).join("/");
 
+/** A recursive listing throws ENOENT when an agent creates or renames a folder mid-walk (it took the hub down once); try again. */
+const scan = (top: string): string[] => {
+  for (let i = 0; ; i++) {
+    try {
+      return readdirSync(top, { recursive: true, encoding: "utf8" });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT" || i >= 4 || (e as NodeJS.ErrnoException).path === top) throw e;
+    }
+  }
+};
+
 export function planRender(dir: string): Plan {
   const top = resolve(dir);
   const { findings, artifacts } = validate(top);
   const errors = findings.filter((f) => f.severity === "error");
-  const files = readdirSync(top, { recursive: true, encoding: "utf8" })
+  const files = scan(top)
     .filter((f) => (f === "artifact.json" || f.endsWith(`${sep}artifact.json`)) && !/(^|[\\/])(node_modules|\.git)[\\/]/.test(f))
     .map((f) => join(top, f))
     .sort();
