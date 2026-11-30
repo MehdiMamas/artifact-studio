@@ -17,7 +17,7 @@ import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -114,6 +114,28 @@ if (cmd === "new") {
     console.log(`studio: created ${me}/${name}-canvas at ${dir}`);
   } catch (e) {
     console.error(`studio: ${(e as Error).message.split("\n")[0]}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (cmd === "migrate") {
+  // One-time: split the old one-repository hub into one private <owner>/<id>-canvas repository per canvas. Dry run unless --apply.
+  const { values } = parseArgs({ args: rest, options: { hub: { type: "string" }, owner: { type: "string" }, apply: { type: "boolean" } } });
+  const { plan, render, apply } = await import("../core/git/migrate.ts");
+  const { whoami } = await import("../core/git/repo.ts");
+  const hub = resolve(values.hub ?? join(homedir(), "studio-hub"));
+  try {
+    const p = await plan(hub, values.owner ?? (await whoami()));
+    console.log(render(p, !!values.apply));
+    if (values.apply) {
+      const res = await apply(hub, p);
+      console.log(`studio: migrated ${res.done.length} canvases${res.skippedTags.length ? `; tags left behind: ${res.skippedTags.join(", ")}` : ""}. ${hub} is unchanged.`);
+      for (const m of res.refused) console.error(`studio: refused ${m}`);
+      if (res.refused.length) process.exit(1);
+    }
+  } catch (e) {
+    console.error(`studio: ${(e as Error).message}`);
     process.exit(1);
   }
   process.exit(0);

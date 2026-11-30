@@ -13,6 +13,27 @@ npx artifact-studio serve <path-to-repo>   # viewer at http://127.0.0.1:7420
 
 Needs Node 24 or newer and a Java runtime (PlantUML frames; the pinned PlantUML jar is downloaded once to your cache and checked by SHA-256). The package downloads nothing at install time. Without Chromium, a render fails with the command above. Also installs as `artifact-studio` or `studio` (`npm i -g artifact-studio`).
 
+## Open Studio on any laptop (macOS, Windows, Linux)
+
+Your canvases live on GitHub, one private repository each (`<you>/<name>-canvas`). A fresh laptop needs four steps; each runs as your own user, no admin rights.
+
+1. Install the tools once.
+   - macOS: `brew install node git gh openjdk`
+   - Windows: `winget install --scope user OpenJS.NodeJS Git.Git GitHub.cli EclipseAdoptium.Temurin.21.JRE` (not tested here; if a package refuses `--scope user`, install it from its own site)
+   - Linux (Debian/Ubuntu): `sudo apt install git gh default-jre`, and Node 24 or newer from nodejs.org
+   - Check: `node -v` (24 or newer), `git --version` (2.25 or newer: Studio's first-run check uses git features from that release), `git subtree --help` (needed only for `studio migrate`; part of Git for Windows and Homebrew git, a separate install on some Linux distributions), `gh --version`, `java -version`.
+2. Sign in to GitHub: `gh auth login` (choose GitHub.com, HTTPS, "Login with a web browser"). Studio reuses this sign-in; it never asks for a token. Then run `gh auth setup-git` so `git clone` and `git push` use the same sign-in. Check: `gh auth status`.
+3. Install Studio and its browser: `npm i -g github:MehdiMamas/artifact-studio` (until it is on npm, #38), then `npx playwright@1.65.1 install chromium`.
+4. Start it: `studio serve ~/studio-hub`, and open http://127.0.0.1:7420. The hub is empty on first start; the home lists your canvases from `gh repo list`, and opening one clones it to `~/studio-hub/<name>`. Press Sync on the home to fetch changes from GitHub.
+
+If a step is missing, the first screen names the exact command to run (for example `gh auth status`).
+
+### Moving an old one-repository hub (one time)
+
+`studio migrate` prints, per canvas folder in `~/studio-hub`, the repository it maps to, whether it exists, what it lacks, the approximate commit count and the `<name>/vN` tags it would carry or leave behind (a tag on a commit from before the folder existed, or off `main`). It is a dry run: nothing is created. It warns when the hub has uncommitted files or is not on `main` or `master`.
+
+`studio migrate --apply` refuses in those two cases, creates the missing private repositories (with the `studio-canvas` topic) and pushes each folder's history and tags. It never deletes or rewrites the old hub and never force-pushes. If it stops partway it names the finished canvases and the incomplete repository; run it again and it completes that repository (main, topic, missing tags). A repository that is already complete is skipped. Annotated tags arrive as plain tags (the message is not carried).
+
 ## Run (from a checkout)
 
 ```
