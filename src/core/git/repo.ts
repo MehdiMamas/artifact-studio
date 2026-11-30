@@ -249,3 +249,76 @@ export async function onOrigin(root: string, sha: string, r: Run = run): Promise
   const out = await r("git", ["branch", "-r", "--contains", sha], root).catch(() => "");
   return out.trim() ? "yes" : "no";
 }
+
+// ---- sync (the fetch poller and the Sync action) ----
+
+/** Fetches origin so ahead/behind are current. Never touches the working tree. Offline and refused are told apart from success. */
+export async function fetchCanvas(root: string, r: Run = run): Promise<"ok" | "offline" | "refused"> {
+  try {
+    await r("git", ["fetch", "--quiet", "origin"], root);
+    return "ok";
+  } catch (e) {
+    return classify((e as Error).message) === "offline" ? "offline" : "refused";
+  }
+}
+
+/** Commits the upstream has that this branch lacks. Local only (uses what the last fetch brought). */
+export async function behind(root: string, r: Run = run): Promise<number> {
+  return Number((await r("git", ["rev-list", "--count", "HEAD..@{u}"], root).catch(() => "0")).trim()) || 0;
+}
+
+export type SyncResult =
+  | { result: "up-to-date" | "fast-forwarded" | "rebased" | "detached" }
+  | { result: "waiting" | "conflict" | "offline" | "refused"; message: string };
+
+const paths = (z: string) => z.split("\0").filter(Boolean);
+/** Files with local edits (tracked or not), renames included. */
+async function dirtyFiles(root: string, r: Run): Promise<Set<string>> {
+  const out = new Set<string>();
+  const e = paths(await r("git", ["status", "--porcelain", "-z", "-uall"], root));
+  for (let i = 0; i < e.length; i++) {
+    const x = e[i]!;
+    out.add(x.slice(3));
+    if (/^[RC]/.test(x)) out.add(e[++i] ?? ""); // a rename lists its old path as the next entry
+  }
+  return out;
+}
+
+/**
+ * Brings the branch level with origin, never with --force and never losing local work:
+ * only behind: fast-forward (a dirty tree too, when the edited files are not among the incoming ones, otherwise it waits);
+ * diverged: rebase onto origin, and on any failure abort so the folder is exactly as it was.
+ */
+export async function syncCanvas(root: string, r: Run = run): Promise<SyncResult> {
+  const branch = (await r("git", ["symbolic-ref", "--short", "HEAD"], root).catch(() => "")).trim();
+  if (!branch) return { result: "detached" };
+  const f = await fetchCanvas(root, r);
+  if (f !== "ok") return { result: f, message: f === "offline" ? "No network." : "GitHub refused the fetch." };
+  const n = await behind(root, r);
+  if (!n) return { result: "up-to-date" };
+  const dirty = await dirtyFiles(root, r);
+  const mine = (await unpushed(root, r)).commits;
+  if (!mine.length) {
+    const incoming = new Set(paths(await r("git", ["diff", "--name-only", "-z", "HEAD", "@{u}"], root)));
+    if ([...dirty].some((p) => incoming.has(p))) return { result: "waiting", message: "Files edited here are also changed on GitHub. Commit or discard them, then sync again." };
+    try {
+      await r("git", ["merge", "--ff-only", "@{u}"], root);
+      return { result: "fast-forwarded" };
+    } catch {
+      return { result: "waiting", message: "Git would not fast-forward over the edits in this folder. Commit or discard them, then sync again." };
+    }
+  }
+  if (dirty.size) return { result: "waiting", message: "This folder has uncommitted edits, which a rebase cannot carry. Commit or discard them, then sync again." };
+  // Tags are lightweight and sit on the commits about to be rewritten: remember them to move them to their rebased twins.
+  const tagRows = (await r("git", ["for-each-ref", "refs/tags", "--format=%(refname:strip=2)%00%(objectname)%00%(*objectname)"], root)).split("\n").filter(Boolean).map((l) => l.split("\0") as [string, string, string]);
+  try {
+    await r("git", ["rebase", "@{u}"], root);
+  } catch {
+    await r("git", ["rebase", "--abort"], root).catch(() => {});
+    return { result: "conflict", message: "The rebase hit a conflict, so Studio stopped and left this folder as it was. Nothing changed on GitHub; resolve it by hand." };
+  }
+  // shortcut: tags follow by position, and only when no commit was dropped as already upstream; upgrade if rebases that drop commits matter.
+  const after = (await unpushed(root, r)).commits;
+  if (after.length === mine.length) for (let i = 0; i < mine.length; i++) for (const [t, o, peeled] of tagRows) if (!peeled && o === mine[i]) await r("git", ["tag", "-f", t, after[i]!], root);
+  return { result: "rebased" };
+}

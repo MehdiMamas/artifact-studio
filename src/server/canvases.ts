@@ -2,8 +2,8 @@
 // a push watcher sends new commits and their tags to GitHub, and says "queued" (no network, retried) or "rejected" (GitHub refused, never retried).
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { checks, classify, cloneCanvas, createCanvas, folderFor, listCanvases, nameOk, originOf, push, repoOfUrl, run, unpushed, whoami } from "../core/git/repo.ts";
-import type { CanvasRepo, Check, PushState, Run } from "../core/git/repo.ts";
+import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, listCanvases, nameOk, fetchCanvas, originOf, push, repoOfUrl, run, syncCanvas, unpushed, whoami } from "../core/git/repo.ts";
+import type { CanvasRepo, Check, PushState, Run, SyncResult } from "../core/git/repo.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, stop } from "./compare.ts";
 
@@ -27,6 +27,12 @@ export interface CanvasRow {
   openComments: number;
   /** Commits on this laptop that GitHub does not have. */
   ahead: number;
+  /** Commits on GitHub that this laptop lacks, as of the last fetch (every 2 minutes). */
+  behind: number;
+  /** Both ahead and behind: Sync rebases. */
+  diverged: boolean;
+  /** What the last Sync did when it did not finish: "waiting" or "conflict", with what to do. */
+  sync?: { result: "waiting" | "conflict"; message: string };
   push?: PushState["state"];
   pushError?: string;
   notFastForward?: boolean;
@@ -47,6 +53,7 @@ export interface Canvases {
 
 const LIST_TTL = 60_000;
 const RETRY = 30_000;
+const FETCH = 120_000;
 
 /** A folder name that stays inside the hub: never "..", never a leading dash. */
 export const folderOk = (f: string) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f) && !f.includes("..");
@@ -72,6 +79,8 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     if (s.state === "pushed" || s.state === "detached") pushes.delete(root);
     else pushes.set(root, s);
   };
+  const syncs = new Map<string, { result: "waiting" | "conflict"; message: string }>();
+  const syncing = new Set<string>();
   const busy = new Set<string>();
   const kick = (root: string) => {
     if (busy.has(root) || pushes.get(root)?.state === "rejected") return; // a rejected push is never retried by the timer: the person decides
@@ -101,6 +110,18 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
   retry.unref();
   if (active) void sweep().catch(() => {});
 
+  // Every 2 minutes (and at start): one fetch per canvas that has an origin. Offline ends the round: the rest would fail the same way.
+  const fetchAll = async () => {
+    for (const f of folders()) {
+      const dir = join(hub, f);
+      if (!existsSync(join(dir, ".git")) || !(await originOf(dir, r)) || syncing.has(dir)) continue;
+      if ((await fetchCanvas(dir, r)) === "offline") return;
+    }
+  };
+  const fetcher = setInterval(() => { if (active) void fetchAll().catch(() => {}); }, FETCH);
+  fetcher.unref();
+  if (active) void fetchAll().catch(() => {});
+
   const openComments = (id: string) => (db.prepare("SELECT COUNT(*) AS n FROM comments WHERE repoId = ? AND artifactId = ? AND resolvedAt IS NULL AND parentId IS NULL").get(c.repoId, id) as { n: number }).n;
 
   const local = async (folder: string, base: Pick<CanvasRow, "repo" | "name" | "mine" | "private">): Promise<CanvasRow> => {
@@ -111,6 +132,8 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     const tag = has ? (await r("git", ["for-each-ref", "--sort=-creatordate", "--count=1", "--format=%(refname:strip=2)", "refs/tags"], dir).catch(() => "")).trim() : "";
     const ahead = origin ? (await unpushed(dir, r).catch(() => ({ commits: [] }))).commits.length : 0;
     const p = pushes.get(dir);
+    const bh = origin ? await behind(dir, r) : 0;
+    const sy = syncs.get(dir);
     return {
       ...base,
       folder,
@@ -122,6 +145,9 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
       newestTag: tag,
       openComments: openComments(folder),
       ahead,
+      behind: bh,
+      diverged: ahead > 0 && bh > 0,
+      ...(sy ? { sync: sy } : {}),
       ...(p ? { push: p.state, ...("error" in p ? { pushError: p.error.replaceAll(hub, "<hub>") } : {}), ...(p.state === "rejected" ? { notFastForward: p.notFastForward } : {}) } : {}),
     };
   };
@@ -146,7 +172,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
       const origin = existsSync(dir) ? await originOf(dir, r) : undefined;
       const here = existsSync(join(dir, "artifact.json")) && (!origin || repoOfUrl(origin)?.toLowerCase() === x.repo.toLowerCase());
       if (here) used.add(folder);
-      out.push(here ? await local(folder, { repo: x.repo, name: x.name, mine: x.mine, private: x.private }) : { repo: x.repo, name: x.name, folder, mine: x.mine, private: x.private, local: false, remoteMissing: false, noOrigin: false, legacy: false, lastCommit: x.pushedAt, newestTag: "", openComments: 0, ahead: 0 });
+      out.push(here ? await local(folder, { repo: x.repo, name: x.name, mine: x.mine, private: x.private }) : { repo: x.repo, name: x.name, folder, mine: x.mine, private: x.private, local: false, remoteMissing: false, noOrigin: false, legacy: false, lastCommit: x.pushedAt, newestTag: "", openComments: 0, ahead: 0, behind: 0, diverged: false });
     }
     for (const f of folders()) {
       if (used.has(f)) continue;
@@ -200,6 +226,31 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     }),
   );
 
+  // Sync: fast-forward when only behind, rebase when diverged; a conflict is put back exactly as it was. Never --force.
+  app.post<{ Params: { folder: string } }>(
+    "/api/canvases/:folder/sync",
+    { schema: { params: c.params({ folder: c.str(80) }) } },
+    guard(async (req): Promise<{ result: SyncResult["result"]; message?: string }> => {
+      const dir = join(hub, req.params.folder);
+      if (!active || !folderOk(req.params.folder) || !existsSync(join(dir, ".git")) || !(await originOf(dir, r))) throw stop("NOT_FOUND", "No such canvas folder with a GitHub repository.");
+      if (syncing.has(dir) || busy.has(dir)) throw stop("CONFLICT", "This canvas is being synced or pushed. Try again in a moment.");
+      syncing.add(dir);
+      let out: SyncResult;
+      try {
+        out = await syncCanvas(dir, r);
+      } finally {
+        syncing.delete(dir);
+      }
+      if (out.result === "offline") throw stop("GITHUB_UNAVAILABLE", "No network, so Studio did not sync.", { hint: "Connect, then sync again." });
+      if (out.result === "refused") throw stop("FORBIDDEN", "GitHub refused the fetch: check your access to that repository.");
+      if (out.result === "waiting" || out.result === "conflict") syncs.set(dir, { result: out.result, message: out.message });
+      else syncs.delete(dir);
+      if (out.result === "rebased") kick(dir); // the rebased commits are new to GitHub
+      if (out.result === "rebased" || out.result === "fast-forwarded") c.replan();
+      return out;
+    }),
+  );
+
   // Re-link: a clone whose repository is gone points at another repo, or the repo is created again and the history pushed.
   app.post<{ Params: { folder: string }; Body: { repo?: string; create?: boolean } }>(
     "/api/canvases/:folder/relink",
@@ -236,5 +287,5 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true): Canvases 
     }),
   );
 
-  return { pushSoon, close: () => clearInterval(retry) };
+  return { pushSoon, close: () => { clearInterval(retry); clearInterval(fetcher); } };
 }
