@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decisions 14 to 17</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</head>
+<body>
+<div data-page="v3" data-section="decisions" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:1500px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
+<p class="k">K · Decisions 14 to 17 · v3 · created 2026-11-29 · updated 2026-11-29</p>
+<h1 style="font-size:26px">Decisions 14 to 17</h1>
+<p style="max-width:1180px">Earlier decisions are on <a href="decisions.html">Decisions</a> and <a href="decisions2.html">Decisions 8 to 13</a>. Each record lists what was rejected and why. Decision 17 needs a group-rule change, so it is a proposal for the owner and not a choice; the chosen option is what Claude recommends.</p>
+<article data-decision="d14" data-status="proposed">
+<span class="st">proposed 2026-11-29</span>
+<h2>14. Frames are live pages when readable, PNG otherwise</h2>
+<p><b>Problem.</b> Text in a PNG frame cannot be selected, searched or clicked, and a link inside it does nothing (issue #42, item 3).</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Live sandboxed iframes for frames in view at readable size (about 200 px wide on screen), at most 40 at once; PNG while loading, when zoomed out, in the minimap, in compare and in GitHub previews.</b> Real text and links; the cost stays bounded.</li>
+<li data-option data-why-not="It is the problem the issue asks to remove."><b>PNG only (today).</b> Cheapest and safest, but no selectable text and no working links.</li>
+<li data-option data-why-not="The issue rules MDX out, and it would run author code in the studio origin, which the sandbox exists to avoid."><b>Convert frames to MDX and render them in the studio page.</b> Frames would share the studio page and its origin.</li>
+<li data-option data-why-not="A canvas of 100 frames would hold 100 pages in memory; the canvas already limits DOM nodes to 160 (src/web/Canvas.tsx)."><b>Every frame live all the time.</b> Simplest rule.</li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Up to 40 pages in memory at once. The 200 px threshold is a proposal and is open to the owner on <a href="questions42.html">Open questions</a>.</p>
+<h3>Validation</h3>
+<p>Playwright test test/live-frame.test.ts: a visible frame is an iframe and its text can be selected; at 12% zoom no iframe exists; 60 frames in view give 40 iframes.</p>
+</article>
+<article data-decision="d15" data-status="proposed">
+<span class="st">proposed 2026-11-29</span>
+<h2>15. Sandbox and origin of live frames</h2>
+<p><b>Problem.</b> Live frames run author scripts next to the studio session; one mistake could read the session or send data out.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Separate frame origin, iframe <code>sandbox="allow-scripts"</code> without allow-same-origin, CSP with no network, one message to the parent with a nonce.</b> Three independent layers.</li>
+<li data-option data-why-not="One wrong flag would expose the cookie; a second layer is cheap."><b>Same origin with sandbox only.</b> No second host to run.</li>
+<li data-option data-why-not="Reviewers open other people's artifacts; trust is not available."><b>Same origin, no sandbox, trust the author.</b></li>
+<li data-option data-why-not="They inherit the parent's CSP and origin rules, so the frame cannot be given its own no-network policy."><b><code>srcdoc</code> iframes.</b> No server route.</li>
+</ul>
+<h3>Costs and limits</h3>
+<p>A second origin to host (a second loopback port locally, a second hostname hosted). Behaviour of postMessage from an opaque origin is TO VERIFY in plan step 1.</p>
+<h3>Validation</h3>
+<p>Spike with a fixture frame that tries fetch, form post, top navigation, cookie read and a forged message; all must fail except the one allowed message.</p>
+</article>
+<article data-decision="d16" data-status="proposed">
+<span class="st">proposed 2026-11-29</span>
+<h2>16. One repository per artifact, or one repository for all</h2>
+<p><b>Problem.</b> The issue asks where artifacts live on GitHub. Detection (topic plus artifact.json) works either way, but sharing, permissions and history differ.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>One repository per artifact (recommended).</b> Matches decision 13, sharing is the repository's own access, history is the artifact's own commits.</li>
+<li data-option data-why-not="Everyone with access sees every artifact, one noisy history, and a clone grows with every artifact."><b>One repository for all artifacts.</b> One clone, one place to look.</li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Many small repositories; the project list needs the topic filter to stay readable.</p>
+<h3>Validation</h3>
+<p>Owner decision. If it changes, only repo detection and the clone state machine change, not the screens.</p>
+</article>
+<article data-decision="d17" data-status="proposed">
+<span class="st">proposed 2026-11-29</span>
+<h2>17. Pages are sections, commits are history (needs a group-rule change)</h2>
+<p><b>Problem.</b> Today every version is a canvas page that copies every board (v2 holds 103). Item 5 of issue #42 proposes that pages become sections and commits become versions.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Pages are sections; a version is a commit.</b> No copy per version; compare already works across commits.</li>
+<li data-option data-why-not="Each version copies about 100 files, and a one-line fix creates a new page."><b>Keep pages as versions (today).</b> Matches the blueprint skill and the gate.</li>
+<li data-option data-why-not="The two meanings of a page would clash; the gate cannot tell them apart."><b>Both: pages as sections inside a version page.</b> Easy to read.</li>
+</ul>
+<h3>Costs and limits</h3>
+<p>The blueprint skill and its gate say a canvas page is a version, so adopting this needs a group-rule change by the owner first. Old canvases must keep opening (see the <a href="scenario-sections-legacy.html">legacy scenario</a>).</p>
+<h3>Validation</h3>
+<p>Open until the owner decides; no code for this item before then.</p>
+</article>
+</div>
+</div>
+</body>
+</html>

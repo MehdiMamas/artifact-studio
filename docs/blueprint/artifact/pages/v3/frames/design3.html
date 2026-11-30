@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design direction for v3</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</head>
+<body>
+<div data-page="v3" data-section="design" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:510px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
+<p class="k">M · Design · v3 · v3 · created 2026-11-29 · updated 2026-11-29</p>
+<h1 style="font-size:26px">Design direction for v3</h1>
+<p style="max-width:1180px" data-palette-source="docs/blueprint/tokens.css and src/web/tokens.css">v3 adds no colour and no font. Every new screen uses the product's own tokens and IBM Plex Sans and Mono, taken from <code>docs/blueprint/tokens.css</code> and <code>src/web/tokens.css</code>; the token table with reasons and contrast is on <a href="design-tokens.html">Design tokens</a>.</p>
+<table>
+<tr><th style="width:220px">New thing</th><th>Rule</th><th>Why</th></tr>
+<tr><td>Phone breakpoint</td><td>Below 768 px the grid becomes a one-row 48 px bar and two drawers.</td><td>A tablet in portrait still fits the two columns at 768 px and above.</td></tr>
+<tr><td>Drawers</td><td>List from the left, 86% wide, at most 320 px; inspector from the right, 92%, at most 360 px; the canvas behind is dimmed.</td><td>A strip of canvas stays visible so the reader knows where they are.</td></tr>
+<tr><td>Tap targets</td><td>44 px minimum.</td><td>Finger size.</td></tr>
+<tr><td>Local and Remote badge</td><td>Local is neutral; Remote uses the accent background.</td><td>Colour and the word together, never colour alone.</td></tr>
+<tr><td>Open on GitHub, off</td><td>Dashed border, muted text, still visible, tooltip with the reason.</td><td>A hidden control cannot be found or explained.</td></tr>
+<tr><td>Live frame states</td><td>PNG with a thin progress line while loading; error notice in the error colour with its text.</td><td>The reader can tell a loading frame from a broken one.</td></tr>
+</table>
+<p style="color:var(--muted);font-size:12.5px">Updated 2026-11-29. The product's own tokens were read from the code; the Mehdi Apps design system is not used here.</p>
+</div>
+</body>
+</html>

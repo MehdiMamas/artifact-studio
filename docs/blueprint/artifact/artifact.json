@@ -3,6 +3,7 @@
   "id": "artifact-studio-blueprint",
   "title": "Artifact Studio Blueprint",
   "pages": [
+    "v3",
     "v2",
     "v1"
   ]

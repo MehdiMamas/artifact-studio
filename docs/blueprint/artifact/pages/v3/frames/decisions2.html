@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decisions 7 to 12</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</head>
+<body>
+<div data-page="v3" data-section="decisions" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1400px;min-height:2540px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">Decisions 7 to 13 · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Decisions 7 to 13: diffing, agents, reviews, sign-in, self-hosting, build order, blueprint repository</h1>
+<p style="max-width:1050px">Same record shape as <a href="decisions.html">Decisions 1 to 6</a>. Sources on <a href="sources.html">Sources</a>.</p>
+
+<div class="g">
+<article data-decision="d7-diff" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>7 · Change detection: frame identity plus a render hash</h2>
+<p><b>Problem.</b> Say for every frame, between any two commits, whether it was added, removed, moved, resized, visibly changed or only changed in source, without rendering everything again.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Match frames by manifest <code>id</code>; decide change by comparing each frame's render key and image hash.</b> Render key = SHA-256 of the frame's source blob, every dependency blob the renderer actually requested, the manifest size, the renderer version and device pixel ratio. Same key means the stored render is reused. Different key and different PNG hash means a visible change; different key and same PNG means source-only.</li>
+<li data-option data-why-not="Comparing only Git blob ids of frame files misses changes that arrive through shared CSS, fonts or images, and reports a visible change for a reformatted file.">Git diff of frame files only. <i>Misses shared-file changes; false positives.</i></li>
+<li data-option data-why-not="Rendering every frame of both commits and comparing all pixels is correct but costs minutes per comparison at 1,000 frames.">Render and compare everything every time. <i>Too slow.</i></li>
+<li data-option data-why-not="Matching frames by position or by image similarity guesses identity and breaks when frames are rearranged, which AI authors do often.">Infer identity from position or similarity. <i>Guessing.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>The dependency list is known only after a first render, so a frame is rendered at least once per distinct set of inputs. A renderer upgrade changes every key; old renders are kept under the old version and a commit is re-rendered only when opened (the comparison then states "rendered with engine 1 and 2" and recomputes both sides with the current engine).</p>
+<h3>Validation</h3>
+<p>M3 fixture repository with one commit per class (added, removed, moved, resized, visible change through shared CSS only, whitespace-only edit, renamed id): the classifier's output must equal the expected table on <a href="diffing.html">Diffing</a>.</p>
+</article>
+
+<article data-decision="d8-mcp" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>8 · Agent access: read-only MCP tools; editing stays in the agent's own tools</h2>
+<p><b>Problem.</b> Any coding agent must be able to see what it made (render, look, measure, validate) before and after committing.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>An MCP server exposing 13 read and render tools</b>, started as <code>studio mcp</code> over stdio for a local working tree (including uncommitted files) and served over Streamable HTTP by the product in server mode. Built on the official TypeScript SDK. No tool writes to the repository.</li>
+<li data-option data-why-not="Patch and apply tools (issue 6) duplicate what every agent already does with its file and Git tools, and make the server a second writer that must handle conflicts, auth scopes and partial failures.">MCP tools that edit and commit. <i>Duplicate capability; write risk.</i></li>
+<li data-option data-why-not="A plain HTTP API or CLI alone works but each agent then needs custom instructions; MCP gives discovery and typed schemas for free. The CLI still exists and the MCP tools call the same functions.">CLI or REST only. <i>No discovery; kept as the layer underneath.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>The SDK has two release lines (1.x and a newer 2.x package); which is stable was not settled by the sources read, so M4 starts with a one-day spike on both and pins one. Screenshots are returned as image content capped at 1,568 px on the long side by default, with a crop tool for detail, to keep agent context small.</p>
+<h3>Validation</h3>
+<p>M4: from a fresh agent session with only the server connected, the loop "edit a frame, render, read diagnostics, fix, validate" completes on the fixture repository without the agent reading Artifact Studio's source. Tested with two different agent clients.</p>
+</article>
+
+<article data-decision="d9-reviews" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>9 · Reviews live in the product database, pinned to commit and render</h2>
+<p><b>Problem.</b> Comments point at a spot on a frame at an exact state; approval must mean "this exact picture" and must not silently cover later changes.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>SQLite tables for comments and approvals.</b> Each row stores repository, artifact, full commit SHA, frame id, the frame's image hash and optional element path and x, y. An approval covers an artifact at one commit and records the image hash of every frame; at a later commit it is "current" if all hashes are equal and "stale" otherwise, listing which frames changed.</li>
+<li data-option data-why-not="GitHub pull-request reviews attach to lines of a diff, not to a point on an image, and do not exist for commits pushed straight to main, which is how the owner works.">GitHub PR reviews and comments. <i>Line-based; needs pull requests.</i></li>
+<li data-option data-why-not="Review files committed to the repository make every comment a commit, need write access to contents (the App is read-only by design), and change the very history being reviewed.">Comments as files in Git. <i>Needs write access; pollutes history.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Reviews are not in Git, so they need their own backup (the same nightly copy as the database) and an export (<code>GET …/reviews.json</code>). A commit status check on GitHub ("Blueprint approved") is specified but built later; it is the only feature that would need a write permission (<code>statuses: write</code>), requested only when the owner turns it on.</p>
+<h3>Validation</h3>
+<p>M6 tests: approve at commit A; a commit that changes only an unrelated artifact keeps "current"; a commit that changes one frame's pixels shows "stale, 1 frame changed"; a whitespace-only commit keeps "current".</p>
+</article>
+
+<article data-decision="d10-auth" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>10 · Sign-in and repository access: one GitHub App, read-only</h2>
+<p><b>Problem.</b> People sign in, the server reads private repositories, and nobody sees a repository they cannot see on GitHub.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>A GitHub App with repository permissions Contents: read and Metadata: read, subscribed to push only (the manifest sets default_events to push, and only when webhooks are on; installation events are handled but not requested).</b> Users sign in through the App's OAuth flow; the server fetches with short-lived installation tokens; every request for a repository checks that the signed-in user can read it on GitHub (result cached 60 seconds). Each self-hosted install creates its own GitHub App from the manifest; there is no shared App.</li>
+<li data-option data-why-not="A classic OAuth App needs the broad repo scope (read and write to every repository the user can reach) and its tokens do not expire.">OAuth App with repo scope. <i>Far too broad.</i></li>
+<li data-option data-why-not="A personal access token pasted into settings works for one person only, is long-lived and trains a bad habit; kept for nothing.">Personal access token. <i>Single user; long-lived secret.</i></li>
+<li data-option data-why-not="Own email and password accounts add password storage, reset flows and a second permission model that can drift from GitHub's.">Own accounts. <i>Duplicate identity.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Sign-in requires a GitHub account. Sessions are an HttpOnly, SameSite=Lax cookie holding a random session id (only its hash is stored); user tokens are encrypted at rest and refreshed; the App's private key is read from a file outside the repository. The local product has no sign-in: it binds to 127.0.0.1 and serves only the repository it was started in.</p>
+<h3>Validation</h3>
+<p>M5 tests with two GitHub accounts: account B, not a collaborator, receives the "no access" screen for A's private project and a 404 from every API and image URL; removing the App from a repository makes it unreadable within one webhook delivery, or at the next 60 s poll without webhooks.</p>
+</article>
+
+<article data-decision="d11-hosting" data-status="superseded" data-superseded-by="d11-selfhost">
+<span class="st">superseded 2026-11-28 by the decision below</span>
+<h2>11 (replaced) · Hosting: one small virtual server running one container</h2>
+<p><b>Problem.</b> Headless Chromium needs about 1 GB of memory while rendering; cost must stay minimal; rendering must use a pinned operating system and fonts.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>One virtual server (2 vCPU, 4 GB) running Docker:</b> the app container built on the official Playwright image pinned by digest, plus Caddy for HTTPS. Data (SQLite file, clones, render store) on the server disk with a nightly off-server backup. Listed around €6 per month at Hetzner on the fetch date; price and availability to be confirmed at order time.</li>
+<li data-option data-why-not="Serverless functions cannot run Chromium within typical size and time limits without a paid browser service, and have no local disk for clones and the render store.">Serverless (Vercel, Workers). <i>No Chromium, no disk.</i></li>
+<li data-option data-why-not="Usage-priced container platforms (Fly.io, Railway) are convenient but a 4 GB always-on machine with a volume costs several times the virtual server.">Managed container platform. <i>Several times the price.</i></li>
+<li data-option data-why-not="Kubernetes or separate worker machines solve a scaling problem this product does not have.">Cluster with separate workers. <i>Unneeded.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>One server is a single point of failure: acceptable because Git holds the source of truth and every render can be recomputed; only reviews are unique data, hence the backup. Renders run two at a time; a 1,000-frame first render is minutes (target on <a href="performance.html">Performance</a>). Spending money and choosing the provider is the owner's decision, listed on <a href="questions.html">Questions</a>.</p>
+<h3>Validation</h3>
+<p>M5: deploy from a clean server with one documented command; restore from the nightly backup to a second server and open an approved comparison.</p>
+</article>
+
+<article data-decision="d11-selfhost" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>11 · Self-hosted, the n8n route: anyone runs it themselves, no central service</h2>
+<p><b>Problem.</b> The product must run somewhere for a small group of friends at no running cost to the owner. Owner's decision 2026-11-28 replaces the plan of one rented server.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>Self-hosted by whoever uses it:</b> Docker compose or <code>npx artifact-studio serve</code>. Each operator uses their own machine or server, creates their own GitHub App from the manifest and keeps their own backup. No central service.</li>
+<li data-option data-why-not="A rented server of about 6 euro a month is a standing bill for a product used by a few friends; the owner dropped it.">Rented server, about €6 a month.</li>
+<li data-option data-why-not="Cloudflare adds a paid platform and a second runtime for a product a Docker compose file already covers.">Cloudflare.</li>
+<li data-option data-why-not="Oracle's free server can be reclaimed by the provider; the owner chose not to depend on it.">Oracle free server.</li>
+<li data-option data-why-not="Rejected only as a central service: the owner's PC running one install for everyone would have to stay on and reachable for all of them. An operator giving their own install a tunnel for their own friends stays allowed (see Costs and limits).">Owner's PC as the central service for everyone, behind a tunnel.</li>
+</ul>
+<h3>Costs and limits</h3>
+<p>No hosting cost. Each operator needs a machine with Docker (or Node), about 1 GB of free memory while rendering, and does their own backup of <code>studio.db</code> and updates. If hosting comes back it must be free and under <code>mehdimamas.dev</code>; that domain's DNS is at Google, not Cloudflare. See <a href="deploy.html">Deploy</a>.</p>
+<p>Webhooks are optional. Without a public HTTPS URL a run polls each connected repository with <code>git fetch</code> every 60 s, so push to viewable takes about 2 min (60 s poll + up to 60 s render) there; with a public URL, webhooks give under 60 s. GitHub sign-in works on localhost, because the OAuth callback may be <code>http://127.0.0.1</code>. For friends to open someone's install, the operator gives it a public HTTPS URL; how (reverse proxy, tunnel, their own server) is the operator's choice.</p>
+<h3>Validation</h3>
+<p>M5: on a clean machine both <code>docker compose up -d</code> and <code>npx artifact-studio serve</code> reach a working install; a second person creates their own GitHub App from the manifest; with no public URL a push is viewable in about 2 min (60 s poll + up to 60 s render) by polling, and sign-in works on localhost.</p>
+</article>
+
+
+<article data-decision="d12-order" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>12 · Build order: local slider first, GitHub and accounts after</h2>
+<p><b>Problem.</b> The existing issues start with a monorepo and GitHub sign-in; the riskiest and most valuable part (deterministic render and the two-commit divider) comes late.</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>M0 format and validator → M1 render → M2 local viewer with the divider on a local repository (the proof of concept) → M3 history, classification, inspection, search, Play → M4 MCP (local) → M5 server mode: GitHub App, sign-in, webhook → M6 reviews and phone → M7 performance → M8 move this blueprint into its own private repository.</b></li>
+<li data-option data-why-not="The brief's suggested order puts GitHub integration before MCP and inspection; but agents need the local render-and-inspect loop to author well, and it has no dependency on GitHub.">GitHub integration before MCP and inspection. <i>Delays the authoring loop for no dependency reason.</i></li>
+<li data-option data-why-not="Building accounts, database and deployment first (issues 2, 8, 9) produces nothing a person can judge and delays learning whether deterministic rendering works at all.">Platform first. <i>Value and risk both arrive last.</i></li>
+<li data-option data-why-not="Building reviews before history and comparison would pin approvals to states that cannot yet be compared.">Reviews early. <i>Depends on the render hash.</i></li>
+</ul>
+<h3>Costs and limits</h3>
+<p>Until M5 the product is local only, so reviewing happens on the owner's machine. Server-mode concerns (auth checks on every route, tenant ids on rows) are designed in from M2: every row already carries a repository id and the store is keyed by hash, so M5 adds a login in front, not a rewrite.</p>
+<h3>Validation</h3>
+<p>Each milestone ends with a demonstration a person performs, listed on <a href="plan.html">Roadmap</a>; no milestone's acceptance depends on a later one (the earlier issues' "reviewed in Artifact Studio" criterion is removed until M8).</p>
+</article>
+
+<article data-decision="d13-repo" data-status="accepted">
+<span class="st">accepted 2026-11-28</span>
+<h2>13 · One repository per blueprint, private by default</h2>
+<p><b>Problem.</b> Where does a project's blueprint live? Owner, 2026-11-28: "any coding project gets a repo", and "any project blueprint gets a repo, by default it is private".</p>
+<h3>Options</h3>
+<ul>
+<li data-option data-chosen><b>One repository per blueprint, private by default,</b> named <code>&lt;name&gt;-blueprint</code>, <code>artifact.json</code> at its root. The authoring agent creates it with <code>gh repo create &lt;name&gt;-blueprint --private</code>. This blueprint moves to <code>artifact-studio-blueprint</code> at M8.</li>
+<li data-option data-why-not="Code and blueprint commits share one history, and a public product repository would publish its plans.">A <code>blueprint/</code> folder inside the product repository.</li>
+<li data-option data-why-not="Access follows GitHub read access per repository (decision 10); one shared repository shows every project's plans to everyone who can read it.">One shared repository for all blueprints.</li>
+<li data-option data-why-not="Creating repositories needs write permission; the product never writes to repositories.">Artifact Studio creates the repository.</li>
+</ul>
+<h3>Costs and limits</h3>
+<p>One more repository per project. The format needs no change: a root <code>artifact.json</code> was already allowed (<a href="format.html">Format</a>). Anyone who wants the blueprint public makes the repository public themselves.</p>
+<h3>Validation</h3>
+<p>M0: the fixture is a blueprint-only repository with a root <code>artifact.json</code> and validates with no error.</p>
+</article>
+
+</div>
+</div>
+</body>
+</html>

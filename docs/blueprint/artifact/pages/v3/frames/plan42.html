@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plan for issue 42</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+p{margin:0 0 8px}
+code{font:12px var(--font-mono)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px;font-size:13px;line-height:1.45}
+article h2{margin:0 0 6px;font:600 17px/1.3 var(--font-display)}
+article h3{margin:10px 0 4px;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul{margin:0;padding:0;list-style:none}
+li{padding:5px 0 5px 22px;border-bottom:1px solid var(--line);position:relative}
+li::before{content:"×";position:absolute;left:2px;color:var(--error);font:500 13px var(--font-mono)}
+li[data-chosen]{background:var(--ok-bg);border-radius:4px;border-bottom:0}
+li[data-chosen]::before{content:"✓";color:var(--ok);left:6px}
+li i{font-style:normal;color:var(--muted)}
+.st{float:right;font:500 11px/16px var(--font-mono);color:var(--ok);background:var(--ok-bg);padding:2px 8px;border-radius:4px}
+</style>
+</head>
+<body>
+<div data-page="v3" data-section="plan" data-created="2026-11-29" data-updated="2026-11-29" data-status="in-progress" style="width:1400px;min-height:960px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55"><div data-status-badge="planned" style="position:absolute;top:8px;right:12px;border-radius:4px;z-index:60;max-width:70%;box-sizing:border-box;font:500 11px/16px var(--font-mono);padding:4px 10px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);white-space:nowrap">Planned — not built</div>
+<p class="k">N · Plan · issue 42 · v3 · created 2026-11-29 · updated 2026-11-29</p>
+<h1 style="font-size:26px">Plan for issue 42</h1>
+<p style="max-width:1180px">No code starts before the owner's yes on this page. Order puts the risky spike first. Each step has its check; the check must fail before the change and pass after.</p>
+<table>
+<tr><th style="width:36px">#</th><th style="width:330px">Step and files</th><th>Check</th></tr>
+<tr><td>1</td><td><b>Spike: sandbox and credentials file.</b> A throwaway page with a sandboxed iframe on a second origin; read the GitHub App manifest response.</td><td>Fixture frame cannot fetch, post a form, navigate the top window or read cookies; the one allowed message arrives. Decides decisions 15 and the self-host flow.</td></tr>
+<tr><td>2</td><td><b>Phone layout.</b> <code>src/web/app.css</code>, <code>src/web/App.tsx</code>.</td><td>Playwright at 390 by 844: three states; controls at least 44 px; resize across 768 px keeps the selection.</td></tr>
+<tr><td>3</td><td><b>Open on GitHub.</b> New route in <code>src/server/app.ts</code> and <code>src/server/github/app.ts</code>; button in <code>src/web/App.tsx</code>.</td><td>Test: repository with a remote returns both links; without a remote returns 404 and the button is off.</td></tr>
+<tr><td>4</td><td><b>Project list and home.</b> <code>GET /api/projects</code>; new <code>src/web/Home.tsx</code>; <code>src/web/api.ts</code>.</td><td>Tests: empty, loading, error with local projects kept; cards show thumbnail, pages, changed date, badge.</td></tr>
+<tr><td>5</td><td><b>Repository detection and clone.</b> Topic filter and manifest check in <code>src/server/github/app.ts</code>; clone route; state kept in the database (<code>src/core/db</code>).</td><td>Stub tests for topic only, manifest only, both; failed clone leaves no folder; two parallel clones give one clone and a 409.</td></tr>
+<tr><td>6</td><td><b>Idle cleanup.</b> Added to the existing tick.</td><td>Fake clock: clean clone removed at 20 minutes; uncommitted, unpushed and stash each keep it.</td></tr>
+<tr><td>7</td><td><b>Live frames.</b> <code>GET /live/:repoId/:hash</code>, <code>src/web/Canvas.tsx</code>, new <code>src/web/LiveFrame.tsx</code>, <code>src/web/inspect.tsx</code>.</td><td>Playwright <code>test/live-frame.test.ts</code>: a visible frame is an iframe and its text is selectable; zoom 12% gives no iframe; 60 frames give 40; a forged message is ignored; a frame link pans the canvas.</td></tr>
+<tr><td>8</td><td><b>Self-host README and setup command.</b> <code>README.md</code>, <code>src/server/github/config.ts</code>.</td><td>Fresh machine run: three values, one command, sign-in works; the old six variables still work.</td></tr>
+<tr><td>9</td><td><b>Pages as sections</b> only after the owner changes the group rule (decision 17).</td><td>Old canvases open unchanged.</td></tr>
+</table>
+<h2>Out of scope</h2>
+<ul><li>MDX frames. The issue rules it out.</li><li>Editing artifacts in the studio or writing to GitHub from it.</li><li>Comments and the 3 render buttons, which stay disabled as today (src/web/inspect.tsx:154,156).</li><li>Native mobile apps.</li></ul>
+<p style="color:var(--muted);font-size:12.5px">Updated 2026-11-29. Checks in steps 2 to 8 are Playwright (already in package.json) and the repository's own test runner in <code>test/</code>.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F · Manifest schema and sample files</title>
+<link rel="stylesheet" href="../../../shared/fonts.css">
+<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>
+<style>
+:root{--bg:#F4F4F2;--surface:#FFFFFF;--ink:#17181A;--muted:#5C6066;--line:#DDDEDA;--border:#898C92;--accent:#2F4BD8;--on-accent:#FFFFFF;--accent-bg:#E9EDFC;--error:#B3261E;--error-bg:#FBEAE8;--ok:#1B7A3D;--ok-bg:#E6F4EA;--warn:#8A5A00;--warn-bg:#FFF4D6;--dg-bg:#16181D;--dg-lane:#20232A;--dg-node:#2B2F38;--dg-line:#8C93A1;--dg-ink:#F2F3F5;--dg-muted:#A9AFBA;--dg-error:#FF8A80;--dg-ok:#6FD08C;--dg-warn:#F2C14E;--dg-accent:#9DB0FF;--font-body:'IBM Plex Sans',system-ui,sans-serif;--font-display:'IBM Plex Sans',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;}
+body{margin:0}
+a{color:var(--accent)}
+.k{font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{margin:0 0 12px;font:600 32px/1.15 var(--font-display);letter-spacing:-.01em}
+h2{margin:20px 0 8px;font:600 17px/1.3 var(--font-display)}
+p{margin:0 0 10px}
+code{font:12px var(--font-mono)}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.45}
+th{text-align:left;font:500 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 6px 0;border-bottom:1px solid var(--border)}
+td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink);border-radius:8px;font:12px/1.5 var(--font-mono);white-space:pre-wrap}
+.e{color:var(--error);font:500 12px var(--font-mono)}
+.w{color:var(--warn);font:500 12px var(--font-mono)}
+</style>
+</head>
+<body>
+<div data-page="v3" data-section="architecture" data-created="2026-11-28" data-updated="2026-11-28" data-status="current" style="width:1400px;min-height:2000px;box-sizing:border-box;padding:48px 56px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55">
+<p class="k">F · Manifest schema · v3 · created 2026-11-28 · updated 2026-11-28</p>
+<h1>Manifest schema and validation rules</h1>
+<p style="max-width:1080px">Two JSON files describe an artifact. Both are UTF-8, no comments, unknown fields are an error (so typos are caught). The JSON Schema files ship in the package as <code>schema/artifact.v1.json</code> and <code>schema/page.v1.json</code> and are what <code>studio validate</code> runs. Layout and examples: <a href="format.html">Artifact format</a>.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:36px">
+<div>
+<h2>artifact.json</h2>
+<table>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Rule</th></tr>
+<tr><td><code>schemaVersion</code></td><td>integer</td><td>yes</td><td>Exactly <code>1</code>. A higher number is refused with V002 naming the supported range.</td></tr>
+<tr><td><code>id</code></td><td>slug</td><td>yes</td><td>Unique among artifacts in the repository at that commit.</td></tr>
+<tr><td><code>title</code></td><td>string 1–120</td><td>yes</td><td>Shown in lists and the top bar.</td></tr>
+<tr><td><code>pages</code></td><td>slug[] 1–50</td><td>yes</td><td>Ordered, no duplicates. Each must have <code>pages/&lt;id&gt;/page.json</code>. First opens by default.</td></tr>
+</table>
+
+<h2>page.json</h2>
+<table>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Rule</th></tr>
+<tr><td><code>id</code></td><td>slug</td><td>yes</td><td>Equals the folder name.</td></tr>
+<tr><td><code>title</code></td><td>string 1–120</td><td>yes</td><td>Shown in the page switcher.</td></tr>
+<tr><td><code>sections</code></td><td>object[] 0–100</td><td>no</td><td>Ordered. Each: <code>id</code> (slug, unique in page), <code>title</code> (string 1–80).</td></tr>
+<tr><td><code>frames</code></td><td>object[] 0–5000</td><td>yes</td><td>Order is reading order (Tab order, list order, search tiebreak). An empty list is valid and shows the "no frames yet" state.</td></tr>
+</table>
+
+<h2>Frame object</h2>
+<table>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Rule</th></tr>
+<tr><td><code>id</code></td><td>slug</td><td>yes</td><td>Unique in the page. Stable for the life of the frame.</td></tr>
+<tr><td><code>title</code></td><td>string 1–120</td><td>yes</td><td>Label above the frame; searched.</td></tr>
+<tr><td><code>src</code></td><td>path</td><td>yes</td><td>Relative to the page folder, must start with <code>frames/</code>, extension <code>.html .md .svg .puml</code>. One frame per file.</td></tr>
+<tr><td><code>x</code>, <code>y</code></td><td>integer</td><td>yes</td><td>Canvas position of the top-left corner, −1,000,000 to 1,000,000.</td></tr>
+<tr><td><code>w</code>, <code>h</code></td><td>integer</td><td>yes</td><td>CSS pixels, 16 to 8,192 each. This is the render viewport.</td></tr>
+<tr><td><code>section</code></td><td>slug</td><td>no</td><td>Must be an id in <code>sections</code>.</td></tr>
+<tr><td><code>state</code></td><td>string 1–40</td><td>no</td><td>Free label such as <code>empty</code>, <code>error</code>, <code>mobile</code>; shown as a tag and searchable.</td></tr>
+<tr><td><code>note</code></td><td>string 0–500</td><td>no</td><td>One-line description for search and for agents. Not drawn on the frame.</td></tr>
+</table>
+<p style="margin-top:8px"><b>slug</b> = <code>^[a-z0-9][a-z0-9-]{0,62}$</code>. <b>path</b> = forward slashes, no <code>..</code>, no leading slash, no backslash, at most 240 characters.</p>
+
+<h2>page.v1.json (JSON Schema, abridged to the frame)</h2>
+<pre>{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "frames"],
+  "properties": {
+    "id": { "$ref": "#/$defs/slug" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "sections": { "type": "array", "maxItems": 100,
+      "items": { "$ref": "#/$defs/section" } },
+    "frames": { "type": "array", "maxItems": 5000,
+      "items": { "$ref": "#/$defs/frame" } }
+  },
+  "$defs": {
+    "slug": { "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "src", "x", "y", "w", "h"],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "src": { "type": "string",
+          "maxLength": 240, "pattern": "^frames/[^\\\\]+$" },
+        "x": { "type": "integer", "minimum": -1000000, "maximum": 1000000 }, "y": { "type": "integer", "minimum": -1000000, "maximum": 1000000 },
+        "w": { "type": "integer", "minimum": 16, "maximum": 8192 },
+        "h": { "type": "integer", "minimum": 16, "maximum": 8192 },
+        "section": { "$ref": "#/$defs/slug" },
+        "state": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 500 }
+      }
+    }
+  }
+}</pre>
+</div>
+
+<div>
+<h2>Validation codes</h2>
+<p>Every finding has: <code>code</code>, <code>severity</code> (<span class="e">error</span> blocks rendering of the named scope; <span class="w">warning</span> does not), <code>file</code>, <code>line</code> when known, <code>frameId</code> when known, <code>message</code> (one sentence saying what to change). The same list is returned by the CLI, the API and the MCP <code>validate</code> tool.</p>
+<table>
+<tr><th>Code</th><th>Sev.</th><th>Condition</th><th>Scope blocked</th></tr>
+<tr><td>V001</td><td class="e">error</td><td>Manifest is not valid JSON (message carries line and column)</td><td>Artifact or page</td></tr>
+<tr><td>V002</td><td class="e">error</td><td><code>schemaVersion</code> missing or not supported</td><td>Artifact</td></tr>
+<tr><td>V003</td><td class="e">error</td><td>Field missing, wrong type, out of range or unknown</td><td>Artifact or page (a frame entry is a field of <code>page.json</code>, so it blocks the page)</td></tr>
+<tr><td>V004</td><td class="e">error</td><td>Duplicate page id in <code>pages</code>, or two artifacts share an id</td><td>Artifact</td></tr>
+<tr><td>V005</td><td class="e">error</td><td>Page listed but <code>page.json</code> missing, or its <code>id</code> differs from the folder</td><td>Page</td></tr>
+<tr><td>V006</td><td class="e">error</td><td>Duplicate frame id in a page</td><td>Page</td></tr>
+<tr><td>V007</td><td class="e">error</td><td>Frame <code>src</code> does not exist at this commit</td><td>Frame</td></tr>
+<tr><td>V008</td><td class="w">warning</td><td>File under <code>frames/</code> not referenced by any frame</td><td>none</td></tr>
+<tr><td>V009</td><td class="e">error</td><td>Two frames use the same <code>src</code></td><td>Both frames</td></tr>
+<tr><td>V010</td><td class="e">error</td><td><code>section</code> names an undefined section</td><td>Frame</td></tr>
+<tr><td>V011</td><td class="w">warning</td><td>Two frames' rectangles overlap on the canvas</td><td>none</td></tr>
+<tr><td>V012</td><td class="e">error</td><td>Script, event-handler attribute, <code>iframe</code>, <code>object</code>, <code>embed</code>, <code>meta refresh</code>, <code>javascript:</code> URL</td><td>Frame</td></tr>
+<tr><td>V013</td><td class="e">error</td><td>External or absolute URL, or a <code>data:</code> URI over 32 kB (HTML, CSS <code>url&#40;)</code>, <code>@import</code>, SVG <code>href</code>, PlantUML include)</td><td>Frame</td></tr>
+<tr><td>V014</td><td class="e">error</td><td>Path resolves outside the artifact root</td><td>Frame</td></tr>
+<tr><td>V015</td><td class="e">error</td><td>Unsupported file extension</td><td>Frame</td></tr>
+<tr><td>V016</td><td class="e">error</td><td>Relative link or asset points to a file that does not exist; or a link targets a file that is not a frame of the same page</td><td>Frame</td></tr>
+<tr><td>V017</td><td class="e">error</td><td>Frame source over 2 MB, a single asset over 10 MB, or more than 200 assets for one frame</td><td>Frame</td></tr>
+<tr><td>V018</td><td class="w">warning</td><td>Compared with the parent commit: a removed id and an added id have the same source blob (probable rename; history is split)</td><td>none</td></tr>
+<tr><td>V019</td><td class="w">warning</td><td>Section defined but used by no frame</td><td>none</td></tr>
+<tr><td>V020</td><td class="e">error</td><td>An artifact root inside another artifact root</td><td>Inner artifact</td></tr>
+<tr><td>V021</td><td class="e">error</td><td>PlantUML or Markdown source fails to compile (message carries the tool's line)</td><td>Frame</td></tr>
+</table>
+
+<h2>Blocking rules</h2>
+<table>
+<tr><th>Scope</th><th>What the viewer shows</th></tr>
+<tr><td>Artifact blocked</td><td>The "invalid manifest" screen with the findings; the commit is still on the timeline, marked "!".</td></tr>
+<tr><td>Page blocked</td><td>Other pages open normally; the blocked page shows its findings in place of the canvas.</td></tr>
+<tr><td>Frame blocked</td><td>The frame's box is drawn at its position with the "render failed" style and the finding; other frames render. In a comparison its class is "failed".</td></tr>
+</table>
+
+<h2>Checks that are diagnostics, not validation</h2>
+<p>Validation reads source only and needs no browser, so it runs in milliseconds. Problems that need a render (overflow, clipping, overlap, contrast, missing glyphs) are diagnostics D-codes on <a href="render-spec.html">Rendering</a>.</p>
+
+<h2>Compatibility</h2>
+<p>A reader accepts <code>schemaVersion</code> ≤ its own. A future version 2 must be readable by a documented, mechanical upgrade of version 1 files (<code>studio migrate</code> <span data-status-tag="planned" style="display:inline-block;font:500 11px/16px var(--font-mono);padding:0 6px;border-radius:4px;background:var(--warn-bg,#FFF4D6);color:var(--warn,#8A5A00);border:1px solid var(--warn,#8A5A00);margin-left:6px;vertical-align:middle;white-space:nowrap">Planned — not built</span>), and old commits stay readable because the version is stored in each commit's own <code>artifact.json</code>.</p>
+
+<h2>Example finding</h2>
+<pre>{
+  "code": "V016",
+  "severity": "error",
+  "file": "blueprint/pages/v2/frames/cart-empty.html",
+  "line": 14,
+  "page": "v2", "frameId": "cart-empty",
+  "message": "Link href=\"catalog.html\" has no matching frame file in pages/v2/frames. Add the frame or fix the link."
+}</pre>
+</div>
+</div>
+</div>
+</body>
+</html>
