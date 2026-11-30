@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { compare } from "../core/compare/compare.ts";
 import type { SideFrame } from "../core/compare/compare.ts";
 import { topicsOf } from "../core/compare/topics.ts";
-import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, gitRoot, mergeBase, onBranch, REF, resolveCommit, tagsOf, treeAt, WORKTREE } from "../core/compare/git.ts";
+import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, gitRoot, isAncestor, membersOf, mergeBase, onBranch, REF, resolveCommit, tagsOf, touches, treeAt, WORKTREE } from "../core/compare/git.ts";
 import type { Commit } from "../core/compare/git.ts";
 import type { Priority } from "../core/db/jobs.ts";
 import type { Finding } from "../core/format/types.ts";
@@ -290,13 +290,25 @@ export function registerCompare(c: Ctx) {
       const rel = fwd(relative(g, m.root));
       const { limit = 50, ref: at = "HEAD", all = false } = req.query;
       const list = await commitsFor(g, rel, limit, at, all);
+      const tags = await tagsOf(g, m.art.id, all ? undefined : at); // only tags on this history
       const line = all ? new Set((await commitsFor(g, rel, limit, at)).map((x) => x.sha)) : undefined;
       const pageId = req.query.page ?? m.art.pages[0] ?? "";
       const engine = await c.engine();
       const cached = db.prepare("SELECT result FROM comparisons WHERE repoId = ? AND pageId = ? AND baseTree = ? AND headTree = ? AND engine = ?");
       const out: CommitsResponse["commits"] = [];
       const tagged = new Map<string, string[]>();
-      for (const t of await tagsOf(g, m.art.id)) tagged.set(t.sha, [...(tagged.get(t.sha) ?? []), t.name]);
+      for (const t of tags) tagged.set(t.sha, [...(tagged.get(t.sha) ?? []), t.name]);
+      // A tagged commit past the window that does change this canvas is a normal row; one that does not is listed below, flagged.
+      const have = new Set(list.map((x) => x.sha));
+      const tagOnly: Commit[] = [];
+      for (const sha of tagged.keys()) {
+        if (have.has(sha)) continue;
+        const x = await resolveCommit(g, sha);
+        if (!x) continue;
+        if (await touches(g, rel, sha)) list.push(x);
+        else tagOnly.push(x);
+      }
+      list.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
       // shortcut: every listed commit is checked out and planned once (both cached by tree) to count its frames and check its manifest; with long histories, do it per visible row.
       for (const x of list) {
         const b = await build({ info: infoOf(x), commit: x }, m.art.id, rel);
@@ -316,11 +328,7 @@ export function registerCompare(c: Ctx) {
         });
       }
       // A commit that carries a topic tag but touches nothing here is listed too, so a tag always has a row to show it.
-      const seen = new Set(out.map((x) => x.sha));
-      for (const [sha, tags] of tagged) {
-        const x = seen.has(sha) ? undefined : await resolveCommit(g, sha);
-        if (x) out.push({ ...infoOf(x), tags, parents: x.parents, author: x.author, frames: 0, changed: null, tagOnly: true });
-      }
+      for (const x of tagOnly) out.push({ ...infoOf(x), tags: tagged.get(x.sha), parents: x.parents, author: x.author, frames: 0, changed: null, tagOnly: true });
       out.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
       return { git: true, dirty: await dirty(g, rel), commits: out } satisfies CommitsResponse;
     }),
@@ -334,9 +342,9 @@ export function registerCompare(c: Ctx) {
       if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
       const g = await root();
       const rel = fwd(relative(g, m.root));
-      const tags = await Promise.all((await tagsOf(g, m.art.id)).map(async (t) => ({ ...t, date: (await resolveCommit(g, t.sha))?.date ?? "" })));
-      const commits = await commitsFor(g, rel, 5000, "HEAD", true);
-      return { topics: topicsOf(tags, commits) } satisfies TopicsResponse;
+      // An open topic runs to HEAD only when its start is on HEAD's history; an orphan start counts itself.
+      const members = (from: string, to: string) => (to !== "HEAD" ? membersOf(g, rel, from, to) : isAncestor(g, from, "HEAD").then((ok) => membersOf(g, rel, from, ok ? "HEAD" : from)));
+      return { topics: await topicsOf(await tagsOf(g, m.art.id), members) } satisfies TopicsResponse;
     }),
   );
 
