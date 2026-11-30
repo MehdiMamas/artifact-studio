@@ -35,6 +35,9 @@ jobs:
         run: |
           node scripts/determinism.ts 20 | tee hashes.txt
           echo "digest=$(sha256sum hashes.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Hand the workspace back to the runner user (a container job writes as root, and the runner's cleanup hook cannot delete that)
+        if: always()
+        run: chown -R 1000:1000 .
   b: *render
   compare:
     needs: [a, b]

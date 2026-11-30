@@ -46,6 +46,9 @@ jobs:
         run: npm run e10
       - name: E11, reviews in a browser
         run: npm run e11
+      - name: Hand the workspace back to the runner user (a container job writes as root, and the runner's cleanup hook cannot delete that)
+        if: always()
+        run: chown -R 1000:1000 .
   docker:
     runs-on: [self-hosted, gh-runners, light]
     timeout-minutes: 20
