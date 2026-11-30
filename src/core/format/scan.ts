@@ -135,28 +135,72 @@ function mdScan(text: string): Ref[] {
   return [...inline, ...defs, ...autos];
 }
 
+interface Parsed {
+  mtimeMs: number;
+  size: number;
+  gen: number;
+  early?: Hit[]; // a verdict that needs no reference check (V012)
+  hits: Hit[];
+  refs: (Ref & { line: number })[];
+}
+/** Parse results per frame file, keyed by path + mtimeMs + size, so an unchanged frame is never parsed again. validate() calls endScanRun() after each run to drop files it no longer saw. */
+const parsedCache = new Map<string, Parsed>();
+let scanGen = 0;
+export const scanCacheStats = { parses: 0, size: () => parsedCache.size };
+export function endScanRun(top: string): void {
+  // only entries under the validated folder: a compare checkout's run must not evict the working tree's entries
+  for (const [k, v] of parsedCache) if (v.gen !== scanGen && k.startsWith(top + sep)) parsedCache.delete(k);
+  scanGen++;
+}
+
+function parseFrame(file: string): Parsed {
+  const st = statOf(file) ?? statSync(file);
+  const hit = parsedCache.get(file);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return (hit.gen = scanGen), hit;
+  scanCacheStats.parses++;
+  const out: Parsed = { mtimeMs: st.mtimeMs, size: st.size, gen: scanGen, hits: [], refs: [] };
+  parsedCache.set(file, out); // filled below; a read error leaves it empty, so drop it
+  try {
+    fill(file, out);
+  } catch (e) {
+    parsedCache.delete(file);
+    throw e;
+  }
+  return out;
+}
+
+function fill(file: string, out: Parsed): void {
+  const buf = readFileSync(file);
+  const ext = extname(file).toLowerCase();
+  if ([".html", ".svg", ".md"].includes(ext) && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff) || buf.includes(0))) {
+    out.early = [{ code: "V012", message: "Frame must be UTF-8 text; UTF-16 or binary content hides code from the scan." }];
+    return;
+  }
+  const text = buf.toString("utf8");
+  if (ext === ".svg" && /<!(doctype|entity)/i.test(text)) {
+    out.early = [{ code: "V012", line: lineOf(text, text.search(/<!(doctype|entity)/i)), message: "DOCTYPE/ENTITY is not allowed in an SVG frame; remove it." }];
+    return;
+  }
+  let refs: Ref[] = [];
+  if (ext === ".html" || ext === ".svg") refs = [...htmlScan(text, out.hits), ...cssRefs(text)];
+  else if (ext === ".md") refs = mdScan(text);
+  else if (ext === ".puml") {
+    for (const m of text.matchAll(/^\s*!include\w*/gim))
+      out.hits.push({ code: "V013", line: lineOf(text, m.index), message: "!include is not allowed in PlantUML; put the diagram in one file." });
+  }
+  out.refs = refs.map((r) => ({ ...r, line: lineOf(text, r.idx) }));
+}
+
 export function scanFrame(opts: {
   root: string; // artifact root
   file: string; // absolute frame file
   frameFiles: Set<string>; // absolute paths of every frame of the artifact (links may cross pages)
 }): Hit[] {
   const { root, file, frameFiles } = opts;
-  const hits: Hit[] = [];
   if (!realInside(root, file)) return [{ code: "V014", message: "Frame file resolves outside the artifact root through a link; keep it inside." }];
-  const buf = readFileSync(file);
-  const ext = extname(file).toLowerCase();
-  if ([".html", ".svg", ".md"].includes(ext) && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff) || buf.includes(0)))
-    return [{ code: "V012", message: "Frame must be UTF-8 text; UTF-16 or binary content hides code from the scan." }];
-  const text = buf.toString("utf8");
-  if (ext === ".svg" && /<!(doctype|entity)/i.test(text))
-    return [{ code: "V012", line: lineOf(text, text.search(/<!(doctype|entity)/i)), message: "DOCTYPE/ENTITY is not allowed in an SVG frame; remove it." }];
-  let refs: Ref[] = [];
-  if (ext === ".html" || ext === ".svg") refs = [...htmlScan(text, hits), ...cssRefs(text)];
-  else if (ext === ".md") refs = mdScan(text);
-  else if (ext === ".puml") {
-    for (const m of text.matchAll(/^\s*!include\w*/gim))
-      hits.push({ code: "V013", line: lineOf(text, m.index), message: "!include is not allowed in PlantUML; put the diagram in one file." });
-  }
+  const parsed = parseFrame(file);
+  if (parsed.early) return parsed.early;
+  const hits: Hit[] = [...parsed.hits];
 
   const assets = new Set<string>();
   const seenCss = new Set<string>();
@@ -165,10 +209,10 @@ export function scanFrame(opts: {
     return r !== ".." && !r.startsWith(`..${sep}`) && !/^[a-z]:/i.test(r);
   };
 
-  const handle = (r: Ref, from: string, src: string, nested: boolean) => {
+  const handle = (r: Ref, from: string, src: string, nested: boolean, ln?: number) => {
     // As the WHATWG URL parser does: drop leading C0 controls/spaces and tab/newline/CR anywhere, so "java\tscript:" is seen.
     const u = r.url.replace(/^[\u0000- ]+/, "").replace(/[\t\n\r]/g, "").trim();
-    const line = nested ? undefined : lineOf(src, r.idx);
+    const line = nested ? undefined : ln;
     const where = nested ? ` (in ${relative(root, from).split(sep).join("/")})` : "";
     const hit = (code: string, message: string) => hits.push({ code, line, message: message + where });
     if (u === "" || u.startsWith("#")) return;
@@ -205,7 +249,7 @@ export function scanFrame(opts: {
     }
   };
 
-  for (const r of refs) handle(r, file, text, false);
+  for (const r of parsed.refs) handle(r, file, "", false, r.line);
   if (assets.size > ASSETS_PER_FRAME) hits.push({ code: "V017", message: `Frame uses ${assets.size} assets; the limit is ${ASSETS_PER_FRAME}.` });
   return hits;
 }

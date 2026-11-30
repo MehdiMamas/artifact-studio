@@ -35,6 +35,8 @@ export interface Ctx {
   str: (max?: number) => object;
   artifactOf: (id: string) => Plan["manifests"][number] | undefined;
   replan: () => Plan;
+  /** The last plan, without reading the folder. */
+  plan: () => Plan;
   engine: () => Promise<string>;
   /** What the working tree's frames show now, from the existing render state. */
   worktree: (pageId: string, jobs: FrameJob[]) => Map<string, RenderInfo>;

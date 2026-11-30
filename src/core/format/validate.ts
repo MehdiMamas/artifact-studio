@@ -4,7 +4,7 @@ import { childEnv } from "../child-env.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
-import { realInside, realMemo, realRoots, scanFrame, statOf } from "./scan.ts";
+import { endScanRun, realInside, realMemo, realRoots, scanFrame, statOf } from "./scan.ts";
 import type { Artifact, Finding, Frame, Page, Severity } from "./types.ts";
 
 const SCHEMA_DIR = resolve(import.meta.dirname, "../../../schema");
@@ -51,6 +51,7 @@ export function validate(rootDir: string, opts: Options = {}): { findings: Findi
     realRoots.clear();
     realMemo.map = undefined;
     realMemo.stats = undefined;
+    endScanRun(resolve(rootDir));
   }
 }
 

@@ -678,13 +678,14 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const ctx: Ctx = {
     app, db, cs, repoId, dir, hosted: !!opts.repo, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
     replan: () => (plan = makePlan()),
+    plan: () => plan,
     engine: () => renderer.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),
     diskFull: () => disk() >= 0.95,
     rendering: (root) => [...waiting].some((k) => { const j = byKey.get(k); return !!j?.artifact && artifactOf(j.artifact)?.root === root; }),
     queue: (j, priority, tree) => enqueueJob(j, priority, tree),
   };
-  stopReviews = registerReviews(ctx, (cmp = registerCompare(ctx)), emit);
+  stopReviews = registerReviews(ctx, (cmp = registerCompare(ctx)), emit, opts.worker !== false);
   const canvases = registerCanvases(ctx, opts.run, isHub, opts.data);
   if (isHub) events.on("e", (e: ServerEvent) => e.type === "commit" && e.root && canvases.pushSoon(e.root));
   const stopReviewsOnly = stopReviews;

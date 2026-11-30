@@ -1,5 +1,6 @@
 // Reviews and comments (blueprint v2 Endpoints, ScreenComments, ScreenApprove): comments pinned to a frame of a commit, an approval or a change request for a commit, and the
 // stale rule: an approval stays current while every frame still has the image it had when approved, so a push that changes no pixel keeps it.
+import { readdirSync } from "node:fs";
 import { firstParentLine, gitRoot, resolveCommit } from "../core/compare/git.ts";
 import { now, tx } from "../core/db/db.ts";
 import { FAILED, guard, stop } from "./compare.ts";
@@ -44,7 +45,7 @@ interface CommentRow {
 }
 
 /** Returns a function that stops the commit.new poll. */
-export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => void): () => void {
+export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => void, watch = true): () => void {
   const { app, db, A } = c;
   const posts: number[] = [];
 
@@ -285,22 +286,32 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
   );
 
   // commit.new: the folder's git HEAD moved (a commit, a pull, a checkout). The first look only records HEAD. Hosted mode has no git.
-  if (c.hosted) return () => {};
+  if (c.hosted || !watch) return () => {}; // a read-only process (an MCP client beside a serve) has no one to tell about a commit
   const heads = new Map<string, string>(); // one head per git root: each canvas is its own repository
   let busy = false;
+  const listing = () => readdirSync(c.dir).sort().join("\0"); // a canvas added from outside Studio is a new top-level folder
+  let seen = listing();
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
-      const roots = new Set(c.replan().manifests.map((m) => m.root));
+      // The plan is read from disk only when something changed, never per tick: replanning validates the whole hub and blocks the loop.
+      const now = listing();
+      if (now !== seen) (seen = now), c.replan();
+      const roots = new Set(c.plan().manifests.map((m) => m.root));
       if (!roots.size) roots.add(c.dir);
+      const moved: { sha: string; root: string }[] = [];
       for (const dir of roots) {
         const g = await gitRoot(dir);
         const sha = g ? (await resolveCommit(g, "HEAD"))?.sha : undefined;
         if (!g || !sha) continue;
         const prev = heads.get(g);
-        if (prev && sha !== prev) emit({ type: "commit", sha, root: g });
+        if (prev && sha !== prev) moved.push({ sha, root: g });
         heads.set(g, sha);
+      }
+      if (moved.length) {
+        c.replan(); // once, before the events, so a listener sees the new pages and frames
+        for (const m of moved) emit({ type: "commit", ...m });
       }
     } catch {
       /* git busy or the folder is mid-checkout: look again next time */

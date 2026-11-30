@@ -101,8 +101,12 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
 
   const call = async <T>(method: "GET" | "POST" | "PATCH", url: string, query?: Record<string, string>, body?: object): Promise<{ code: number; body: T }> => {
     if (opts.remote) {
-      const r = await fetch(`${opts.remote}${url}${query ? `?${new URLSearchParams(query)}` : ""}`, { method, ...(body ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
-      return { code: r.status, body: (await r.json()) as T };
+      try {
+        const r = await fetch(`${opts.remote}${url}${query ? `?${new URLSearchParams(query)}` : ""}`, { method, ...(body ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
+        return { code: r.status, body: (await r.json()) as T };
+      } catch {
+        /* the serve is down or stuck: answer from this process's own read-only studio below, so the MCP always has one */
+      }
     }
     const r = await app.inject({ method, url, query, payload: body, headers: { host: "127.0.0.1" } });
     return { code: r.statusCode, body: r.json() as T };

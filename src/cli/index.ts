@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { connect } from "node:net";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -138,10 +139,16 @@ if (cmd === "serve" || cmd === "mcp") {
     // A serve of this folder on the port (e.g. the login agent) is the one studio: requests and links go to it, and this
     // process neither listens nor runs jobs, so many sessions never hold the port or share the job queue.
     const at = `http://127.0.0.1:${port}`;
-    const running = await fetch(`${at}/api/local`, { signal: AbortSignal.timeout(1000) })
+    // A busy serve answers late (not never): wait 5 s, and when it only timed out while the port still accepts connections, it is the serve, so stay remote.
+    const held = () => new Promise<boolean>((ok) => {
+      const so = connect({ host: "127.0.0.1", port }, () => (so.destroy(), ok(true)));
+      so.setTimeout(1000, () => (so.destroy(), ok(false)));
+      so.on("error", () => ok(false));
+    });
+    const isServe = () => fetch(`${at}/api/local`, { signal: AbortSignal.timeout(5000) })
       .then((r) => r.json() as Promise<{ dir?: string }>)
-      .then((j) => j.dir === resolve(dir))
-      .catch(() => false);
+      .then((j) => j.dir === resolve(dir));
+    const running = await isServe().catch((e: Error) => (e.name === "TimeoutError" ? held().then((h) => h && isServe().catch(() => true)) : false)); // held and still silent after a second try: stay remote, tool calls fall back to this process's own studio
     let origin = running ? at : "";
     const mcp = await createStudioMcp({ dir, data, webDir, origin: () => origin, remote: running ? at : undefined });
     if (!running) {
