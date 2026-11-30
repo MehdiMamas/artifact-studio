@@ -47,6 +47,8 @@ const STUDIO_PAGES = { // pages each kind needs (cover first); the rest are not 
 };
 const STUDIO_ALL = ['cover', 'plan', 'flow', 'screens', 'architecture', 'design', 'decisions', 'research'];
 const PAGE_SECTIONS = { cover: ['cover'], screens: ['screens'], architecture: ['architecture'], design: ['design'], decisions: ['decisions', 'decision'], plan: ['plan'] };
+// Mehdi 2026-11-30: a small canvas is one page; section pages only past this many frames (extra clicks need a reason).
+const ONE_PAGE_MAX_FRAMES = 12;
 const STUDIO_STATUSES = ['current', 'in-progress', 'checked', 'na'];
 const STUDIO_URL = /^https:\/\/([^/\s?#]+)\/local\/a\/([a-z0-9][a-z0-9-]*)\/c\/([0-9a-f]{7,64})(?:[/?#]\S*)?$/;
 const NA_ALLOWED = ['architecture', 'screens', 'design', 'deploy'];
@@ -225,7 +227,7 @@ function loadStudio(rootDir, fail, opts) {
       if (/<script\b/i.test(raw)) fail('c0', path, 'a frame runs no scripts: remove the <script>.');
       for (const t of b.tags) if (['iframe', 'object', 'embed'].includes(t.tag)) fail('c0', path, `<${t.tag}> is not allowed.`);
       const play = 'data-scenario' in b.attrs || 'data-screen' in b.attrs;
-      Object.assign(b, { path, stem: fr.id, frameId: fr.id, pageId: pid, page: art.id, entry: { ...fr, is_interactive: play }, status: b.attrs['data-status'], pageSections: PAGE_SECTIONS[pid] });
+      Object.assign(b, { path, stem: fr.id, frameId: fr.id, pageId: pid, page: art.id, entry: { ...fr, is_interactive: play }, status: b.attrs['data-status'], pageSections: art.pages.length > 1 ? PAGE_SECTIONS[pid] : undefined });
       boards.push(b);
       pd.boards.push(b);
     }
@@ -270,8 +272,9 @@ export function check(rootDir, opts = {}) {
   const whereOf = (b) => b.path;
   const hint = (b) => b.attrs['data-section'];
   // cover of the newest version: the board with data-profile, else data-section="cover", else the first board in order
-  const cb = studio ? (cur.boards.find((b) => b.attrs['data-profile']) || cur.boards.find((b) => b.pageId === 'cover')) : cur.boards.find((b) => b.attrs['data-profile']) || cur.boards.find((b) => hint(b) === 'cover') || [...cur.boards].sort((x, y) => (order || boardKeys).indexOf(x.path) - (order || boardKeys).indexOf(y.path))[0];
-  const coverBoards = cur.boards.filter((b) => (studio ? b.pageId === 'cover' : b === cb) || hint(b) === 'cover');
+  const onePage = studio && pageDefs.length === 1;
+  const cb = studio ? (cur.boards.find((b) => b.attrs['data-profile']) || (onePage ? cur.boards[0] : cur.boards.find((b) => b.pageId === 'cover'))) : cur.boards.find((b) => b.attrs['data-profile']) || cur.boards.find((b) => hint(b) === 'cover') || [...cur.boards].sort((x, y) => (order || boardKeys).indexOf(x.path) - (order || boardKeys).indexOf(y.path))[0];
+  const coverBoards = cur.boards.filter((b) => (studio && !onePage ? b.pageId === 'cover' : b === cb) || hint(b) === 'cover');
   const heading = (b) => { const m = /<h[12]\b[^>]*>([\s\S]*?)<\/h[12]>/i.exec(b.body || ''); return m ? m[1].replace(/<[^>]*>/g, ' ').trim() : ''; };
   // sections of a frame: its data-section hint when present, else what its content shows
   const sectionsOf = (b) => {
@@ -303,7 +306,7 @@ export function check(rootDir, opts = {}) {
 
   if (studio) {
     // the cover page exists, comes first, and its cover frame says where the work stands
-    if (!pageById('cover')) fail('c1', 'cover', 'the canvas has no "cover" page. Add pages/cover/page.json with the cover frame and list "cover" first in artifact.json.');
+    if (onePage) { /* one page: the cover is its first frame (or the one with data-profile) */ } else if (!pageById('cover')) fail('c1', 'cover', 'the canvas has no "cover" page. Add pages/cover/page.json with the cover frame and list "cover" first in artifact.json.');
     else if (pageDefs[0].id !== 'cover') fail('c1', 'cover', `the cover page must be first in artifact.json "pages" (it is ${pageDefs.findIndex((p) => p.id === 'cover') + 1}. now).`);
     if (cb) {
       const st = cb.attrs['data-status'];
@@ -326,7 +329,8 @@ export function check(rootDir, opts = {}) {
   const required = studio ? PROFILES[profile].filter((id) => id !== 'history') : PROFILES[profile];
   const hasProduct = profile !== 'research';
   if (studio) {
-    const need = STUDIO_PAGES[profile];
+    const need = onePage ? [] : STUDIO_PAGES[profile];
+    if (!onePage && boards.length <= ONE_PAGE_MAX_FRAMES) fail('c1', 'artifact.json', `${boards.length} frames are split over ${pageDefs.length} pages. A canvas of ${ONE_PAGE_MAX_FRAMES} frames or fewer is one page: list one page in artifact.json and put every frame on it, cover first.`);
     for (const id of need) if (id !== 'cover' && !pageById(id)) fail('c1', id, `a ${profile} canvas needs the page "${id}". Add pages/${id}/page.json and list it in artifact.json.`);
     for (const p of pageDefs) {
       // pages are sections: the kind's pages are required, any other named section page may be added (a version is a tag, never a page)
@@ -823,6 +827,13 @@ export function check(rootDir, opts = {}) {
       else if (studio) {
         try {
           for (const pid of JSON.parse(old).pages || []) {
+            if (!pageIds.has(pid) && pageIds.size === 1) { // collapsed onto one page: the old page's frames must be on it
+              let op = null;
+              try { op = JSON.parse(git(['-C', String(rootDir), 'show', `${ref}:${prefix}pages/${pid}/page.json`])); } catch { /* absent */ }
+              const only = frameIds.get([...pageIds][0]);
+              for (const fr of (op && op.frames) || []) if (!only?.has(fr.id)) fail('c15', `${pid}/${fr.id}`, `frame "${fr.id}" existed at ${ref} and is gone. Frames stay; move them onto the one page.`);
+              continue;
+            }
             if (!pageIds.has(pid)) { fail('c15', pid, `page "${pid}" existed at ${ref} and is gone. Pages stay; edit their frames instead.`); continue; }
             let op = null;
             try { op = JSON.parse(git(['-C', String(rootDir), 'show', `${ref}:${prefix}pages/${pid}/page.json`])); } catch { /* page.json absent at that ref */ }

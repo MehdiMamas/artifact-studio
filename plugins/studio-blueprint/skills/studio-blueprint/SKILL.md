@@ -13,6 +13,7 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 - Studio is local to the owner's tailnet today; hosting it for everyone is a later goal, so do not promise outside readers a link.
 
 ## Canvas shape
+- A small canvas is ONE page (Mehdi 2026-11-30: extra steps are extra steps): with 12 frames or fewer (a research note, a decision, a short plan) put every frame on one page, cover frame first, sections side by side; the gate fails a canvas of 12 frames or fewer split over several pages. Split into section pages only past 12 frames.
 - Pages are sections, never versions: `cover`, `plan`, `flow`, `screens`, `architecture`, `design`, `decisions`, `research` (only what the kind needs: product, change or research), plus any other named section page the content needs (e.g. `competitors`, `risks`).
 - Files: `artifact.json`, `pages/<page>/page.json`, `pages/<page>/frames/*.html`. The cover frame carries `data-status="in-progress|checked"` (+ `data-checked`).
 - Every frame is live HTML and CSS with as little JS as possible, never an image of a screen (artifact-studio#42 item 3). Same `data-*` markup as the claude.ai form.
