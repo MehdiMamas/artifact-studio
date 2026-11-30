@@ -5,6 +5,7 @@ import { sizedUrl } from "./api.ts";
 import type { api } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { Branches, Timeline } from "./history.tsx";
+import { Topics } from "./topics.tsx";
 
 type Client = ReturnType<typeof api>;
 type Cls = CompareFrame["class"];
@@ -38,7 +39,7 @@ export const leaveCompare = () => setQuery({ compare: null, a: null, b: null, fr
 const day = (c?: CommitInfo | null) => (!c ? "" : !c.date ? "uncommitted" : new Date(c.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
 const tag = (side: "A" | "B", c?: CommitInfo | null) => (c ? `${side} · ${c.short} · ${day(c)}` : `${side} · no base`);
 // An invalid manifest is refused with its findings; show them under the message.
-const why = (e: Error & { body?: { findings?: { code: string; message: string }[] } }) => [e.message, ...(e.body?.findings ?? []).map((f) => `${f.code} · ${f.message}`)].join("\n");
+const why = (e: Error & { body?: { code?: string; findings?: { code: string; message: string }[] } }) => [e.message, ...(e.body?.findings ?? []).map((f) => `${f.code} · ${f.message}`)].join("\n");
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function CompareApp({ client, artifact, page, pages, onPage, repoId, crumb, onExit }: { client: Client; artifact: string; page: string; pages: { id: string; title: string }[]; onPage: (id: string) => void; repoId: number; crumb: string; onExit: () => void }) {
@@ -47,6 +48,9 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
   const [data, setData] = useState<CompareResponse>();
   const [error, setError] = useState<string>();
   const [tick, setTick] = useState(0);
+  // A topic tag in the link that no longer exists: shown as a card, not as the plain error.
+  const [missing, setMissing] = useState<string>();
+  const [ping, setPing] = useState(0);
   const [frame, setFrame] = useState<string | null>(() => query().get("frame"));
   // null is the default tab of the frame's class (Source for a source-only frame, the image otherwise).
   const [view, setView] = useState<View>(() => {
@@ -91,9 +95,16 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
         if (!alive) return;
         setData(d);
         setError(undefined);
+        setMissing(undefined);
         if (d.status === "pending") again = window.setTimeout(() => setTick((t) => t + 1), 1000);
       })
-      .catch((e: Error) => alive && setError(why(e)));
+      .catch((e: Error & { body?: { code?: string } }) => {
+        if (!alive) return;
+        const gone = e.body?.code === "REF_NOT_FOUND" ? [pair.a, pair.b].find((x) => isTopicTag(x) && e.message.includes(x)) : undefined;
+        if (gone) return setMissing(gone);
+        setMissing(undefined);
+        setError(why(e));
+      });
     return () => {
       alive = false;
       clearTimeout(again);
@@ -151,6 +162,17 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
   const toggle = (c: string) => setFilter((s) => (s.has(c) ? new Set([...s].filter((x) => x !== c)) : new Set(s).add(c)));
   const open = frame ? data?.frames.find((f) => f.id === frame) : undefined;
 
+  const isTopicTag = (x: string) => x.startsWith(`${artifact}/topic/`);
+  // The label of a side that is not in the first 50 commits: a topic tag, the newest commit, or a commit picked from History.
+  const extra = (side: "a" | "b") => {
+    const v = pair![side];
+    const i = side === "a" ? data?.base : data?.head;
+    const short = i?.short ?? v;
+    if (v === "HEAD") return `newest · ${short}${isTopicTag(pair!.a) ? " · no end yet" : ""}`;
+    if (isTopicTag(v)) return `${/\/start(-\d+)?$/.test(v) ? "start" : "end"} · ${short} · ${day(i)}`;
+    return `${short} · ${v}`;
+  };
+  const slug = pair && [pair.a, pair.b].map((x) => new RegExp(`^${artifact.replace(/[^\w]/g, "\\$&")}/topic/([^/]+)/`).exec(x)?.[1]).find(Boolean);
   const opts = (side: "a" | "b") => (
     <>
       {side === "a" && <option value="none">No base (everything is added)</option>}
@@ -159,7 +181,7 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
         <option key={c.sha} value={c.sha}>{c.short} · {day(c)} · {c.subject}</option>
       ))}
       {/* A branch or a commit picked from History may not be in the first 50 of the timeline. */}
-      {pair && !["none", "WORKTREE"].includes(pair[side]) && !commits?.commits.some((c) => c.sha === pair[side]) && <option value={pair[side]}>{(side === "a" ? data?.base : data?.head)?.short ?? pair[side]} · {pair[side]}</option>}
+      {pair && !["none", "WORKTREE"].includes(pair[side]) && !commits?.commits.some((c) => c.sha === pair[side]) && <option value={pair[side]}>{extra(side)}</option>}
     </>
   );
 
@@ -196,6 +218,7 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
         )}
         {pair && commits && (
           <>
+            {slug && <><span className="chip tg">Topic</span><strong className="trunc">{slug}</strong></>}
             <label className="side">A <select className="pick" aria-label="Older commit A" value={pair.a} onChange={(e) => setPair({ ...pair, a: e.target.value })}>{opts("a")}</select></label>
             <span aria-hidden="true">⇄</span>
             <label className="side">B <select className="pick" aria-label="Newer commit B" value={pair.b} onChange={(e) => setPair({ ...pair, b: e.target.value })}>{opts("b")}</select></label>
@@ -207,6 +230,7 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
               </select></label>
             )}
             <button className={`btn${hist ? " on" : ""}`} aria-pressed={!!hist} onClick={() => setHist(hist ? null : "timeline")}>History</button>
+            <Topics client={client} artifact={artifact} ping={ping} onCompare={(a, b) => { setMissing(undefined); setError(undefined); setData(undefined); setPair({ a, b }); }} onHistory={() => setHist("timeline")} />
           </>
         )}
         {data?.mergeBase && data.mergeBase.behind > 0 && <span className="chip" title="Where the two histories meet">merge base {data.mergeBase.short} · B is {data.mergeBase.ahead} ahead, {data.mergeBase.behind} behind A</span>}
@@ -216,8 +240,19 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
         <button className="btn p" onClick={onExit}>Exit compare</button>
       </header>
 
+      {missing && (
+        <div className={`nf${hist ? " side" : ""}`} role="alert">
+          <h1>Tag not found</h1>
+          <p>No tag <span className="mono">{missing}</span> in this project. It may have been deleted, or the link was copied from another project.</p>
+          <p className="muted small mono">Error REF_NOT_FOUND. Compare cannot open without both sides.</p>
+          <div className="hbar">
+            <button className="btn p" onClick={() => setPing((n) => n + 1)}>Open Topics</button>
+            <button className="btn" onClick={() => setHist("timeline")}>Open History</button>
+          </div>
+        </div>
+      )}
       {error && <div className="msg" role="alert"><h1>Cannot compare</h1><pre className="mono">{error}</pre></div>}
-      {!data && !error && <div className="msg" role="status">Comparing…</div>}
+      {!data && !error && !missing && <div className="msg" role="status">Comparing…</div>}
       {data?.banner && <div className="banner" role="status">{data.banner}</div>}
       {data && [...data.findings.base, ...data.findings.head].length > 0 && (
         <div className="banner" role="status">
@@ -225,6 +260,7 @@ export function CompareApp({ client, artifact, page, pages, onPage, repoId, crum
         </div>
       )}
 
+      {missing && hist === "timeline" && <nav className="rail" aria-label="History"><Timeline client={client} artifact={artifact} onCompare={(a, b) => { setPair({ a, b }); setHist(null); }} /></nav>}
       {data && (
         <>
           <nav className="rail" aria-label={hist ? "History" : "Changed frames"}>

@@ -7,6 +7,7 @@ import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
 import { Timeline } from "./history.tsx";
+import { Topics } from "./topics.tsx";
 import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview, type PinMark } from "./reviews.tsx";
 import { Boundary, ElementRows, Hl, KeyMap, Preview, SourceTab } from "./inspect.tsx";
 import { ALL, allId, combine, splitId, type Band } from "./stack.ts";
@@ -383,6 +384,7 @@ export function App({ repo }: { repo?: Local }) {
         {health && (health.disk.state === "low" || health.disk.state === "full") && <span className="chip err" role="status" title={health.disk.used === undefined ? undefined : `${Math.round(health.disk.used * 100)}% of the disk is used`}>Storage is nearly full</span>}
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{all.length} frames</span>
+        {snap && <Topics client={client!} artifact={artifact!} onCompare={(a, b) => { enterCompare(a, b); setSelected(null); setCmp(true); }} onHistory={() => setTab("History")} />}
         <button className="btn" aria-pressed={arrowsOn} title="Show link arrows between frames" onClick={() => { setArrowsOn(!arrowsOn); try { localStorage.setItem("studio.arrows", arrowsOn ? "off" : "on"); } catch { /* storage blocked */ } }}>Link arrows</button>
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
         <button className="btn" disabled={!selected} title={selected ? "Play from the selected frame (P)" : "Select a frame to play"} onClick={() => selected && open(selected, "play")}>Play</button>

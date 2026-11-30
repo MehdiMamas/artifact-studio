@@ -26,13 +26,13 @@ const SECRETS: [RegExp, string][] = [
 ];
 export const redact = (t: string) => SECRETS.reduce((s, [re, to]) => s.replace(re, to), t);
 
-/** Clones the repository on first use, otherwise fetches every branch into it. */
+/** Clones the repository on first use, otherwise fetches every branch and tag into it. */
 export async function sync(o: { gitBase: string; owner: string; name: string; dir: string; token: string }): Promise<void> {
   if (!NAME.test(o.owner) || !NAME.test(o.name)) throw new Error("bad repository name");
   const url = `${o.gitBase}/${o.owner}/${o.name}.git`;
   if (existsSync(o.dir)) {
     try {
-      await run("git", ["-C", o.dir, "fetch", "--prune", "--quiet", url, "+refs/heads/*:refs/heads/*"], { env: authEnv(o.token), timeout: 600_000 });
+      await run("git", ["-C", o.dir, "fetch", "--prune", "--quiet", url, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"], { env: authEnv(o.token), timeout: 600_000 });
     } catch (e) {
       throw new Error(`git fetch failed: ${redact((e as Error).message)}`);
     }

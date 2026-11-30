@@ -1,6 +1,6 @@
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
-import type { ArtifactRow, BranchesResponse, CommitsResponse, CompareResponse, FrameDetail, SearchResponse, ServerEvent, SnapshotResponse, SourceDiffResponse, SourceResponse } from "../server/types.ts";
+import type { ArtifactRow, BranchesResponse, CommitsResponse, CompareResponse, FrameDetail, SearchResponse, ServerEvent, SnapshotResponse, SourceDiffResponse, SourceResponse, TopicsResponse } from "../server/types.ts";
 
 /** Hosted mode: the token /api/me gave this session; every write sends it back (local mode has none). */
 let csrf = "";
@@ -43,6 +43,7 @@ export const api = (l: Local, commit?: string) => {
         body: JSON.stringify(frames ? { page, frames } : { page, priority: "all" }),
       }),
     commits: (a: string, o: { ref?: string; all?: boolean } = {}) => json<CommitsResponse>(`${A(a)}/commits?${new URLSearchParams({ limit: "50", ...(o.ref ? { ref: o.ref } : {}), ...(o.all ? { all: "true" } : {}) })}`),
+    topics: (a: string) => json<TopicsResponse>(`${A(a)}/topics`),
     branches: (a: string) => json<BranchesResponse>(`${A(a)}/branches`),
     compare: (a: string, base: string, head: string, page: string) => json<CompareResponse>(`${A(a)}/compare?${new URLSearchParams({ base, head, page })}`),
     sourceDiff: (a: string, base: string, head: string, page: string, frame: string) => json<SourceDiffResponse>(`${A(a)}/source-diff?${new URLSearchParams({ base, head, page, frame })}`),
