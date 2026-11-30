@@ -1,0 +1,33 @@
+{
+  "id": "design",
+  "title": "Design",
+  "frames": [
+    {
+      "id": "design-direction",
+      "title": "Visual direction",
+      "src": "frames/design-direction.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 620
+    },
+    {
+      "id": "design-tokens",
+      "title": "Colour tokens",
+      "src": "frames/design-tokens.html",
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 760
+    },
+    {
+      "id": "design-type",
+      "title": "Type and spacing",
+      "src": "frames/design-type.html",
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 520
+    }
+  ]
+}

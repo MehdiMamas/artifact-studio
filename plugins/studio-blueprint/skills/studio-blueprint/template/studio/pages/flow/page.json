@@ -1,0 +1,105 @@
+{
+  "id": "flow",
+  "title": "Flow",
+  "frames": [
+    {
+      "id": "scenario-happy",
+      "title": "Happy path: reset and sign in",
+      "src": "frames/scenario-happy.html",
+      "x": 0,
+      "y": 0,
+      "w": 960,
+      "h": 560
+    },
+    {
+      "id": "scenario-error",
+      "title": "Error case: expired link",
+      "src": "frames/scenario-error.html",
+      "x": 1040,
+      "y": 0,
+      "w": 960,
+      "h": 380
+    },
+    {
+      "id": "state-matrix",
+      "title": "State matrix",
+      "src": "frames/state-matrix.html",
+      "x": 2080,
+      "y": 0,
+      "w": 960,
+      "h": 460
+    },
+    {
+      "id": "flow-reset",
+      "title": "Reset flow",
+      "src": "frames/flow-reset.html",
+      "x": 3120,
+      "y": 0,
+      "w": 1240,
+      "h": 690
+    },
+    {
+      "id": "edge-cases",
+      "title": "Edge cases: evidence and fix",
+      "src": "frames/edge-cases.html",
+      "x": 4440,
+      "y": 0,
+      "w": 1240,
+      "h": 760
+    },
+    {
+      "id": "state-token",
+      "title": "Reset token states",
+      "src": "frames/state-token.html",
+      "x": 5760,
+      "y": 0,
+      "w": 560,
+      "h": 420
+    },
+    {
+      "id": "screen-request",
+      "title": "Screen: Forgot password",
+      "src": "frames/screen-request.html",
+      "x": 6400,
+      "y": 0,
+      "w": 390,
+      "h": 560
+    },
+    {
+      "id": "screen-sent",
+      "title": "Screen: Check your email",
+      "src": "frames/screen-sent.html",
+      "x": 6870,
+      "y": 0,
+      "w": 390,
+      "h": 560
+    },
+    {
+      "id": "screen-new-password",
+      "title": "Screen: Choose a new password",
+      "src": "frames/screen-new-password.html",
+      "x": 7340,
+      "y": 0,
+      "w": 390,
+      "h": 560
+    },
+    {
+      "id": "screen-home",
+      "title": "Screen: Welcome back",
+      "src": "frames/screen-home.html",
+      "x": 7810,
+      "y": 0,
+      "w": 390,
+      "h": 560
+    },
+    {
+      "id": "screen-expired",
+      "title": "Screen: This link has expired",
+      "src": "frames/screen-expired.html",
+      "x": 8280,
+      "y": 0,
+      "w": 390,
+      "h": 560
+    }
+  ]
+}

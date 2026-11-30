@@ -1,0 +1,8 @@
+{
+  "name": "studio-blueprint",
+  "version": "0.1.0",
+  "description": "Blueprint canvases in Artifact Studio: section pages, versions as commits and tags, and the Studio gate (studio-check.mjs). Used with the design-guides blueprint skill.",
+  "author": { "name": "MehdiMamas" },
+  "license": "MIT",
+  "repository": "https://github.com/MehdiMamas/artifact-studio"
+}
