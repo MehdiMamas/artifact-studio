@@ -41,7 +41,7 @@ const tag = (side: "A" | "B", c?: CommitInfo | null) => (c ? `${side} · ${c.sho
 const why = (e: Error & { body?: { findings?: { code: string; message: string }[] } }) => [e.message, ...(e.body?.findings ?? []).map((f) => `${f.code} · ${f.message}`)].join("\n");
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { client: Client; artifact: string; page: string; repoId: number; crumb: string; onExit: () => void }) {
+export function CompareApp({ client, artifact, page, pages, onPage, repoId, crumb, onExit }: { client: Client; artifact: string; page: string; pages: { id: string; title: string }[]; onPage: (id: string) => void; repoId: number; crumb: string; onExit: () => void }) {
   const [commits, setCommits] = useState<CommitsResponse>();
   const [pair, setPair] = useState<Pair>();
   const [data, setData] = useState<CompareResponse>();
@@ -185,6 +185,11 @@ export function CompareApp({ client, artifact, page, repoId, crumb, onExit }: { 
       <header className="top">
         <a className="logo" href="/" aria-label="All projects"><i /></a>
         <span className="crumb">{crumb}</span>
+        {pages.length > 1 && (
+          <select className="pick" aria-label="Page" value={page} onChange={(e) => { setFrame(null); onPage(e.target.value); }}>
+            {pages.map((p) => <option key={p.id} value={p.id}>Page: {p.title}</option>)}
+          </select>
+        )}
         {pair && commits && (
           <>
             <label className="side">A <select className="pick" aria-label="Older commit A" value={pair.a} onChange={(e) => setPair({ ...pair, a: e.target.value })}>{opts("a")}</select></label>

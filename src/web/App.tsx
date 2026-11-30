@@ -241,8 +241,10 @@ export function App({ repo }: { repo?: Local }) {
   const art = artifacts?.find((a) => a.id === artifact);
   const secTitle = (id?: string) => snap?.page.sections.find((s) => s.id === id)?.title ?? id ?? "";
 
-  if (cmp && client && artifact && snap)
-    return <CompareApp client={client} artifact={artifact} page={snap.page.id} repoId={snap.repo.id} crumb={`${local!.owner}/${local!.repo} › ${art?.title ?? ""}`} onExit={() => { leaveCompare(); setCmp(false); }} />;
+  // Compare stays mounted while another page's snapshot loads (it fetches its own data), so switching pages does not flash the canvas.
+  const cmpPage = page ?? snap?.page.id;
+  if (cmp && client && artifact && local && cmpPage)
+    return <CompareApp client={client} artifact={artifact} page={cmpPage} pages={art?.pages ?? []} onPage={setPage} repoId={local.repoId} crumb={`${local!.owner}/${local!.repo} › ${art?.title ?? ""}`} onExit={() => { leaveCompare(); setCmp(false); }} />;
 
   const panel = snap && sel && client && (
     <Boundary className="panel">
