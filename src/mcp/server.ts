@@ -141,7 +141,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
 
   /** One side (the working tree or a commit) of the artifact; with `loose`, an invalid or missing manifest is not an error. */
   async function side(a: { project?: string; artifact?: string; ref?: string; page?: string }, loose = false): Promise<Side> {
-    const work = await studio.replan();
+    const work = await studio.replan(a.artifact);
     const ref = a.ref ?? WORKTREE;
     if (loose && !work.manifests.length && !a.artifact && ref === WORKTREE) return { ref, sha: null, tree: WORKTREE, root: dir, plan: work };
     const id = artifactId(a, work);
@@ -320,7 +320,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
     });
 
     tool("list_commits", "Commits that touch the artifact, newest first.", { ...where, limit: z.number().int().min(1).max(100).default(20), before: z.string().regex(REF).optional().describe("List the commits older than this one."), all: z.boolean().default(false).describe("Every branch, not only the current one.") }, async (a) => {
-      const id = artifactId(a, await studio.replan());
+      const id = artifactId(a, await studio.replan(a.artifact));
       const before = a.before ? (await commitOf(a.before, rootOf(id))).sha : undefined;
       const r = await call<CommitsResponse>("GET", `${api(id)}/commits`, { limit: String(Math.min(200, a.limit + (before ? 1 : 0))), ref: before ?? "HEAD", all: String(a.all) });
       if (r.code !== 200) throw new ToolError("ARTIFACT_NOT_FOUND", "The commits could not be listed.");
@@ -329,7 +329,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
     });
 
     tool("list_tags", "Topic tags of the artifact, grouped by topic: each start and end tag with its commit. A tag name is a ref for compare_commits.", { ...where }, async (a) => {
-      const r = await call<TopicsResponse>("GET", `${api(artifactId(a, await studio.replan()))}/topics`);
+      const r = await call<TopicsResponse>("GET", `${api(artifactId(a, await studio.replan(a.artifact)))}/topics`);
       if (r.code !== 200) throw new ToolError("ARTIFACT_NOT_FOUND", "The tags could not be listed.");
       return { data: { sha: null, topics: r.body.topics } };
     });
@@ -461,7 +461,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
     /** The comparison, waiting up to `ms` while it is pending. */
     async function comparison(a: { project?: string; artifact?: string; page?: string; base: string; head: string }, ms: number) {
       if (a.base === WORKTREE) throw new ToolError("INVALID_ARGUMENT", "Only head can be WORKTREE.", undefined, { path: ["base"] });
-      const id = artifactId(a, await studio.replan());
+      const id = artifactId(a, await studio.replan(a.artifact));
       const [base, head] = await Promise.all([resolveRef(a.base, rootOf(id)), resolveRef(a.head, rootOf(id))]);
       const until = Date.now() + ms;
       for (;;) {

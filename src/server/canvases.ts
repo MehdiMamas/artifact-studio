@@ -388,7 +388,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
         }
       }
       opened(folder, true);
-      await c.replan();
+      await c.replan(join(hub, folder));
       return { folder };
     }),
   );
@@ -403,7 +403,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
         throw stop(/already exists/.test(e.message) ? "CONFLICT" : "INTERNAL", /already exists/.test(e.message) ? e.message : "The canvas could not be created.");
       });
       cache = undefined;
-      await c.replan();
+      await c.replan(folder);
       return { folder: name, dir: folder };
     }),
   );

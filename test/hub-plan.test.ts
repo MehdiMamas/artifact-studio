@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -59,6 +60,59 @@ describe("startup", () => {
     expect(r.statusCode).toBe(200); // waited for that canvas only
     await srv.ready();
     expect(srv.planner.planned).toBe(6);
+    await srv.close();
+  });
+});
+
+describe("a plan that hangs, and a canvas that is being planned again", () => {
+  it("stops a hung plan, starts a new worker, tries once more, then marks the canvas errored; the other canvases are planned", async () => {
+    const dir = hub("hang", [3, 4]);
+    // A frame that is a named pipe: reading it never returns, so planning that canvas hangs.
+    rmSync(join(dir, "c3", "shared/tokens.css"));
+    expect(spawnSync("mkfifo", [join(dir, "c3", "shared/tokens.css")]).status).toBe(0);
+    const errors: string[] = [];
+    const p = new HubPlanner(dir, { timeoutMs: 400, onError: (n, m) => errors.push(`${n}: ${m}`) });
+    await p.ready();
+    expect(p.errorOf("fixture-3")).toMatch(/too long/);
+    expect(errors).toHaveLength(1); // two tries, one report
+    expect(p.planOf("fixture-4").manifests).toHaveLength(1); // the next canvas went to a new worker
+    expect(p.errorOf("fixture-4")).toBeUndefined();
+    p.close();
+  }, 20_000);
+
+  it("a canvas planned again answers from its plan at once (stale), and one never planned is waited for", async () => {
+    const dir = hub("stale", [3, 4]);
+    const p = new HubPlanner(dir);
+    await p.ready("fixture-4", true);
+    expect(p.planOf("fixture-4").manifests).toHaveLength(1);
+    writeFileSync(join(dir, "c4", "pages/p1/frames/f1.md"), "# changed\n");
+    p.invalidate(join(dir, "c4", "pages/p1/frames/f1.md"));
+    let fresh = false;
+    void p.ready("fixture-4").then(() => (fresh = true));
+    await p.ready("fixture-4", true); // resolves without the new plan
+    expect(fresh).toBe(false);
+    await p.ready("fixture-4");
+    expect(fresh).toBe(true);
+    p.close();
+  });
+
+  it("readyPath waits for its own canvas, not the whole folder", async () => {
+    const dir = hub("own", [3, 4, 205, 206, 207]);
+    const p = new HubPlanner(dir);
+    await p.readyPath(join(dir, "c207")); // the largest, last in the queue: it jumps it, and nothing else is waited for
+    expect(p.planOf("fixture-207").manifests).toHaveLength(1);
+    expect(p.planned).toBeLessThan(5);
+    await p.ready();
+    p.close();
+  });
+
+  it("a route answers from a cached plan while the canvas is planned again", async () => {
+    const dir = hub("route", [3, 4]);
+    const srv = await buildApp({ dir, data: join(tmp, "data2"), worker: false });
+    const url = `/api/repos/local/${basename(dir)}/artifacts/fixture-4/snapshot?page=p1`;
+    expect((await srv.app.inject({ method: "GET", url })).statusCode).toBe(200);
+    srv.planner.invalidate(join(dir, "c4", "pages/p1/frames/f1.md"));
+    expect((await srv.app.inject({ method: "GET", url })).statusCode).toBe(200);
     await srv.close();
   });
 });

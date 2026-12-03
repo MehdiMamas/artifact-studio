@@ -126,7 +126,7 @@ export function registerCompare(c: Ctx) {
   const build = async (spec: Spec, artifactId: string, rel: string): Promise<Built | undefined> => {
     if (!spec.commit) {
       // shortcut: the working tree is planned again at most every 2 s, so a pending 1 s poll does not walk the folder each time; an edit shows within 2 s. Use a stat check on the manifests if that is too slow to notice.
-      if (!work || Date.now() - work.at > 2000) work = { at: Date.now(), plan: await c.replan() };
+      if (!work || Date.now() - work.at > 2000) work = { at: Date.now(), plan: await c.replan(c.artifactOf(artifactId)?.root) };
       const plan = work.plan;
       const m = c.artifactOf(artifactId);
       return { dir: c.dir, tree: WORKTREE, plan, m, invalid: m && !m.valid ? plan.findings.filter((f) => f.severity === "error") : undefined };

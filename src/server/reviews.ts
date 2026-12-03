@@ -310,7 +310,7 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
         heads.set(g, sha);
       }
       if (moved.length) {
-        for (const m of moved) await c.replan(m.root); // before the events, so a listener sees the new pages and frames
+        await Promise.all(moved.map((m) => c.replan(m.root))); // before the events, so a listener sees the new pages and frames
         for (const m of moved) emit({ type: "commit", ...m });
       }
     } catch {

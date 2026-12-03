@@ -13,10 +13,16 @@ interface Unit {
   /** Cheap id from the canvas's own artifact.json, known before it is planned. */
   id?: string;
   plan?: Plan;
-  /** Bumped by every change; a plan finished for an older one is planned again. */
+  /** Set from the planner-wide counter by every change; a plan finished for an older one is planned again. */
   gen: number;
   planned: number;
   queued: boolean;
+  /** Plans that failed in a row; the first is tried again, the second marks the canvas errored. */
+  fails: number;
+  /** Why the plans failed; read only while the canvas has no plan to show. */
+  error?: string;
+  /** Entries under pages/, so the small canvases are planned first. */
+  size: number;
 }
 
 const workerUrl = new URL(import.meta.url.endsWith(".ts") ? "./plan-worker.ts" : "./plan-worker.js", import.meta.url);
@@ -26,6 +32,8 @@ const fwd = (p: string) => p.split(sep).join("/");
 export interface PlannerOptions {
   /** A canvas whose manifest this says yes to is left out of every plan (a repository with no origin, #59). */
   hidden?: (root: string) => boolean;
+  /** A plan that runs longer than this is stopped and its worker started again (default 120 s). */
+  timeoutMs?: number;
   /** Called with the folder name after each canvas finishes planning. */
   onPlanned?: (name: string) => void;
   onError?: (name: string, message: string) => void;
@@ -36,9 +44,11 @@ export class HubPlanner {
   private real: string;
   private units = new Map<string, Unit>();
   private queue: string[] = [];
-  private busy?: { id: number; name: string; gen: number };
+  private busy?: { id: number; name: string; gen: number; unit: Unit };
+  private timer?: NodeJS.Timeout;
   private worker?: Worker;
   private seq = 0;
+  private gen = 0;
   private version = 0;
   private merged?: { v: number; plan: Plan };
   private viewOf = new WeakMap<Plan, { v: number; plan: Plan }>();
@@ -71,28 +81,44 @@ export class HubPlanner {
         this.units.delete(n);
         this.queue = this.queue.filter((q) => q !== n);
       }
+    let fresh = false;
     for (const n of names) {
       let u = this.units.get(n);
-      if (!u) this.units.set(n, (u = { name: n, gen: 1, planned: 0, queued: false }));
+      if (!u) {
+        this.units.set(n, (u = { name: n, gen: ++this.gen, planned: 0, queued: false, fails: 0, size: this.sizeOf(n) }));
+        fresh = true;
+      }
       u.id = this.idOf(n);
       if (u.planned === 0) this.enqueue(u);
     }
+    // The first pass plans the small canvases first; `front` still moves an opened one to the head.
+    if (fresh) this.queue.sort((a, b) => (this.units.get(a)?.size ?? 0) - (this.units.get(b)?.size ?? 0));
     this.bump();
   }
 
-  /** The canvas that holds this path changed: plan that canvas again. A folder directly in the hub is also looked for again (a canvas added or removed). */
-  invalidate(path: string): void {
+  /** The canvas that holds this path (or each of these paths, once per canvas) changed: plan that canvas again. A folder that came or went in the hub is looked for again. */
+  invalidate(path: string | string[]): void {
+    if (Array.isArray(path)) {
+      const seen = new Set<string>();
+      for (const p of path) {
+        const rel = this.relOf(p);
+        if (rel === undefined) continue;
+        const key = rel === "" ? "/" : this.units.has("") ? "" : rel.split("/")[0]!;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        this.invalidate(p);
+      }
+      return;
+    }
     const rel = this.relOf(path);
     if (rel === undefined) return;
     if (rel === "") return this.invalidateAll(); // the folder itself, e.g. the git root of a one-repository folder
-    const parts = rel.split("/");
-    const known = this.units.get("") ?? this.units.get(parts[0]!);
-    if (!known && parts.length === 1 && !this.units.has("")) return this.refresh(); // a folder in the hub came: planned once, as new
-    const u = known;
-    if (!u) return;
-    if (parts.length === 1 && u.name && !existsSync(join(this.dir, u.name))) return this.refresh(); // a folder in the hub went
+    const name = this.units.has("") ? "" : rel.split("/")[0]!;
+    const u = this.units.get(name);
+    if (!u) return this.refresh(); // a folder in the hub came: planned once, as new
+    if (name && !existsSync(join(this.dir, name))) return this.refresh(); // a folder in the hub went
     // Also while its first plan runs: that plan may have read the files before this change, so it is planned again after.
-    u.gen++;
+    u.gen = ++this.gen;
     u.id = this.idOf(u.name);
     this.enqueue(u);
     this.bump();
@@ -102,14 +128,15 @@ export class HubPlanner {
   invalidateAll(): void {
     this.refresh();
     for (const u of this.units.values()) {
-      u.gen++;
+      u.gen = ++this.gen;
       this.enqueue(u);
     }
     this.bump();
   }
 
-  /** Resolves when the canvas with this artifact id (or, with none, every canvas) has a plan that is not out of date. */
-  ready(artifactId?: string): Promise<void> {
+  /** Resolves when the canvas with this artifact id (or, with none, every canvas) has a plan that is not out of date.
+   * With `stale`, a canvas that has a plan at all resolves at once (its newer plan is on the way); only one never planned is waited for. */
+  ready(artifactId?: string, stale = false): Promise<void> {
     let names: string[];
     if (artifactId === undefined) names = [...this.units.keys()];
     else {
@@ -117,10 +144,19 @@ export class HubPlanner {
       // An id nobody knows yet may belong to a canvas still waiting for its first plan (a nested artifact); only those are waited for.
       names = u ? [u.name] : [...this.units.values()].filter((x) => x.planned === 0).map((x) => x.name);
     }
-    const ok = () => names.every((n) => { const u = this.units.get(n); return !u || u.planned >= u.gen; });
-    if (ok() || this.closed) return Promise.resolve();
-    for (const n of names) this.front(n);
-    return new Promise((done) => this.waiters.add({ ok, done }));
+    return this.wait(names, stale);
+  }
+
+  /** Like `ready`, for the one canvas that holds this path. */
+  readyPath(path: string): Promise<void> {
+    const rel = this.relOf(path);
+    return rel === undefined ? Promise.resolve() : this.wait([this.units.has("") ? "" : rel.split("/")[0]!]);
+  }
+
+  /** Why this canvas has no plan (it failed twice), else undefined. */
+  errorOf(artifactId: string): string | undefined {
+    const u = this.unitOf(artifactId);
+    return u && !u.plan ? u.error : undefined;
   }
 
   /** Every canvas's plan so far, merged: what `planRender` of the whole folder gives, for the canvases planned already. */
@@ -165,10 +201,18 @@ export class HubPlanner {
 
   close(): void {
     this.closed = true;
+    clearTimeout(this.timer);
     void this.worker?.terminate();
     this.worker = undefined;
     for (const w of this.waiters) w.done();
     this.waiters.clear();
+  }
+
+  private wait(names: string[], stale = false): Promise<void> {
+    const ok = () => names.every((n) => { const u = this.units.get(n); return !u || u.planned >= u.gen || (stale && !!u.plan); });
+    if (ok() || this.closed) return Promise.resolve();
+    for (const n of names) this.front(n);
+    return new Promise((done) => this.waiters.add({ ok, done }));
   }
 
   /** The path under the hub, with "/" separators; watchers and git name the real path, which differs from `dir` when the hub is reached through a link. */
@@ -196,6 +240,14 @@ export class HubPlanner {
     const plan = hide.size ? { ...p, manifests: p.manifests.filter((m) => !hide.has(m.art.id)), jobs: p.jobs.filter((j) => !j.artifact || !hide.has(j.artifact)), blocked: p.blocked.filter((b) => !b.artifact || !hide.has(b.artifact)) } : p;
     this.viewOf.set(p, { v: this.version, plan });
     return plan;
+  }
+
+  private sizeOf(name: string): number {
+    try {
+      return readdirSync(join(this.dir, name, "pages"), { recursive: true }).length;
+    } catch {
+      return 0;
+    }
   }
 
   private idOf(name: string): string | undefined {
@@ -240,39 +292,53 @@ export class HubPlanner {
     if (!u) return this.pump();
     u.queued = false;
     const w = (this.worker ??= this.start());
-    this.busy = { id: ++this.seq, name, gen: u.gen };
-    w.postMessage({ id: this.busy.id, dir: join(this.dir, name), prefix: name ? `${name}/` : "" });
+    const id = ++this.seq;
+    this.busy = { id, name, gen: u.gen, unit: u };
+    this.timer = setTimeout(() => this.crash(w, id, "the plan took too long"), this.opts.timeoutMs ?? 120_000);
+    w.postMessage({ id, dir: join(this.dir, name), prefix: name ? `${name}/` : "" });
+  }
+
+  /** Drops this worker first (the next canvas goes to a new one), then fails the plan it was on. */
+  private crash(w: Worker, id: number, why: string) {
+    if (this.worker === w) this.worker = undefined;
+    void w.terminate();
+    this.done(id, undefined, why);
   }
 
   private start(): Worker {
     const w = new Worker(workerUrl);
     w.unref();
     w.on("message", (m: { id: number; plan?: Plan; error?: string }) => this.done(m.id, m.plan, m.error));
-    // A crashed worker fails the plan it was on; the next one starts a new worker.
-    w.on("error", (e: Error) => this.done(this.busy?.id ?? -1, undefined, e.message));
-    w.on("exit", () => {
-      if (this.worker === w) this.worker = undefined;
-      if (this.busy) this.done(this.busy.id, undefined, "the plan worker stopped");
-    });
+    w.on("error", (e: Error) => this.worker === w && this.crash(w, this.busy?.id ?? -1, e.message));
+    w.on("exit", () => this.worker === w && this.crash(w, this.busy?.id ?? -1, "the plan worker stopped"));
     return w;
   }
 
   private done(id: number, plan?: Plan, error?: string) {
     const b = this.busy;
     if (!b || b.id !== id) return;
+    clearTimeout(this.timer);
     this.busy = undefined;
     const u = this.units.get(b.name);
-    if (u) {
-      // A failed plan leaves the last good one in place; the canvas counts as planned so nothing waits on it forever.
+    if (u && u !== b.unit) this.enqueue(u); // the folder was removed and made again while it was planned: that plan is not this canvas's
+    else if (u) {
       if (plan) {
         u.plan = plan;
+        u.fails = 0;
+        u.error = undefined;
+        u.planned = b.gen;
         this.planned++;
-      } else this.opts.onError?.(b.name, error ?? "planning failed");
-      u.planned = b.gen;
-      if (u.gen > b.gen) this.enqueue(u);
+      } else if (++u.fails >= 2) {
+        // The last good plan stays; with none, the canvas says why it has none. It counts as planned, so nothing waits on it forever.
+        u.error = error ?? "planning failed";
+        u.fails = 0;
+        u.planned = b.gen;
+        this.opts.onError?.(b.name, u.error);
+      } else this.enqueue(u); // once more before it counts as failed
+      if (u.gen > u.planned) this.enqueue(u);
     }
     this.bump();
-    if (u) this.opts.onPlanned?.(b.name);
+    if (plan && u === b.unit) this.opts.onPlanned?.(b.name);
     this.pump();
   }
 }
