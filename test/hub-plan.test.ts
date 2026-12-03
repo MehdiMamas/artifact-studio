@@ -89,10 +89,16 @@ describe("a plan that hangs, and a canvas that is being planned again", () => {
     expect(p.errors().map((e) => e.canvas)).toEqual(["c3"]);
     const t = Date.now();
     p.invalidate(join(dir, "c4", "pages/p1/frames/f1.md")); // another canvas changes
-    p.invalidate(join(dir, "c3", "pages/p1/frames/f1.md")); // and the hung one is touched too
     await p.ready();
     expect(Date.now() - t).toBeLessThan(250); // the hung canvas was not tried (2 x 300 ms) again
     expect(p.errorOf("fixture-3")).toMatch(/too long/);
+    // An edit while it rests may be the fix: it is tried at once, not after the rest.
+    rmSync(join(dir, "c3", "shared/tokens.css"));
+    writeFileSync(join(dir, "c3", "shared/tokens.css"), ":root{}\n");
+    p.invalidate(join(dir, "c3", "shared/tokens.css"));
+    await p.ready("fixture-3");
+    expect(p.errors()).toEqual([]);
+    expect(p.planOf("fixture-3").manifests).toHaveLength(1);
     p.close();
   }, 20_000);
 

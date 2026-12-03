@@ -125,6 +125,7 @@ export class HubPlanner {
     // Also while its first plan runs: that plan may have read the files before this change, so it is planned again after.
     u.gen = ++this.gen;
     u.id = this.idOf(u.name);
+    u.until = 0; // an edit may be the fix: try it now; a new failure still backs off longer
     this.enqueue(u);
     this.bump();
   }
@@ -234,7 +235,11 @@ export class HubPlanner {
   private wait(names: string[], stale = false): Promise<void> {
     const ok = () => names.every((n) => { const u = this.units.get(n); return !u || u.planned >= u.gen || (stale && !!u.plan) || this.resting(u); });
     if (ok() || this.closed) return Promise.resolve();
-    for (const n of names) this.front(n);
+    for (const n of names) {
+      const u = this.units.get(n);
+      if (u && u.planned < u.gen) this.enqueue(u); // e.g. edited while it rested: nothing else queues it again
+      this.front(n);
+    }
     return new Promise((done) => this.waiters.add({ ok, done }));
   }
 
@@ -353,7 +358,7 @@ export class HubPlanner {
         u.backoff = 0;
         u.planned = b.gen;
         this.planned++;
-      } else if (++u.fails >= 2) {
+      } else if (++u.fails >= 2 || u.backoff > 0) { // one try per edit once it has backed off
         // The last good plan stays; with none, the canvas says why it has none. It counts as planned, so nothing waits on it forever.
         u.error = error ?? "planning failed";
         u.backoff = Math.min((u.backoff || (this.opts.backoffMs ?? 300_000) / 2) * 2, 24 * 3_600_000);
