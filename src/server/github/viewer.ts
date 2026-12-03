@@ -7,7 +7,7 @@ import { checkout, treeAt, validRef } from "../../core/compare/git.ts";
 import { openDb } from "../../core/db/db.ts";
 import { gc } from "../../core/db/gc.ts";
 import { authEnv } from "../../core/git/mirror.ts";
-import { Renderer } from "../../core/render/render.ts";
+import type { Renderer } from "../../core/render/render.ts";
 import { ContentStore } from "../../core/store/store.ts";
 import { buildApp } from "../app.ts";
 import type { Studio } from "../app.ts";
@@ -94,6 +94,7 @@ export function viewers(o: { data: string; mirror: (id: number) => string; idleM
     await retire(r.id, old, s);
     const dir = await checkout(o.mirror(r.id), tree, join(base(r.id), "tree"), authEnv(await token()));
     stripLinks(dir);
+    const { Renderer } = await import("../../core/render/render.ts"); // Playwright loads on the first render, not at startup (#74)
     renderer ??= new Renderer();
     const studio = await buildApp({ dir, data: join(base(r.id), "data"), renderer, repo: { id: r.id, owner: r.owner, name: r.name }, disk: o.disk, log: o.log });
     const next: Open = { studio, tree, leases: 0, retired: false };

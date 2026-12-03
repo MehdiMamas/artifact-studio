@@ -777,6 +777,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       .catch((e: unknown) => log({ level: "warn", message: "gc failed", error: String(e) }))
       .finally(() => (gcBusy = false));
   };
+  let closed = false;
+  app.addHook("onClose", async () => { closed = true; });
   const gc0 = !opts.repo && opts.worker !== false;
   const gcTimer = gc0 ? setInterval(gcTick, 60_000).unref() : undefined;
   // The first run waits for the startup plan: its store walk must not compete with the first requests (#74).
@@ -828,8 +830,6 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     }
     emit({ type: "progress", done, total });
   };
-  let closed = false;
-  app.addHook("onClose", async () => { closed = true; });
   if (opts.background) void planner.ready().then(() => { if (!closed) (emit({ type: "reset" }), void prerender()); });
   else await prerender();
   return { app, close: () => app.close(), db, cs, plan, replan: async (artifactId) => {

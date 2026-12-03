@@ -2,7 +2,8 @@
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
 import pixelmatch from "pixelmatch";
-import sharp from "sharp";
+/** sharp loads on first use, not when the server starts (#74). */
+const loadSharp = async () => (await import("sharp")).default;
 
 export type Class = "added" | "removed" | "modified" | "resized" | "moved" | "source-only" | "failed" | "unchanged" | "pending";
 
@@ -67,6 +68,7 @@ const MAX_REGIONS = 20;
 
 /** Pixels that differ at threshold 0 (anti-aliased ones count), and where: merged boxes in frame pixels. */
 export async function pixelStats(pngA: Buffer, pngB: Buffer, w: number, h: number): Promise<Pixels> {
+  const sharp = await loadSharp();
   const [ia, ib] = await Promise.all([pngA, pngB].map((p) => sharp(p).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
   if (ia!.info.width !== ib!.info.width || ia!.info.height !== ib!.info.height) return { changed: w * h, ratio: 1, regions: [{ x: 0, y: 0, w, h }] }; // decoded sizes differ: the whole frame counts as changed
   const { width, height } = ia!.info;

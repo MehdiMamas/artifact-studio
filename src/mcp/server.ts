@@ -5,7 +5,6 @@ import { readFileSync, statSync, existsSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { McpServer } from "@modelcontextprotocol/server";
-import sharp from "sharp";
 import * as z from "zod";
 import { onOrigin } from "../core/git/repo.ts";
 import { branches, checkout, gitRoot, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
@@ -22,6 +21,8 @@ import { buildApp } from "../server/app.ts";
 import type { Studio } from "../server/app.ts";
 import type { ErrorCode } from "../server/errors.ts";
 import type { CommitsResponse, CompareFrame, CompareResponse, SnapshotResponse, SourceDiffResponse, TopicsResponse } from "../server/types.ts";
+/** sharp loads on first use, not when the server starts (#74). */
+const loadSharp = async () => (await import("sharp")).default;
 
 type Code = ErrorCode | "RENDER_FAILED" | "NOT_COMMITTED" | "NOT_PUSHED";
 
@@ -249,6 +250,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
   async function image(row: RenderRow, scale: number, maxSide: number, crop?: number[]) {
     const src = scale === 1 && row.png1x ? row.png1x : row.png;
     const applied = src === row.png ? 2 : 1;
+    const sharp = await loadSharp();
     let img = sharp(blob(src));
     const meta = await img.metadata();
     if (crop) {
@@ -261,6 +263,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
     return { data: out.data, width: out.info.width, height: out.info.height, scaleApplied: applied };
   }
   const outlined = async (png: Buffer, regions: { x: number; y: number; w: number; h: number }[], frameW: number) => {
+    const sharp = await loadSharp();
     const m = await sharp(png).metadata();
     const k = m.width / frameW;
     const rects = regions.map((r) => `<rect x="${r.x * k}" y="${r.y * k}" width="${r.w * k}" height="${r.h * k}" fill="none" stroke="#E5484D" stroke-width="${Math.max(2, 2 * k)}"/>`).join("");
@@ -497,7 +500,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
         for (const [i, x] of rows.entries()) {
           if (!x) continue;
           const png = a.images === "outlined" && f.pixels?.regions.length ? await outlined(blob(x.png), f.pixels.regions, (i ? f.b : f.a)!.w) : blob(x.png);
-          images.push((await sharp(png).resize({ width: a.maxSide, height: a.maxSide, fit: "inside", withoutEnlargement: true }).png().toBuffer()));
+          images.push((await (await loadSharp())(png).resize({ width: a.maxSide, height: a.maxSide, fit: "inside", withoutEnlargement: true }).png().toBuffer()));
         }
       }
       const field = (side: "a" | "b") => Object.fromEntries((d.body.fields ?? []).map((x) => [x.name, x[side]]));
