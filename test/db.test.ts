@@ -206,7 +206,7 @@ describe("schema equals the ER frame", () => {
     });
   });
 
-  it("deleting a repository deletes its rows in every table", () => {
+  it("deleting a repository deletes its rows in every table", async () => {
     const db = fresh();
     addRepo(db, 1);
     addRepo(db, 2);
@@ -226,13 +226,13 @@ describe("schema equals the ER frame", () => {
     for (const t of ["renders", "snapshot_frames", "snapshots", "comments", "reviews", "review_frames", "comparisons", "jobs"])
       expect(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get(), t).toEqual({ n: 1 });
     // frame_text (FTS5) cannot cascade; gc removes the deleted repository's search text.
-    gc(db, new ContentStore(join(tmp(), "store")));
+    await gc(db, new ContentStore(join(tmp(), "store")));
     expect(db.prepare("SELECT renderKey FROM frame_text").all()).toEqual([{ renderKey: "k2" }]);
     expect(db.prepare("SELECT COUNT(*) AS n FROM comparisons").get()).toEqual({ n: 1 });
     db.close();
   });
 
-  it("gc drops comparisons whose side lost its renders, and webhook deliveries over 7 days old", () => {
+  it("gc drops comparisons whose side lost its renders, and webhook deliveries over 7 days old", async () => {
     const db = fresh();
     addRepo(db, 1);
     db.prepare("INSERT INTO renders (renderKey, repoId, engine, w, h, state) VALUES ('k', 1, 'e', 1, 1, 'ok')").run();
@@ -240,7 +240,7 @@ describe("schema equals the ER frame", () => {
     for (const head of ["a", "gone"]) db.prepare("INSERT INTO comparisons (repoId, pageId, baseTree, headTree, engine, result, createdAt) VALUES (1, 'p', 'a', ?, 'e', '{}', 0)").run(head);
     const t = Math.floor(Date.now() / 1000);
     db.prepare("INSERT INTO webhook_deliveries (id, receivedAt) VALUES ('old', ?), ('new', ?)").run(t - 8 * 86400, t);
-    gc(db, new ContentStore(join(tmp(), "store")));
+    await gc(db, new ContentStore(join(tmp(), "store")));
     expect(db.prepare("SELECT headTree FROM comparisons").all()).toEqual([{ headTree: "a" }]);
     expect(db.prepare("SELECT id FROM webhook_deliveries").all()).toEqual([{ id: "new" }]);
     db.close();

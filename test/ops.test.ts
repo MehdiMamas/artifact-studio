@@ -110,8 +110,8 @@ describe("gc by last opened", () => {
       expect(keys.length).toBeGreaterThanOrEqual(2);
       db.prepare("UPDATE renders SET openedAt = ? WHERE renderKey = ?").run(Math.floor(Date.now() / 1000) - 31 * 86400, keys[0]!);
       const frames = count(db, "snapshot_frames");
-      expect(gc(db, cs, Date.now(), () => 0.85).renders).toBe(0);
-      expect(gc(db, cs, Date.now(), () => 0.9).renders).toBe(1);
+      expect((await gc(db, cs, Date.now(), () => 0.85)).renders).toBe(0);
+      expect((await gc(db, cs, Date.now(), () => 0.9)).renders).toBe(1);
       expect(db.prepare("SELECT renderKey FROM renders WHERE renderKey = ?").get(keys[0]!)).toBeUndefined();
       expect(count(db, "renders")).toBe(keys.length - 1);
       expect(count(db, "snapshot_frames")).toBe(frames);
@@ -126,7 +126,7 @@ describe("gc by last opened", () => {
       const old = new Date(Date.now() - 2 * 3600_000);
       for (const f of cs.list()) utimesSync(f.file, old, old);
       const before = [count(db, "renders"), [...cs.list()].length];
-      for (let i = 0; i < 2; i++) gc(db, cs, Date.now(), () => 0.99);
+      for (let i = 0; i < 2; i++) await gc(db, cs, Date.now(), () => 0.99);
       expect([count(db, "renders"), [...cs.list()].length]).toEqual(before);
     } finally {
       db.close();

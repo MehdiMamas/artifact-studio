@@ -86,13 +86,13 @@ describe("render cache", () => {
     const old = new Date(Date.now() - 2 * GRACE_MS);
     for (const f of cs.list()) if (f.hash !== young) utimesSync(f.file, old, old);
 
-    expect(gc(db, cs)).toMatchObject({ renders: 0, files: 1 }); // only the orphan: the render is in use
+    expect(await gc(db, cs)).toMatchObject({ renders: 0, files: 1 }); // only the orphan: the render is in use
     expect(cs.has(stray)).toBe(false);
     expect(cs.has(young)).toBe(true);
     expect(cs.has(res.png!)).toBe(true);
 
     db.prepare("DELETE FROM snapshot_frames").run();
-    const after = gc(db, cs);
+    const after = await gc(db, cs);
     expect(after.renders).toBe(1);
     expect(after.files).toBe(4); // png, png1x, thumb, snapshot
     expect(cs.has(res.png!)).toBe(false);

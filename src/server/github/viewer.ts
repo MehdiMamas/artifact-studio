@@ -166,7 +166,7 @@ export function viewers(o: { data: string; mirror: (id: number) => string; idleM
     },
     sweep,
     /** Collects garbage in every repo's own data folder (each is its own database and store); returns the files removed. */
-    gc(): number {
+    async gc(): Promise<number> {
       let files = 0;
       if (!existsSync(join(o.data, "view"))) return 0;
       for (const d of readdirSync(join(o.data, "view"))) {
@@ -174,7 +174,7 @@ export function viewers(o: { data: string; mirror: (id: number) => string; idleM
         if (!existsSync(join(data, "studio.db"))) continue;
         const db = openDb(join(data, "studio.db"));
         try {
-          files += gc(db, new ContentStore(join(data, "store")), Date.now(), o.disk).files;
+          files += (await gc(db, new ContentStore(join(data, "store")), Date.now(), o.disk)).files;
         } finally {
           db.close();
         }

@@ -208,7 +208,7 @@ describe("operations (#13)", () => {
     try {
       s.tick();
       expect(lines.join("\n")).toContain("disk is over 80% full");
-      expect(lines.join("\n")).toContain('"gc":"disk"');
+      await vi.waitFor(() => expect(lines.join("\n")).toContain('"gc":"disk"')); // gc walks the store in the background
       expect(existsSync(join(tmp, "data-disk", "gc.stamp"))).toBe(true);
     } finally {
       await s.close();

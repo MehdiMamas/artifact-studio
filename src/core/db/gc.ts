@@ -17,7 +17,7 @@ export interface GcResult {
   jobs: number;
 }
 
-export function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(), used?: () => number): GcResult {
+export async function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(), used?: () => number): Promise<GcResult> {
   const t = Math.floor(nowMs / 1000);
   const orphans = () =>
     tx(db, () => {
@@ -30,7 +30,7 @@ export function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(), used?
       db.prepare("DELETE FROM webhook_deliveries WHERE receivedAt < ?").run(t - 7 * 24 * 3600);
       return n;
     });
-  const files = () => {
+  const files = async () => {
     const live = new Set(
       (
         db
@@ -40,7 +40,9 @@ export function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(), used?
     );
     let n = 0;
     let bytes = 0;
+    let i = 0;
     for (const f of cs.list()) {
+      if (++i % 500 === 0) await new Promise((r) => setImmediate(r)); // a store of 100k files is ~1 s of stat calls: let requests in between
       if ((f.hash && live.has(f.hash)) || nowMs - f.mtimeMs < GRACE_MS) continue;
       bytes += f.size;
       cs.remove(f.file);
@@ -52,6 +54,7 @@ export function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(), used?
   // Only under disk pressure (90% or more): a render nobody opened for 30 days goes, then what nothing points at any more.
   let renders = used && used() >= 0.9 ? Number(db.prepare("DELETE FROM renders WHERE openedAt > 0 AND openedAt < ?").run(t - STALE_S).changes) : 0;
   renders += orphans();
-  const r = files();
-  return { renders, files: r.n, bytes: r.bytes, jobs: prune(db, t) };
+  const jobs = prune(db, t); // every database step before the first yield: the server may close the database while the store is walked
+  const r = await files();
+  return { renders, files: r.n, bytes: r.bytes, jobs };
 }

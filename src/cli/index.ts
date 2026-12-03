@@ -48,7 +48,7 @@ if (cmd === "gc") {
   }
   const db = openDb(join(data, "studio.db"));
   try {
-    const r = gc(db, new ContentStore(join(data, "store")), Date.now(), () => diskUsed(data));
+    const r = await gc(db, new ContentStore(join(data, "store")), Date.now(), () => diskUsed(data));
     console.log(values.json ? JSON.stringify(r) : `removed ${r.renders} render(s), ${r.files} store file(s) (${(r.bytes / 1e6).toFixed(1)} MB), ${r.jobs} finished job(s)`);
   } finally {
     db.close();
