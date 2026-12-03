@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterMap } from "parse5";
 
@@ -18,7 +19,60 @@ interface Canvas { title: string; pages: { id: string; name: string }[]; boards:
 export const frameId = (file: string) =>
   file.replace(/^v\d+-/, "").replace(/\.dc\.html$/, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
-const MUSTACHE: Record<string, string> = { pos: "50", clip: "50%", posText: "50% before · 50% after" }; // the divider prototype at its start state
+// Template values ({{ name }}, <sc-for list as>, <sc-if value>) are filled from the board's own renderVals() at its start state: the frame is that state, frozen.
+// shortcut: node:vm is not a security boundary; fine for the owner's own fetched canvases, use a worker or isolate before converting boards from strangers.
+const DC_SCRIPT = /<script type="text\/x-dc" data-dc-script(?: data-props='([^']*)')?>([\s\S]*?)<\/script>/;
+const DC_STUB = `class DCLogic { constructor(p) { this.props = p || {}; this.state = {}; } setState(s) { Object.assign(this.state, typeof s === "function" ? s(this.state) : s); } }
+const setTimeout = () => 0, setInterval = () => 0, clearTimeout = () => {}, clearInterval = () => {};`;
+export function startValues(src: string, title: string): Record<string, unknown> {
+  const m = DC_SCRIPT.exec(src);
+  if (!m) throw new Error(`${title}: template values but no data-dc-script to fill them from`);
+  const { $preview: _, ...props } = JSON.parse(m[1] ?? "{}") as Record<string, unknown>;
+  return runInNewContext(`${DC_STUB}\n${m[2]}\n;new Component(props).renderVals()`, { props }, { timeout: 2000, filename: title }) as Record<string, unknown>;
+}
+
+const TEMPLATE = /<(\/?)sc-(for|if)\b([^>]*)>/g;
+const lookup = (expr: string | undefined, scope: Record<string, unknown>): unknown => {
+  const k = /^\{\{\s*([\w.$]+)\s*\}\}$/.exec(expr?.trim() ?? "")?.[1];
+  if (k === undefined) return undefined;
+  if (k === "true" || k === "false") return k === "true";
+  if (/^\d+(\.\d+)?$/.test(k)) return Number(k);
+  return k.split(".").reduce<unknown>((o, p) => (o == null ? undefined : (o as Record<string, unknown>)[p]), scope);
+};
+const fill = (text: string, scope: Record<string, unknown>, title: string) =>
+  text.replace(/\{\{\s*[\w.$]+\s*\}\}/g, (m) => {
+    const v = lookup(m, scope);
+    if (v === undefined) return m; // a name renderVals does not give is prose that shows a template (v1-SpecTauri2's update URL)
+    if (typeof v === "function" || v === null) return ""; // handlers; their on* attribute is removed after
+    if (typeof v === "object") throw new Error(`${title}: ${m} is a list or object, not a value`);
+    return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  });
+/** Expands <sc-for>/<sc-if> blocks (wrappers dropped, as the runtime renders only their content) and fills {{ }} from scope. Tag-matched as text, so a block inside a <table> stays where it is. */
+export function renderTemplate(html: string, scope: Record<string, unknown>, title: string): string {
+  let out = "", at = 0, depth = 0, open: RegExpExecArray | undefined;
+  for (const m of html.matchAll(TEMPLATE)) {
+    if (!m[1]) {
+      if (depth++ === 0) open = m as RegExpExecArray;
+      continue;
+    }
+    if (--depth < 0) throw new Error(`${title}: </sc-${m[2]}> without its open tag`);
+    if (depth || !open) continue;
+    if (open[2] !== m[2]) throw new Error(`${title}: <sc-${open[2]}> closed by </sc-${m[2]}>`);
+    const attr = (n: string) => new RegExp(`\\b${n}="([^"]*)"`).exec(open![3]!)?.[1];
+    const inner = html.slice(open.index + open[0].length, m.index);
+    out += fill(html.slice(at, open.index), scope, title);
+    if (m[2] === "if") {
+      if (lookup(attr("value"), scope)) out += renderTemplate(inner, scope, title);
+    } else {
+      const list = lookup(attr("list"), scope), as = attr("as");
+      if (!Array.isArray(list) || !as) throw new Error(`${title}: <sc-for list="${attr("list")}"> needs a list and an "as" name`);
+      out += list.map((item) => renderTemplate(inner, { ...scope, [as]: item }, title)).join("");
+    }
+    at = m.index + m[0].length;
+  }
+  if (depth) throw new Error(`${title}: <sc-${open?.[2]}> is never closed`);
+  return out + fill(html.slice(at), scope, title);
+}
 // A link parked in data-href is no longer a:link, so the browser stops underlining it; :where() has no specificity, so any rule of the frame itself still wins.
 const LINK_LOOK = "<style>:where(a[data-href]){color:LinkText;text-decoration:underline;cursor:pointer}</style>";
 // The divider prototype is inert here, so the two Cover sentences that invite you to try it say what is true.
@@ -62,6 +116,7 @@ export function convertFrame(src: string, title: string, ctx: Ctx): string {
       return ctx.saveAsset(Buffer.from(m.slice(m.indexOf(",") + 1), "base64"), ext === "jpeg" ? "jpg" : ext);
     });
   let body = dropImports(inline(src.slice(helmet.index + helmet[0].length, end))).trim();
+  if (/\{\{|<sc-(for|if)\b/.test(body)) body = renderTemplate(body, startValues(src, title), title);
   for (const [re, to] of REWORD) body = body.replace(re, to);
 
   // Attribute edits by source offset, so everything else stays byte for byte.
@@ -102,10 +157,6 @@ export function convertFrame(src: string, title: string, ctx: Ctx): string {
     }
   }
   for (const e of edits.sort((p, q) => q.from - p.from)) body = body.slice(0, e.from) + e.text + body.slice(e.to);
-  body = body.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => {
-    if (!(k in MUSTACHE)) throw new Error(`${title}: unknown template value {{ ${k} }}`);
-    return MUSTACHE[k]!;
-  });
 
   const safeTitle = title.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${safeTitle}</title>\n<link rel="stylesheet" href="../../../shared/fonts.css">\n${LINK_LOOK}\n${inline(styles)}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;

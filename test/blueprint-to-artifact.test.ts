@@ -34,10 +34,27 @@ describe("convertFrame", () => {
     expect(c.stats).toMatchObject({ kept: 1, dropped: 2 });
   });
 
-  it("removes on* handlers, fills template values with the start state, refuses unknown ones", () => {
-    const html = convertFrame(board(`<div onPointerDown="{{ down }}" style="clip-path:inset(0 0 0 {{ clip }})">{{ posText }}</div>`), "T", ctx());
+  it("removes on* handlers, fills template values from the board's renderVals at its start state, needs a script for them", () => {
+    const script = (body: string) => `<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":9,"height":9},"theme":"dark"}'>class Component extends DCLogic { ${body} }</script>`;
+    const slider = script(`renderVals() { const pos = this.state.pos ?? 50; return { pos, clip: pos + "%", posText: pos + "% before · " + (100 - pos) + "% after", down: () => this.setState({ pos: 0 }) }; }`);
+    const html = convertFrame(board(`<div onPointerDown="{{ down }}" style="clip-path:inset(0 0 0 {{ clip }})">{{ posText }}</div>`) + slider, "T", ctx());
     expect(html).toContain('<div style="clip-path:inset(0 0 0 50%)">50% before · 50% after</div>');
-    expect(() => convertFrame(board(`<p>{{ nope }}</p>`), "T", ctx())).toThrow(/nope/);
+    expect(() => convertFrame(board(`<p>{{ nope }}</p>`), "T", ctx())).toThrow(/no data-dc-script/);
+  });
+
+  it("expands sc-for and sc-if blocks, escapes values, keeps names renderVals does not give", () => {
+    const vals = `constructor(p) { super(p); this.state = { day: 1 }; }
+      renderVals() { const days = ["Mon", "Tue <b>"].map((name, k) => ({ name, on: k === this.state.day, rows: [k, k + 1] }));
+        return { days, theme: this.props.theme, pick: () => this.setState({ day: 0 }) }; }`;
+    const src = board(`<table><tbody><sc-for list="{{ days }}" as="d" hint-placeholder-count="2"><tr><td onClick="{{ pick }}">{{ d.name }}</td>`
+      + `<sc-if value="{{ d.on }}"><td>on</td></sc-if><sc-for list="{{ d.rows }}" as="r"><td>{{ r }}</td></sc-for></tr></sc-for></tbody></table>`
+      + `<sc-if value="{{ false }}"><p>never</p></sc-if><p class="{{ theme }}">GET /u?t={{target}}</p>`)
+      + `<script type="text/x-dc" data-dc-script data-props='{"theme":"dark"}'>class Component extends DCLogic { ${vals} }</script>`;
+    const html = convertFrame(src, "T", ctx());
+    expect(html).toContain("<tbody><tr><td>Mon</td><td>0</td><td>1</td></tr><tr><td>Tue &lt;b&gt;</td><td>on</td><td>1</td><td>2</td></tr></tbody>");
+    expect(html).toContain('<p class="dark">GET /u?t={{target}}</p>');
+    expect(html).not.toMatch(/sc-for|sc-if|never|onClick/);
+    expect(() => convertFrame(board(`<sc-if value="{{ x }}"><p></p>`) + `<script type="text/x-dc" data-dc-script>class Component extends DCLogic { renderVals() { return {}; } }</script>`, "T", ctx())).toThrow(/never closed/);
   });
 
   it("keeps the link look of parked links and rewords the Cover's invitation to try the divider", () => {
