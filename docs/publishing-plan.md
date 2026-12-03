@@ -1,6 +1,6 @@
 # Publishing Artifact Studio: plan
 
-Status: plan only, nothing published. Written 2026-12-03.
+Status: approved 2026-12-03 (A1, B1, C1). Step 1 and 3 in progress; step 2 waits for the npm unlock (#38).
 
 ## TLDR
 
@@ -56,7 +56,7 @@ Status: plan only, nothing published. Written 2026-12-03.
 - **Public read-only viewer** (#48). Separate and already decided ("Q3 studio outside: A tailscale funnel read-only").
 - **Launch posts** (Reddit, HN, LinkedIn). Your call later. Any post goes out under your real-name account.
 
-## Decisions for you
+## Decisions (answered 2026-12-03: A1, B1, C1)
 
 **A. The Gmail address in 49 old commits** (it becomes public with the repo)
 - A1 (recommended): keep the history. Use the noreply address for all new commits (already the setting for GitHub web commits; set `git config user.email` to noreply here). The email is already in any clone made so far.
