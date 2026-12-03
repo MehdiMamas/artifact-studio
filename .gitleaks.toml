@@ -1,0 +1,17 @@
+# Default rules plus an allowlist for the only known false positives (a fake token in a test, a cache key).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake token string in a test"
+condition = "AND"
+paths = ['''test/ops\.test\.ts''']
+regexTarget = "secret"
+regexes = ['''ghr_abcdefgh12''']
+
+[[allowlists]]
+description = "actions/cache key (a PlantUML version), not a secret"
+condition = "AND"
+paths = ['''\.github/workflows/ci\.yml''']
+regexTarget = "secret"
+regexes = ['''plantuml-1\.2026\.10''']

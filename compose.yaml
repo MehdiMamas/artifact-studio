@@ -3,8 +3,9 @@
 # Plain settings (App id, public address) come from .env. For a quick local try with every value in .env, add compose.env.yaml.
 services:
   studio:
+    # Pulls the published image; `docker compose build` builds it from this checkout instead (tagged with the same name).
+    image: ghcr.io/mehdimamas/artifact-studio:${STUDIO_VERSION:-latest}
     build: .
-    image: artifact-studio:local
     environment:
       GITHUB_APP_ID: ${GITHUB_APP_ID:?set GITHUB_APP_ID in .env}
       GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:?set GITHUB_APP_CLIENT_ID in .env}

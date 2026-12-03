@@ -9,14 +9,14 @@ Needs a Linux x86-64 host (the image is built for x86-64 only: the pinned render
 The four secrets are files in `./secrets`, mounted into the container at `/run/secrets` and read through the `*_FILE` variables. `.env` holds only the plain values. (For a quick try on your own machine you can put everything in `.env` instead; see the end of step 5.)
 
 1. Decide the public address first: `http://127.0.0.1:7420` for your own machine, or `https://<your name>` for friends (it must be https, and its DNS must point at this machine). The GitHub App is registered for that exact address, so changing it later means registering again.
-2. Get the code and build the image:
+2. Get the code and pull the image (`ghcr.io/mehdimamas/artifact-studio`, published with every release, with an SBOM and build provenance; pin a version with `STUDIO_VERSION=0.2.0`, default `latest`):
 
    ```sh
    git clone https://github.com/MehdiMamas/artifact-studio.git && cd artifact-studio
-   GITHUB_APP_ID=0 GITHUB_APP_CLIENT_ID=0 docker compose build
+   GITHUB_APP_ID=0 GITHUB_APP_CLIENT_ID=0 docker compose pull
    ```
 
-   (The two placeholder values only satisfy compose's required-variable check; the real ones come in step 4.)
+   To build the image from this checkout instead (the 4 GB build), run `GITHUB_APP_ID=0 GITHUB_APP_CLIENT_ID=0 docker compose build`; it gets the same name, so the rest is unchanged. (The two placeholder values only satisfy compose's required-variable check; the real ones come in step 4.)
 3. Register the GitHub App. Open `deploy/register-app.html` in any browser (it is a plain file, no Node needed), type your address from step 1 and press the button. If the address is on the internet, tick the webhooks box. On GitHub's page press **Create GitHub App**; GitHub then sends the browser to `<address>/github-app-created?code=XXXX`, which is a 404: copy `XXXX` from the address bar (it works once, for one hour).
 4. Turn that code into the secret files (the image already has Node; this writes `./secrets/*` and `.env`):
 
@@ -25,7 +25,7 @@ The four secrets are files in `./secrets`, mounted into the container at `/run/s
    set -o pipefail   # bash or zsh: a failed curl must stop the line below, not leave an empty .env
    curl -fsS -X POST -H "Accept: application/vnd.github+json" https://api.github.com/app-manifests/XXXX/conversions \
      | docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD/secrets:/out" -v "$PWD/deploy/convert-app.mjs:/convert.mjs:ro" \
-         --entrypoint node artifact-studio:local /convert.mjs /out > .env.new && mv .env.new .env
+         --entrypoint node ghcr.io/mehdimamas/artifact-studio:${STUDIO_VERSION:-latest} /convert.mjs /out > .env.new && mv .env.new .env
    openssl rand -hex 32 > secrets/token-key
    chmod 644 secrets/*
    echo "STUDIO_PUBLIC_URL=<your address from step 1>" >> .env
@@ -59,7 +59,8 @@ Caddy fetches its own certificate (config in `deploy/Caddyfile`, which also limi
 ### Updating
 
 ```sh
-git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build --wait
+STUDIO_VERSION=X.Y.Z docker compose up -d --pull always --wait
+# or build it yourself: git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build --wait
 ```
 
 When the new version has pending migrations, or its version differs from the last one that started, the server first copies `studio.db` to `studio.db.pre-v<version>` in the data volume, then migrates; the marker moves on only after the migrations succeeded, so a failed upgrade is retried. The newest 3 copies are kept and an existing copy is never overwritten, so no manual backup is needed for an update. The version is `package.json`'s `version`, so bump it when you tag.
@@ -70,7 +71,7 @@ When the new version has pending migrations, or its version differs from the las
 docker compose stop studio
 docker compose run --rm --no-deps studio ls -l /data          # find studio.db.pre-v1.3.0
 docker compose run --rm --no-deps studio sh -c "rm -f /data/studio.db-wal /data/studio.db-shm && cp -a /data/studio.db.pre-v1.3.0 /data/studio.db"
-git checkout v1.2.0 && docker compose up -d --build --wait
+STUDIO_VERSION=1.2.0 docker compose up -d --pull always --wait   # or: git checkout v1.2.0 && docker compose up -d --build --wait
 ```
 
 Anything written after the update started is lost by this restore. The `-wal` and `-shm` files belong to the database being replaced; removing them is what keeps the old file from being mixed with newer writes.

@@ -1,17 +1,30 @@
 # Artifact Studio
 
-Product spec: `docs/blueprint/`. Code so far: the artifact format, its validator (V001-V020) and `studio validate` (milestone M0, issue A).
+Review and compare versioned design artifacts (frames, diagrams, screens) kept in a git repo. Studio validates the artifact, renders every frame with Chromium and PlantUML, and serves a viewer where you zoom around the canvas, step through versions, diff two commits and leave review comments. Everything runs on your machine; nothing is uploaded.
 
-Needs Node 24 or newer.
+![The Artifact Studio viewer: frame list on the left, the canvas in the middle, the inspector on the right](docs/img/viewer.png)
 
-## Install
+## Quick start
+
+**Docker (self-hosted server, Linux x86-64).** The image is published to GitHub Container Registry with every release, with an SBOM and build provenance:
 
 ```
+git clone https://github.com/MehdiMamas/artifact-studio.git && cd artifact-studio
+docker compose pull        # ghcr.io/mehdimamas/artifact-studio:latest, or set STUDIO_VERSION=<version>
+```
+
+Then follow [deploy/README.md](deploy/README.md) for the secrets and `docker compose up -d --wait`.
+
+**From source (viewer on your own machine).** Needs Node 24 or newer, git and a Java runtime (for PlantUML frames):
+
+```
+git clone https://github.com/MehdiMamas/artifact-studio.git && cd artifact-studio
+npm ci
 npx playwright@1.65.1 install chromium     # once: the browser that renders frames (user cache, no admin rights)
-npx artifact-studio serve <path-to-repo>   # viewer at http://127.0.0.1:7420
+npm run studio -- serve <path-to-repo>     # viewer at http://127.0.0.1:7420
 ```
 
-Needs Node 24 or newer and a Java runtime (PlantUML frames; the pinned PlantUML jar is downloaded once to your cache and checked by SHA-256). The package downloads nothing at install time. Without Chromium, a render fails with the command above. Also installs as `artifact-studio` or `studio` (`npm i -g artifact-studio`).
+Nothing is downloaded at install time except the pinned PlantUML jar, fetched once to your cache and checked by SHA-256. Without Chromium, a render fails with the command above. An npm package (`npx artifact-studio serve`) is coming soon.
 
 ## Open Studio on any laptop (macOS, Windows, Linux)
 
@@ -23,7 +36,7 @@ Your canvases live on GitHub, one private repository each (`<you>/<name>-canvas`
    - Linux (Debian/Ubuntu): `sudo apt install git gh default-jre`, and Node 24 or newer from nodejs.org
    - Check: `node -v` (24 or newer), `git --version` (2.25 or newer: Studio's first-run check uses git features from that release), `git subtree --help` (needed only for `studio migrate`; part of Git for Windows and Homebrew git, a separate install on some Linux distributions), `gh --version`, `java -version`.
 2. Sign in to GitHub: `gh auth login` (choose GitHub.com, HTTPS, "Login with a web browser"). Studio reuses this sign-in; it never asks for a token. Then run `gh auth setup-git` so `git clone` and `git push` use the same sign-in. Check: `gh auth status`.
-3. Install Studio and its browser: `npm i -g github:MehdiMamas/artifact-studio` (until it is on npm, #38), then `npx playwright@1.65.1 install chromium`.
+3. Install Studio and its browser: `npm i -g github:MehdiMamas/artifact-studio`, then `npx playwright@1.65.1 install chromium`.
 4. Start it: `studio serve ~/studio-hub`, and open http://127.0.0.1:7420. The hub is empty on first start; the home lists your canvases from `gh repo list`, and opening one clones it to `~/studio-hub/<name>`. Press Sync on the home to fetch changes from GitHub.
 
 If a step is missing, the first screen names the exact command to run (for example `gh auth status`).
@@ -58,3 +71,7 @@ To use it as a plain `studio` command: `npm run build`, then `node dist/cli/inde
 - `src/core/render/cache.ts`: renders a frame once per render key; repeats come from the `renders` row.
 - `src/cli/index.ts`: the `studio` command.
 - `test/fixtures/valid/`: the sample artifact that must pass. Failing cases (one per code) are built from it in `test/validate.test.ts`.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licence: [MIT](LICENSE).
