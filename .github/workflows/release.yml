@@ -37,8 +37,6 @@ jobs:
     permissions:
       contents: read
       packages: write # push to ghcr.io with GITHUB_TOKEN
-      id-token: write # signs the provenance attestation
-      attestations: write
     steps:
       - uses: actions/checkout@v7
       - name: The release tag must match package.json
@@ -61,4 +59,4 @@ jobs:
           provenance: mode=max
           tags: |
             ghcr.io/mehdimamas/artifact-studio:${{ steps.v.outputs.version }}
-            ghcr.io/mehdimamas/artifact-studio:latest
+            ${{ github.event.release.prerelease == false && 'ghcr.io/mehdimamas/artifact-studio:latest' || '' }}
