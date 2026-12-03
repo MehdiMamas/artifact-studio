@@ -10,14 +10,15 @@
 <h1 style="position:absolute;left:40px;top:28px;margin:0;font:600 28px/1.2 Georgia, 'Times New Roman', serif;color:#1f1d1a">Happy path: reset and sign in</h1><p style="position:absolute;left:40px;top:72px;margin:0;font-size:14px;color:#5c564d">Status: current. Created 2026-11-20. Updated 2026-11-22.</p>
 <p style="position:absolute;left:40px;top:100px;width:880px;margin:0;font-size:15px;color:#1f1d1a">As a signed-out user who forgot my password, I want a reset link by email, so that I can get back into my account. Click a step to open its screen. <a href="flow-reset.html">See the flow that leads here</a>.</p>
 <ol style="position:absolute;left:40px;top:150px;width:880px;margin:0;padding-left:24px;font-size:15px;line-height:1.4">
-<li style="margin:0 0 10px"><a href="screen-request.html" data-flow="flow-reset:request" data-endpoint="POST /api/reset">Email form</a><br><span style="color:#5c564d;font-size:14px">System: Stores token, sends email. Calls <strong>POST /api/reset</strong>.</span></li>
-<li style="margin:0 0 10px"><a href="screen-sent.html" data-flow="flow-reset:sent">"Link sent" notice</a><br><span style="color:#5c564d;font-size:14px">System: Waits for email.</span></li>
-<li style="margin:0 0 10px"><a href="screen-sent.html" data-flow="state-token:issued">Nothing</a><br><span style="color:#5c564d;font-size:14px">System: Token expires in 1 hour.</span></li>
-<li style="margin:0 0 10px"><a href="screen-new-password.html" data-flow="flow-reset:open">New password form</a><br><span style="color:#5c564d;font-size:14px">System: Link opens form.</span></li>
-<li style="margin:0 0 10px"><a href="screen-new-password.html" data-flow="flow-reset:valid">Link accepted</a><br><span style="color:#5c564d;font-size:14px">System: Checks the token is still valid.</span></li>
-<li style="margin:0 0 10px"><a href="screen-new-password.html" data-flow="flow-reset:set" data-endpoint="POST /api/reset/confirm">Form closes</a><br><span style="color:#5c564d;font-size:14px">System: Saves password. Calls <strong>POST /api/reset/confirm</strong>.</span></li>
-<li style="margin:0 0 10px"><a href="screen-home.html" data-flow="state-token:used">Nothing</a><br><span style="color:#5c564d;font-size:14px">System: Token marked used.</span></li>
-<li style="margin:0 0 10px"><a href="screen-home.html" data-flow="flow-reset:done">Home, signed in</a><br><span style="color:#5c564d;font-size:14px">System: Session starts.</span></li>
+<li style="margin:0 0 10px"><a href="screen-request-phone.html" data-flow="flow-reset:request" data-endpoint="POST /api/reset">Email form</a><br><span style="color:#5c564d;font-size:14px">System: Stores token, sends email. Calls <strong>POST /api/reset</strong>.</span></li>
+<li style="margin:0 0 10px"><a href="screen-sent-phone.html" data-flow="flow-reset:sent">"Link sent" notice</a><br><span style="color:#5c564d;font-size:14px">System: Waits for email.</span></li>
+<li style="margin:0 0 10px"><a href="screen-sent-phone.html" data-flow="state-token:issued">Nothing</a><br><span style="color:#5c564d;font-size:14px">System: Token expires in 1 hour.</span></li>
+<li style="margin:0 0 10px"><a href="screen-new-password-phone.html" data-flow="flow-reset:open">New password form</a><br><span style="color:#5c564d;font-size:14px">System: Link opens form.</span></li>
+<li style="margin:0 0 10px"><a href="screen-new-password-phone.html" data-flow="flow-reset:valid">Link accepted</a><br><span style="color:#5c564d;font-size:14px">System: Checks the token is still valid.</span></li>
+<li style="margin:0 0 10px"><a href="screen-new-password-phone.html" data-flow="flow-reset:set" data-endpoint="POST /api/reset/confirm">Form closes</a><br><span style="color:#5c564d;font-size:14px">System: Saves password. Calls <strong>POST /api/reset/confirm</strong>.</span></li>
+<li style="margin:0 0 10px"><a href="screen-home-phone.html" data-flow="state-token:used">Nothing</a><br><span style="color:#5c564d;font-size:14px">System: Token marked used.</span></li>
+<li style="margin:0 0 10px"><a href="screen-home-phone.html" data-flow="flow-reset:done">Home, signed in</a><br><span style="color:#5c564d;font-size:14px">System: Session starts.</span></li>
+<li style="margin:0 0 10px"><a href="screen-request-desktop.html" data-flow="flow-reset:request">The same email form on a desktop</a><br><span style="color:#5c564d;font-size:14px">System: Same request as on the phone.</span></li>
 </ol>
 </div>
 </body>
