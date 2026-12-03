@@ -10,7 +10,7 @@ import { openDb, now } from "../../core/db/db.ts";
 import { gc } from "../../core/db/gc.ts";
 import { enqueue, startWorker } from "../../core/db/jobs.ts";
 import type { Job } from "../../core/db/jobs.ts";
-import { ENGINE_VERSION } from "../../core/render/render.ts";
+import { ENGINE_VERSION } from "../../core/render/keys.ts";
 import { ContentStore } from "../../core/store/store.ts";
 import { redact, removeMirror, sync } from "../../core/git/mirror.ts";
 import { AuthorisationGone, GithubClient, GithubUnavailable } from "./client.ts";

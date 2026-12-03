@@ -15,7 +15,7 @@ import { validate } from "../core/format/validate.ts";
 import type { Diagnostic } from "../core/render/diagnose.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha } from "../core/render/render.ts";
+import { blobSha } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import { buildApp } from "../server/app.ts";

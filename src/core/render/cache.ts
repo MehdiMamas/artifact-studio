@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { realInside } from "../format/scan.ts";
 import { now, tx } from "../db/db.ts";
 import type { ContentStore } from "../store/store.ts";
-import { blobSha, depBlob, renderKey } from "./render.ts";
+import { blobSha, depBlob, renderKey } from "./keys.ts";
 import type { Dep, FrameJob, Renderer, RenderResult } from "./render.ts";
 
 export interface Where {
