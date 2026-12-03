@@ -2,6 +2,7 @@
 // Local mode has no sign-in: owner is "local", the repository is the folder name, the only ref is WORKTREE.
 import { availableParallelism } from "node:os";
 import { EventEmitter } from "node:events";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
@@ -26,13 +27,15 @@ import { now, openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
 import { enqueue, MAX_ATTEMPTS, MAX_RENDERS, startWorker } from "../core/db/jobs.ts";
 import type { Priority } from "../core/db/jobs.ts";
-import { placeFrame, renderCached } from "../core/render/cache.ts";
+import { forked, inProcess } from "../core/render/backend.ts";
+import { placeFrame } from "../core/render/cache.ts";
 import { planRender } from "../core/render/jobs.ts";
 import { linksOf } from "../core/render/links.ts";
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha, depBlob, ENGINE_VERSION, renderKey, Renderer } from "../core/render/render.ts";
+import { blobSha, depBlob, ENGINE_VERSION, renderKey } from "../core/render/render.ts";
+import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { realInside } from "../core/format/scan.ts";
@@ -80,6 +83,8 @@ const str = (maxLength = 200) => ({ type: "string", maxLength });
 const params = (extra: object = {}) => ({ type: "object", properties: { owner: str(), repo: str(), ...extra } });
 const query = { type: "object", properties: { ref: str(100), page: str() } };
 
+const STALL_MS = 100;
+const ms = (ns: number) => Math.round(ns / 1e4) / 100; // nanoseconds -> milliseconds, 2 decimals
 const LOOPBACK = String.raw`(127\.0\.0\.1|localhost|\[::1\])(:\d+)?`;
 
 interface Row {
@@ -115,7 +120,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const db = openDb(join(opts.data, "studio.db"));
   const cs = new ContentStore(join(opts.data, "store"));
   db.prepare("INSERT INTO repos (id, owner, name, defaultBranch, private, state) VALUES (?, ?, ?, ?, 1, 'ready') ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, name = excluded.name").run(repoId, owner, repo, TREE);
-  const renderer = opts.renderer ?? new Renderer();
+  // `studio serve` renders in a forked process so Chromium and sharp never take the main thread (#74); a renderer passed in (tests, hosted) runs in this one.
+  const backend = opts.renderer ? inProcess(db, cs, opts.renderer, false) : forked(opts.data);
   const events = new EventEmitter().setMaxListeners(0);
   const log = logger(opts.log);
   const disk = opts.disk ?? (() => diskUsed(opts.data));
@@ -195,7 +201,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
             ok = bad = true;
             return;
           }
-          const res = await renderCached(db, cs, renderer, fj, { repoId, treeSha: treeOf.get(job.key) ?? TREE });
+          const res = await backend.render(fj, { repoId, treeSha: treeOf.get(job.key) ?? TREE });
           // A tree's frame is not the working tree's frame: the viewer only needs to ask the comparison again.
           if (treeOf.has(job.key)) emit({ type: "compare", head: treeOf.get(job.key), page: fj.pageId });
           else emit({ type: "frame", artifact: fj.artifact ?? "", page: fj.pageId, frameId: fj.frame.id, render: info(res) });
@@ -304,15 +310,28 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const app = Fastify({ logger: false, bodyLimit: 1_000_000, genReqId: forwardedId });
   if (!opts.repo) logRequests(app, log);
   app.setErrorHandler((e, _req, reply) => handleError(e, reply, log));
+  // The gate against freezes (#74): the event loop's delay, in /healthz over the last minute, and a warning line whenever it stalls over 100 ms.
+  const loopDelay = monitorEventLoopDelay({ resolution: 10 });
+  loopDelay.enable();
+  let tickAt = performance.now();
+  let resetAt = tickAt;
+  const stallTimer = setInterval(() => {
+    const t = performance.now();
+    if (t - tickAt - 50 > STALL_MS) log({ level: "warn", message: "event loop stalled", ms: Math.round(t - tickAt - 50) });
+    tickAt = t;
+    if (t - resetAt > 60_000) (loopDelay.reset(), (resetAt = t));
+  }, 50).unref();
   const streams = new Set<() => void>();
   let stopReviews = () => {};
   app.addHook("onClose", async () => {
     for (const end of [...streams]) end();
     clearInterval(gcTimer);
+    clearInterval(stallTimer);
+    loopDelay.disable();
     stopReviews();
     await worker.stop();
     await closePool();
-    if (!opts.renderer) await renderer.close();
+    await backend.close();
     db.close();
   });
   // A page on another site must not reach this server by pointing its own name at 127.0.0.1: only loopback names are served.
@@ -639,7 +658,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   app.get("/healthz", async () => {
     const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
     const used = disk();
-    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) } } satisfies Health;
+    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) }, loop: { p50: ms(loopDelay.percentile(50)), p99: ms(loopDelay.percentile(99)), max: ms(loopDelay.max) } } satisfies Health;
   });
 
   // Local mode keeps its own store tidy like the hosted one: weekly, and hourly from 80% full (hosted runs this from its own timer, over every repo's folder).
@@ -679,7 +698,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     app, db, cs, repoId, dir, hosted: !!opts.repo, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
     replan: () => (plan = makePlan()),
     plan: () => plan,
-    engine: () => renderer.engineId(),
+    engine: () => backend.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),
     diskFull: () => disk() >= 0.95,
     rendering: (root) => [...waiting].some((k) => { const j = byKey.get(k); return !!j?.artifact && artifactOf(j.artifact)?.root === root; }),
