@@ -10,15 +10,17 @@ const data = process.argv[2]!;
 const db = openDb(join(data, "studio.db"));
 const cs = new ContentStore(join(data, "store"));
 const renderer = new Renderer();
-const done = () => renderer.close().finally(() => process.exit(0));
+// A renderer.close() that hangs must not keep the process alive.
+const done = () => (setTimeout(() => process.exit(0), 5000).unref(), renderer.close().finally(() => process.exit(0)));
+const send = (m: object) => process.connected && process.send!(m, () => {});
 
 process.on("disconnect", done);
 process.on("message", async (m: { id: number; op: string; job?: never; at?: never }) => {
   if (m.op === "close") return void done();
   try {
     const value = m.op === "engine" ? await renderer.engineId() : await renderCached(db, cs, renderer, m.job!, m.at!);
-    process.send!({ id: m.id, ok: true, value }, () => {});
+    send({ id: m.id, ok: true, value });
   } catch (e) {
-    process.send!({ id: m.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+    send({ id: m.id, ok: false, error: e instanceof Error ? e.message : String(e) });
   }
 });
