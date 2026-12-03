@@ -64,7 +64,7 @@ const touch = (file: string, tag: string) => {
   writeFileSync(file, file.endsWith(".puml") ? t.replace("@enduml", `' ${tag}\n@enduml`) : `${t}\n<!-- ${tag} -->\n`);
 };
 
-interface Env { n: number; dir: string; data: string; name: string; id: string; url: string; base: string; close: () => Promise<void>; replan: () => void; subscribe: (fn: (e: ServerEvent) => void) => () => void; tmp: string; a?: string; b?: string; plan: () => { jobs: { pageId: string; frame: { id: string; src: string } }[] } }
+interface Env { n: number; dir: string; data: string; name: string; id: string; url: string; base: string; close: () => Promise<void>; replan: () => Promise<unknown>; subscribe: (fn: (e: ServerEvent) => void) => () => void; tmp: string; a?: string; b?: string; plan: () => { jobs: { pageId: string; frame: { id: string; src: string } }[] } }
 
 /** One server on a generated n-frame git repo. With `stubbed`, every frame is faked as rendered (and two commits exist with 10% of frames changed, for compare). */
 async function env(n: number, stubbed: boolean, tag = 0): Promise<Env> {
@@ -112,7 +112,7 @@ async function setup(n: number, stubbed: boolean, tmp: string, tag: number): Pro
   const url = `http://127.0.0.1:${(s.app.server.address() as { port: number }).port}`;
   const name = basename(dir);
   const id = `fixture-${n}`;
-  return { n, dir, data, name, id, url, base: `${url}/api/repos/local/${name}/artifacts/${id}`, tmp, a, b, replan: () => void s.replan(), subscribe: s.subscribe, plan: s.plan, close: async () => { await s.close(); rmSync(tmp, { recursive: true, force: true }); } };
+  return { n, dir, data, name, id, url, base: `${url}/api/repos/local/${name}/artifacts/${id}`, tmp, a, b, replan: () => s.replan(), subscribe: s.subscribe, plan: s.plan, close: async () => { await s.close(); rmSync(tmp, { recursive: true, force: true }); } };
 }
 
 const post = (e: Env, body: object) => fetch(`${e.base}/render`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json() as Promise<{ queued: number; cached: number }>);
@@ -276,7 +276,7 @@ async function row8(e: Env) {
     ch.forEach((f) => touch(join(pageDir, f.src), `push ${k}`));
     const done = framesDone(e, ch.length, new Set(ch.map((f) => f.id)));
     const t0 = performance.now();
-    e.replan(); // what a push does: the new tree is planned, then the viewer asks for the changed frames
+    await e.replan(); // what a push does: the new tree is planned, then the viewer asks for the changed frames
     await post(e, { frames: ch.map((f) => f.id) });
     await done;
     runs.push((performance.now() - t0) / 1000);

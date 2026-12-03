@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { basename, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
+import { subscribe as watchDir } from "@parcel/watcher";
 import Fastify from "fastify";
 import sharp from "sharp";
 import type { FastifyInstance } from "fastify";
@@ -23,13 +24,13 @@ import { registerReviews } from "./reviews.ts";
 import type { Run } from "../core/git/repo.ts";
 import { registerCanvases } from "./canvases.ts";
 import { hasOrigin } from "../core/git/repo.ts";
-import { now, openDb } from "../core/db/db.ts";
+import { now, openDb, tx } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
 import { enqueue, MAX_ATTEMPTS, MAX_RENDERS, startWorker } from "../core/db/jobs.ts";
 import type { Priority } from "../core/db/jobs.ts";
 import { forked, inProcess } from "../core/render/backend.ts";
 import { placeFrame } from "../core/render/cache.ts";
-import { planRender } from "../core/render/jobs.ts";
+import { HubPlanner } from "../core/render/hub-plan.ts";
 import { linksOf } from "../core/render/links.ts";
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
@@ -67,6 +68,8 @@ export interface ServeOptions {
   worker?: boolean;
   /** Queue every frame in the background at start (`studio serve`), so a page is rendered before it is opened. */
   prerender?: boolean;
+  /** `studio serve`: listen at once and plan the canvases in the background. A canvas's routes wait for that canvas's plan only; the list shows what is planned so far, and a `reset` event tells the viewer when the first pass is done. */
+  background?: boolean;
   /** `studio serve`: a canvas folder that is its own git repository but has no origin is not planned until it is linked (#59). */
   requireOrigin?: boolean;
   /** git and gh runner for the canvas routes; tests stub it. */
@@ -104,10 +107,13 @@ export interface Studio {
   close: () => Promise<void>;
   db: ReturnType<typeof openDb>;
   cs: ContentStore;
-  /** The working tree's plan as the routes see it now. */
+  /** The working tree's plan as the routes see it now (the canvases planned so far). */
   plan: () => Plan;
-  /** Reads the folder again. */
-  replan: () => Plan;
+  /** Plans again what changed (every canvas with no path, else the canvas holding `path`) and resolves with the whole plan once done. */
+  replan: (path?: string) => Promise<Plan>;
+  /** Resolves when every canvas has a plan. */
+  ready: () => Promise<void>;
+  planner: HubPlanner;
   /** Listens to the render events from now on; returns the way to stop. */
   subscribe: (fn: (e: ServerEvent) => void) => () => void;
 }
@@ -132,17 +138,39 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     evlog.add(toWire(e, TREE, failed));
   };
 
-  // shortcut: the folder is read at start and again on each "render all" request, so edits made while the server runs show after the next one or a restart; add a file watcher if that is too slow to notice.
+  // Each canvas folder is planned on its own in a worker thread and cached (HubPlanner); a file change plans that canvas again, so the main thread never plans the whole folder (#74).
   // A hub is a folder of canvas repositories (no repository of its own, no canvas at its root); `studio serve ~/proj` and the old one-repository hub are not, and behave as before.
   const isHub = !!opts.requireOrigin && !existsSync(join(dir, ".git")) && !existsSync(join(dir, "artifact.json")) && hubFolders(dir);
-  const makePlan = (): Plan => {
-    const p = planRender(dir);
-    if (!isHub) return p;
-    const hidden = new Set(p.manifests.filter((m) => existsSync(join(m.root, ".git")) && !hasOrigin(m.root)).map((m) => m.art.id));
-    if (!hidden.size) return p;
-    return { ...p, manifests: p.manifests.filter((m) => !hidden.has(m.art.id)), jobs: p.jobs.filter((j) => !j.artifact || !hidden.has(j.artifact)), blocked: p.blocked.filter((b) => !b.artifact || !hidden.has(b.artifact)) };
+  let planErrors = 0;
+  const planner = new HubPlanner(dir, { onError: () => void planErrors++, hidden: isHub ? (root) => existsSync(join(root, ".git")) && !hasOrigin(root) : undefined });
+  const watching = !opts.repo && opts.worker !== false;
+  // A watching server plans only what a file event or a path names (and picks up new folders); one without a watcher (a read-only MCP process, hosted) plans every canvas again.
+  const replan = async (path?: string): Promise<Plan> => {
+    if (path) planner.invalidate(path);
+    else if (watching) planner.refresh();
+    else planner.invalidateAll();
+    await planner.ready();
+    return planner.plan();
   };
-  let plan: Plan = makePlan();
+  if (!opts.background) await planner.ready();
+  const plan = () => planner.plan();
+  let unwatch: (() => Promise<void>) | undefined;
+  if (watching) {
+    // File events are gathered for 150 ms (a checkout touches hundreds of files), then each canvas that holds one is planned again.
+    let pending = new Set<string>();
+    let t: NodeJS.Timeout | undefined;
+    const sub = await watchDir(dir, (err, events) => {
+      if (err) return;
+      for (const e of events) pending.add(e.path);
+      t ??= setTimeout(() => {
+        t = undefined;
+        const paths = pending;
+        pending = new Set();
+        for (const p of paths) planner.invalidate(p);
+      }, 150);
+    }, { ignore: ["**/.git", "**/.git/**", "**/node_modules", "**/node_modules/**"] });
+    unwatch = async () => { clearTimeout(t); await sub.unsubscribe(); };
+  }
   // shortcut: byKey, treeOf and the compare checkouts and plans are never trimmed (an entry is a job or a few files); restart the server or delete <data>/checkouts to reclaim them, and add an LRU when one session renders thousands of commits.
   const byKey = new Map<string, FrameJob>();
   const waiting = new Set<string>();
@@ -262,9 +290,10 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     let queued = 0;
     let cached = 0;
     // Only the frames asked for are looked at: a pan batch must not stat and compare all 5,000.
-    for (const [pageId, jobs] of Map.groupBy(plan.jobs.filter(pick), (j) => j.pageId)) {
+    for (const [pageId, jobs] of Map.groupBy(plan().jobs.filter(pick), (j) => j.pageId)) {
       const state = renderState(pageId, jobs);
-      for (const j of jobs) {
+      // One transaction per page: a thousand frames are one commit, not a thousand.
+      tx(db, () => { for (const j of jobs) {
         const s = state.get(j.frame.id);
         if (s?.status !== "queued" && s?.reason !== "store_full") {
           cached++; // rendered, or failed for this exact source: a failure repeats until the file changes (a store_full one is tried again)
@@ -276,7 +305,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
           continue;
         }
         queued += enqueueJob(j, priority) ? 1 : 0;
-      }
+      } });
     }
     worker.wake();
     emit({ type: "progress", done, total });
@@ -328,6 +357,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     clearInterval(gcTimer);
     clearInterval(stallTimer);
     loopDelay.disable();
+    await unwatch?.();
+    planner.close();
     stopReviews();
     await worker.stop();
     await closePool();
@@ -347,17 +378,20 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   app.addHook("preHandler", async (req, reply) => {
     const p = req.params as { owner?: string; repo?: string };
     if (p.owner !== undefined && (p.owner !== owner || p.repo !== repo)) return sendError(reply, "PROJECT_NOT_FOUND", "No such repository.");
+    // A canvas's routes wait for that canvas's plan only (not for the other canvases still being planned).
+    const art = (req.params as { artifact?: string }).artifact;
+    if (art) await planner.ready(art);
   });
   const refOk = (ref?: string) => ref === undefined || ref === TREE;
   let cmp!: ReturnType<typeof registerCompare>; // set below, once the compare routes exist
   const atCommit = (ref?: string) => ref !== undefined && ref !== TREE;
-  const artifactOf = (id: string) => plan.manifests.find((m) => m.art.id === id);
+  const artifactOf = (id: string) => plan().manifests.find((m) => m.art.id === id);
   const R = "/api/repos/:owner/:repo";
   const A = `${R}/artifacts/:artifact`;
 
   app.get(`${R}/artifacts`, { schema: { params: params() } }, async (): Promise<{ sha: string; artifacts: ArtifactRow[] }> => ({
     sha: TREE,
-    artifacts: plan.manifests.map((m) => ({
+    artifacts: plan().manifests.map((m) => ({
       id: m.art.id,
       root: basename(m.root),
       title: m.art.title,
@@ -388,12 +422,12 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       }
       const m = artifactOf(req.params.artifact);
       if (!m || !refOk(req.query.ref)) return sendError(reply, !m ? "ARTIFACT_NOT_FOUND" : "REF_NOT_FOUND", "No such artifact or ref.");
-      if (!m.valid) return sendError(reply, "MANIFEST_INVALID", "The manifest is invalid.", { details: { findings: plan.findings.filter((f) => f.severity === "error") } });
+      if (!m.valid) return sendError(reply, "MANIFEST_INVALID", "The manifest is invalid.", { details: { findings: plan().findings.filter((f) => f.severity === "error") } });
       const page = m.pages.find((p) => p.id === (req.query.page ?? m.art.pages[0]));
       if (!page) return sendError(reply, "PAGE_NOT_FOUND", "No such page.");
-      const jobs = plan.jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
+      const jobs = plan().jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
       const state = renderState(page.id, jobs);
-      const stopped = new Set(plan.blocked.filter((b) => b.artifact === m.art.id && b.page === page.id).map((b) => b.frameId));
+      const stopped = new Set(plan().blocked.filter((b) => b.artifact === m.art.id && b.page === page.id).map((b) => b.frameId));
       const frames: FrameRow[] = page.frames.map((f) => ({
         id: f.id, title: f.title, kind: kindOf(f.src), src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, section: f.section,
         render: stopped.has(f.id) ? { status: "failed" } : (state.get(f.id) ?? { status: "queued" }),
@@ -417,8 +451,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const page = m?.pages.find((p) => p.id === (req.query.page ?? m.art.pages[0]));
       const f = page?.frames.find((x) => x.id === req.params.frameId);
       if (!m || !page || !f || !refOk(req.query.ref)) return sendError(reply, "FRAME_NOT_FOUND", "No such frame.");
-      const job = plan.jobs.find((j) => j.artifact === m.art.id && j.pageId === page.id && j.frame.id === f.id);
-      const blocked = plan.blocked.find((b) => b.artifact === m.art.id && b.page === page.id && b.frameId === f.id);
+      const job = plan().jobs.find((j) => j.artifact === m.art.id && j.pageId === page.id && j.frame.id === f.id);
+      const blocked = plan().blocked.find((b) => b.artifact === m.art.id && b.page === page.id && b.frameId === f.id);
       const render: RenderInfo = (job && renderState(page.id, [job]).get(f.id)) || { status: "failed" };
       let diagnostics: FrameDetail["render"]["diagnostics"] = [];
       if (render.png) {
@@ -443,7 +477,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const frameOf = (artifact: string, q: { ref?: string; page?: string }, frameId: string) => {
     const m = artifactOf(artifact);
     const page = m?.pages.find((p) => p.id === (q.page ?? m.art.pages[0]));
-    const job = page && refOk(q.ref) ? plan.jobs.find((j) => j.artifact === m!.art.id && j.pageId === page.id && j.frame.id === frameId) : undefined;
+    const job = page && refOk(q.ref) ? plan().jobs.find((j) => j.artifact === m!.art.id && j.pageId === page.id && j.frame.id === frameId) : undefined;
     return { m, page, job, render: job && renderState(job.pageId, [job]).get(frameId) };
   };
 
@@ -534,7 +568,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const page = m?.pages.find((p) => p.id === req.params.page);
       if (!m || !page) return sendError(reply, "PAGE_NOT_FOUND", "No such artifact or page.");
       if (atCommit(req.query.ref)) return { links: [] }; // a commit has no stored snapshots: no arrows there
-      const jobs = plan.jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
+      const jobs = plan().jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
       const state = renderState(page.id, jobs);
       const reads: { h: string; id: string }[] = [];
       for (const j of jobs) {
@@ -630,7 +664,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       if (!artifactOf(req.params.artifact)?.valid) return sendError(reply, "ARTIFACT_NOT_FOUND", "No such artifact.");
       // Asking for everything is the moment to read the folder again.
       if (!body.frames) {
-        plan = makePlan();
+        await replan(artifactOf(req.params.artifact)!.root);
         for (const abs of seen.keys()) if (!existsSync(abs)) seen.delete(abs);
       }
       const want = body.frames ? new Set(body.frames) : undefined;
@@ -658,7 +692,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   app.get("/healthz", async () => {
     const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
     const used = disk();
-    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) }, loop: { p50: ms(loopDelay.percentile(50)), p99: ms(loopDelay.percentile(99)), max: ms(loopDelay.max) } } satisfies Health;
+    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) }, planErrors, loop: { p50: ms(loopDelay.percentile(50)), p99: ms(loopDelay.percentile(99)), max: ms(loopDelay.max) } } satisfies Health;
   });
 
   // Local mode keeps its own store tidy like the hosted one: weekly, and hourly from 80% full (hosted runs this from its own timer, over every repo's folder).
@@ -696,8 +730,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
 
   const ctx: Ctx = {
     app, db, cs, repoId, dir, hosted: !!opts.repo, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
-    replan: () => (plan = makePlan()),
-    plan: () => plan,
+    replan,
+    plan,
     engine: () => backend.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),
     diskFull: () => disk() >= 0.95,
@@ -713,6 +747,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   if (opts.webDir && existsSync(opts.webDir)) await app.register(fastifyStatic, { root: resolve(opts.webDir), wildcard: false });
 
   // Background priority: anything on screen (priority 0) still goes first.
-  if (opts.prerender && opts.worker !== false) queueFrames(() => true, 3);
-  return { app, close: () => app.close(), db, cs, plan: () => plan, replan: () => (plan = makePlan()), subscribe: (fn) => (events.on("e", fn), () => events.off("e", fn)) };
+  const prerender = () => opts.prerender && opts.worker !== false && queueFrames(() => true, 3);
+  if (opts.background) void planner.ready().then(() => { prerender(); emit({ type: "reset" }); });
+  else prerender();
+  return { app, close: () => app.close(), db, cs, plan, replan: async () => (planner.invalidateAll(), replan()), ready: () => planner.ready(), planner, subscribe: (fn) => (events.on("e", fn), () => events.off("e", fn)) };
 }
