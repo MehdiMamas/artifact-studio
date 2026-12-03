@@ -559,10 +559,17 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       return 0;
     }
   };
+  let gcBusy = false;
   const runGc = (why: string) => {
-    const r = gc(db, cs, Date.now(), disk);
-    log({ gc: why, files: r.files + view.gc(), bytes: r.bytes });
-    writeFileSync(stamp, "");
+    if (gcBusy) return;
+    gcBusy = true;
+    writeFileSync(stamp, ""); // stamped first: a gc that throws is not retried every minute
+    void (async () => {
+      const r = await gc(db, cs, Date.now(), disk);
+      log({ gc: why, files: r.files + (await view.gc()), bytes: r.bytes });
+    })()
+      .catch((e: unknown) => log({ level: "warn", message: "gc failed", error: String(e) }))
+      .finally(() => (gcBusy = false));
   };
 
   /** Polls ready repos (every 60 s, or every 6 h when webhooks are on) and deletes repos disconnected over 30 days ago. Returns the number of fetches queued. */

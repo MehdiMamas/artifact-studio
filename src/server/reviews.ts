@@ -1,6 +1,7 @@
 // Reviews and comments (blueprint v2 Endpoints, ScreenComments, ScreenApprove): comments pinned to a frame of a commit, an approval or a change request for a commit, and the
 // stale rule: an approval stays current while every frame still has the image it had when approved, so a push that changes no pixel keeps it.
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { firstParentLine, gitRoot, resolveCommit } from "../core/compare/git.ts";
 import { now, tx } from "../core/db/db.ts";
 import { FAILED, guard, stop } from "./compare.ts";
@@ -287,7 +288,29 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
 
   // commit.new: the folder's git HEAD moved (a commit, a pull, a checkout). The first look only records HEAD. Hosted mode has no git.
   if (c.hosted || !watch) return () => {}; // a read-only process (an MCP client beside a serve) has no one to tell about a commit
-  const heads = new Map<string, string>(); // one head per git root: each canvas is its own repository
+  const heads = new Map<string, string>(); // one head per git root
+  const sigs = new Map<string, string>();
+  // A folder's git root is looked up once; a folder in no repository is looked at again after a minute (it may be `git init`ed).
+  const rootCache = new Map<string, { g: string | undefined; at: number }>();
+  const rootOf = async (dir: string) => {
+    const c = rootCache.get(dir);
+    if (c && (c.g || Date.now() - c.at < 60_000)) return c.g;
+    const g = await gitRoot(dir);
+    rootCache.set(dir, { g, at: Date.now() });
+    return g;
+  };
+  // What HEAD points at, from the files git keeps it in (mtimes): undefined when .git is not a plain folder (a worktree, a submodule) or keeps refs in a reftable, and then git is asked every tick.
+  const headSig = (g: string) => {
+    try {
+      if (existsSync(join(g, ".git", "reftable"))) return undefined;
+      const head = readFileSync(join(g, ".git", "HEAD"), "utf8");
+      const m = (p: string) => { try { return statSync(join(g, ".git", p)).mtimeMs; } catch { return 0; } };
+      const ref = head.startsWith("ref: ") ? head.slice(5).trim() : "";
+      return `${head}|${ref ? m(ref) : 0}|${m("packed-refs")}`;
+    } catch {
+      return undefined;
+    }
+  };
   let busy = false;
   const listing = () => readdirSync(c.dir).sort().join("\0"); // a canvas added from outside Studio is a new top-level folder
   let seen = listing();
@@ -301,10 +324,18 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
       const roots = new Set(c.plan().manifests.map((m) => m.root));
       if (!roots.size) roots.add(c.dir);
       const moved: { sha: string; root: string }[] = [];
+      // Every canvas of a hub is usually in one repository: one git root, so one look at HEAD, not two git processes per canvas every tick.
+      const gits = new Set<string>();
       for (const dir of roots) {
-        const g = await gitRoot(dir);
-        const sha = g ? (await resolveCommit(g, "HEAD"))?.sha : undefined;
-        if (!g || !sha) continue;
+        const g = await rootOf(dir);
+        if (g) gits.add(g);
+      }
+      for (const g of gits) {
+        const sig = headSig(g);
+        if (sig && sigs.get(g) === sig && heads.has(g)) continue; // HEAD and its ref file did not change: no git process
+        const sha = (await resolveCommit(g, "HEAD"))?.sha;
+        if (!sha) continue;
+        if (sig) sigs.set(g, sig);
         const prev = heads.get(g);
         if (prev && sha !== prev) moved.push({ sha, root: g });
         heads.set(g, sha);

@@ -318,24 +318,34 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     let cached = 0;
     // Only the frames asked for are looked at: a pan batch must not stat and compare all 5,000.
     for (const [pageId, jobs] of Map.groupBy(plan().jobs.filter(pick), (j) => j.pageId)) {
-      const state = renderState(pageId, jobs);
-      // One transaction per page: a thousand frames are one commit, not a thousand.
-      tx(db, () => { for (const j of jobs) {
-        const s = state.get(j.frame.id);
-        if (s?.status !== "queued" && s?.reason !== "store_full") {
-          cached++; // rendered, or failed for this exact source: a failure repeats until the file changes (a store_full one is tried again)
-          continue;
-        }
-        // At 90% the disk keeps room for what is on screen: background (priority 3) renders wait for space, and the frame says so.
-        if (priority === 3 && disk() >= 0.9) {
-          skipped.add(skipKey(j));
-          continue;
-        }
-        queued += enqueueJob(j, priority) ? 1 : 0;
-      } });
+      const r = queuePage(pageId, jobs, priority);
+      queued += r.queued;
+      cached += r.cached;
     }
     worker.wake();
     emit({ type: "progress", done, total });
+    return { queued, cached };
+  }
+
+  /** Queues one page's jobs that are not rendered yet. */
+  function queuePage(pageId: string, jobs: FrameJob[], priority: Priority): { queued: number; cached: number } {
+    let queued = 0;
+    let cached = 0;
+    const state = renderState(pageId, jobs);
+    // One transaction per page: a thousand frames are one commit, not a thousand.
+    tx(db, () => { for (const j of jobs) {
+      const s = state.get(j.frame.id);
+      if (s?.status !== "queued" && s?.reason !== "store_full") {
+        cached++; // rendered, or failed for this exact source: a failure repeats until the file changes (a store_full one is tried again)
+        continue;
+      }
+      // At 90% the disk keeps room for what is on screen: background (priority 3) renders wait for space, and the frame says so.
+      if (priority === 3 && disk() >= 0.9) {
+        skipped.add(skipKey(j));
+        continue;
+      }
+      queued += enqueueJob(j, priority) ? 1 : 0;
+    } });
     return { queued, cached };
   }
 
@@ -423,17 +433,34 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const R = "/api/repos/:owner/:repo";
   const A = `${R}/artifacts/:artifact`;
 
-  app.get(`${R}/artifacts`, { schema: { params: params() } }, async (): Promise<{ sha: string; artifacts: ArtifactRow[] }> => ({
-    sha: TREE,
-    artifacts: plan().manifests.map((m) => ({
-      id: m.art.id,
-      root: basename(m.root),
-      title: m.art.title,
-      pages: m.pages.map((p) => ({ id: p.id, title: p.title })),
-      frameCount: m.pages.reduce((n, p) => n + (p.frames?.length ?? 0), 0),
-      valid: m.valid,
-    })),
+  const rows = (): ArtifactRow[] => plan().manifests.map((m) => ({
+    id: m.art.id,
+    root: basename(m.root),
+    title: m.art.title,
+    pages: m.pages.map((p) => ({ id: p.id, title: p.title })),
+    frameCount: m.pages.reduce((n, p) => n + (p.frames?.length ?? 0), 0),
+    valid: m.valid,
   }));
+  // The page fetches the list once, so a list cut short while the canvases are still planned stays short: until the first
+  // full plan, the list saved after the last one is served (fresh enough: canvases rarely change while the viewer is down).
+  const listFile = join(opts.data, "artifacts.json");
+  let planned = false, listClosed = false;
+  let saved: ArtifactRow[] | undefined;
+  try { saved = JSON.parse(readFileSync(listFile, "utf8")) as ArtifactRow[]; } catch { /* first run, or unreadable: wait for the plan */ }
+  const saveList = () => {
+    try { writeFileSync(listFile, JSON.stringify(rows())); } catch (e) { log({ level: "warn", message: "could not save the artifact list", error: String(e) }); }
+  };
+  const fullPlan = planner.ready().then(() => {
+    if (listClosed) return; // a plan cut short by close is not the full list
+    planned = true;
+    saveList();
+  });
+  app.addHook("onClose", async () => { listClosed = true; if (planned) saveList(); });
+  app.get(`${R}/artifacts`, { schema: { params: params() } }, async (): Promise<{ sha: string; artifacts: ArtifactRow[] }> => {
+    if (!planned && saved) return { sha: TREE, artifacts: saved };
+    await fullPlan;
+    return { sha: TREE, artifacts: rows() };
+  });
 
   app.get<{ Params: { artifact: string }; Querystring: { ref?: string; page?: string } }>(
     `${A}/snapshot`,
@@ -731,7 +758,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
 
   // Local mode keeps its own store tidy like the hosted one: weekly, and hourly from 80% full (hosted runs this from its own timer, over every repo's folder).
   const gcStamp = join(opts.data, "gc.stamp");
+  let gcBusy = false;
   const gcTick = () => {
+    if (gcBusy) return;
     const used = disk();
     if (used >= 0.8) log({ level: "warn", message: "disk is over 80% full", used: Math.round(used * 100) });
     let last = 0;
@@ -741,9 +770,12 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       /* never run */
     }
     if (Date.now() - last <= (used >= 0.8 ? 3600_000 : 7 * 86400_000)) return;
-    const r = gc(db, cs, Date.now(), disk);
-    log({ gc: used >= 0.8 ? "disk" : "weekly", files: r.files, bytes: r.bytes });
-    writeFileSync(gcStamp, "");
+    gcBusy = true;
+    writeFileSync(gcStamp, ""); // stamped first: a gc that throws is not retried every minute
+    void gc(db, cs, Date.now(), disk)
+      .then((r) => log({ gc: used >= 0.8 ? "disk" : "weekly", files: r.files, bytes: r.bytes }))
+      .catch((e: unknown) => log({ level: "warn", message: "gc failed", error: String(e) }))
+      .finally(() => (gcBusy = false));
   };
   const gc0 = !opts.repo && opts.worker !== false;
   const gcTimer = gc0 ? setInterval(gcTick, 60_000).unref() : undefined;
@@ -782,11 +814,23 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   if (opts.webDir && existsSync(opts.webDir)) await app.register(fastifyStatic, { root: resolve(opts.webDir), wildcard: false });
 
   // Background priority: anything on screen (priority 0) still goes first.
-  const prerender = () => opts.prerender && opts.worker !== false && queueFrames(() => true, 3);
+  // 100 frames at a time, yielding in between: reading and hashing every frame of the hub at once held the event loop for ~0.8 s.
+  const prerender = async () => {
+    if (!opts.prerender || opts.worker === false) return;
+    for (const [pageId, jobs] of Map.groupBy(plan().jobs, (j) => j.pageId)) {
+      for (let i = 0; i < jobs.length; i += 100) { // a page of a thousand frames is still many small steps
+        if (closed) return;
+        queuePage(pageId, jobs.slice(i, i + 100), 3);
+        worker.wake();
+        await new Promise((r) => setImmediate(r));
+      }
+    }
+    emit({ type: "progress", done, total });
+  };
   let closed = false;
   app.addHook("onClose", async () => { closed = true; });
-  if (opts.background) void planner.ready().then(() => { if (!closed) (prerender(), emit({ type: "reset" })); });
-  else prerender();
+  if (opts.background) void planner.ready().then(() => { if (!closed) (emit({ type: "reset" }), void prerender()); });
+  else await prerender();
   return { app, close: () => app.close(), db, cs, plan, replan: async (artifactId) => {
     // The author just wrote files and asks at once, before the watcher's 150 ms: a one-repository folder is planned again (one canvas); in a hub only the canvas asked for, or new folders.
     const root = artifactId === undefined ? undefined : planner.planOf(artifactId).manifests.find((m) => m.art.id === artifactId)?.root;

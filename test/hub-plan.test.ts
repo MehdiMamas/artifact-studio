@@ -62,6 +62,21 @@ describe("startup", () => {
     expect(srv.planner.planned).toBe(6);
     await srv.close();
   });
+
+  it("the canvas list is whole right after start: the first run waits for the plan, a restart serves the list saved last time", async () => {
+    const dir = hub("list", [200, 201, 202, 203, 204, 205]);
+    const data = join(tmp, "data-list");
+    const url = `/api/repos/local/${basename(dir)}/artifacts`;
+    const ids = (r: { json: () => { artifacts: { id: string }[] } }) => r.json().artifacts.map((a) => a.id).sort();
+    const all = [200, 201, 202, 203, 204, 205].map((n) => `fixture-${n}`).sort();
+    const a = await buildApp({ dir, data, background: true, worker: false });
+    expect(ids(await a.app.inject({ method: "GET", url }))).toEqual(all); // waited for every canvas
+    await a.close();
+    const b = await buildApp({ dir, data, background: true, worker: false });
+    expect(b.planner.planned).toBeLessThan(6);
+    expect(ids(await b.app.inject({ method: "GET", url }))).toEqual(all); // the saved list, before the plan is done
+    await b.close();
+  });
 });
 
 describe("a plan that hangs, and a canvas that is being planned again", () => {
