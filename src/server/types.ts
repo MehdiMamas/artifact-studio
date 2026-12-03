@@ -208,4 +208,6 @@ export interface Health {
   queue?: { queued: number; running: number };
   /** `used` (left out for signed-out hosted callers) is the fraction of the data disk in use; state ok < 80%, warn from 80%, low from 90% (background renders wait), full from 95% (new renders fail with store_full). */
   disk: { used?: number; state: "ok" | "warn" | "low" | "full" };
+  /** Event-loop delay in ms over the last minute; a p99 over 50 ms means the viewer is freezing (#74). */
+  loop?: { p50: number; p99: number; max: number };
 }
