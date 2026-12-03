@@ -13,6 +13,8 @@ export interface RenderBackend {
   engineId(): Promise<string>;
   render(job: FrameJob, at: Where): Promise<RenderResult>;
   close(): Promise<void>;
+  /** The render process's id while one is running (the crash test kills it). */
+  pid?(): number | undefined;
 }
 
 export const inProcess = (db: DatabaseSync, cs: ContentStore, renderer: Renderer, closeRenderer: boolean): RenderBackend => ({
@@ -56,6 +58,7 @@ export function forked(data: string): RenderBackend {
       });
     });
   return {
+    pid: () => child?.pid,
     engineId: () => call<string>("engine", {}),
     render: (job, at) => call<RenderResult>("render", { job, at }),
     close: async () => {
