@@ -10,7 +10,7 @@ Review and compare versioned design artifacts (frames, diagrams, screens) kept i
 
 ```
 git clone https://github.com/MehdiMamas/artifact-studio.git && cd artifact-studio
-docker compose pull        # ghcr.io/mehdimamas/artifact-studio:latest, or set STUDIO_VERSION=<version>
+GITHUB_APP_ID=0 GITHUB_APP_CLIENT_ID=0 docker compose pull   # placeholders only satisfy compose's required-variable check; image: ghcr.io/mehdimamas/artifact-studio:latest, or set STUDIO_VERSION=<version>
 ```
 
 Then follow [deploy/README.md](deploy/README.md) for the secrets and `docker compose up -d --wait`.
@@ -19,7 +19,7 @@ Then follow [deploy/README.md](deploy/README.md) for the secrets and `docker com
 
 ```
 git clone https://github.com/MehdiMamas/artifact-studio.git && cd artifact-studio
-npm ci
+npm ci && npm run build                        # the build makes the viewer's web files
 npx playwright@1.65.1 install chromium     # once: the browser that renders frames (user cache, no admin rights)
 npm run studio -- serve <path-to-repo>     # viewer at http://127.0.0.1:7420
 ```
@@ -36,8 +36,8 @@ Your canvases live on GitHub, one private repository each (`<you>/<name>-canvas`
    - Linux (Debian/Ubuntu): `sudo apt install git gh default-jre`, and Node 24 or newer from nodejs.org
    - Check: `node -v` (24 or newer), `git --version` (2.25 or newer: Studio's first-run check uses git features from that release), `git subtree --help` (needed only for `studio migrate`; part of Git for Windows and Homebrew git, a separate install on some Linux distributions), `gh --version`, `java -version`.
 2. Sign in to GitHub: `gh auth login` (choose GitHub.com, HTTPS, "Login with a web browser"). Studio reuses this sign-in; it never asks for a token. Then run `gh auth setup-git` so `git clone` and `git push` use the same sign-in. Check: `gh auth status`.
-3. Install Studio and its browser: `npm i -g github:MehdiMamas/artifact-studio`, then `npx playwright@1.65.1 install chromium`.
-4. Start it: `studio serve ~/studio-hub`, and open http://127.0.0.1:7420. The hub is empty on first start; the home lists your canvases from `gh repo list`, and opening one clones it to `~/studio-hub/<name>`. Press Sync on the home to fetch changes from GitHub.
+3. Get Studio and its browser: `git clone https://github.com/MehdiMamas/artifact-studio.git && cd artifact-studio && npm ci && npm run build`, then `npx playwright@1.65.1 install chromium`. From the checkout, run `npm run studio -- <command>` wherever this README says `studio <command>`.
+4. Start it: `npm run studio -- serve ~/studio-hub`, and open http://127.0.0.1:7420. The hub is empty on first start; the home lists your canvases from `gh repo list`, and opening one clones it to `~/studio-hub/<name>`. Press Sync on the home to fetch changes from GitHub.
 
 If a step is missing, the first screen names the exact command to run (for example `gh auth status`).
 

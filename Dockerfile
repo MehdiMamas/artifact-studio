@@ -14,6 +14,9 @@ COPY schema ./schema
 RUN npm run build && npm prune --omit=dev
 
 FROM --platform=linux/amd64 ${ENGINE_IMAGE} AS runtime
+LABEL org.opencontainers.image.source="https://github.com/MehdiMamas/artifact-studio" \
+      org.opencontainers.image.description="Review and compare versioned design artifacts: validates, renders with Chromium and PlantUML, serves a viewer." \
+      org.opencontainers.image.licenses="MIT"
 ARG ENGINE_IMAGE
 # mcr.microsoft.com/playwright:<tag>@sha256:<digest>  becomes  playwright-<tag>@sha256:<digest>
 ENV STUDIO_ENGINE=playwright-${ENGINE_IMAGE#*playwright:}
