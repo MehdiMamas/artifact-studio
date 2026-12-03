@@ -190,7 +190,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         for (const e of events) if (!gitNoise(e.path)) pending.add(e.path);
         if (pending.size) arm();
       }, { ignore: ["**/.git/objects/**", "**/.git/logs/**", "**/.git/refs/**", "**/.git/hooks/**", "**/node_modules", "**/node_modules/**"] });
-      unwatch = async () => { clearTimeout(t); clearInterval(poll); await sub.unsubscribe(); };
+      unwatch = async () => { clearTimeout(t); clearInterval(poll); await sub.unsubscribe().catch((e) => log({ level: "debug", message: "unwatch failed", dir, error: (e as Error).message })); }; // throws when the folder was removed or moved already
     } catch (e) {
       // No watcher (the system's limit on watched files, say): serve anyway and look at every canvas again now and then.
       console.warn(`studio: cannot watch ${dir} (${(e as Error).message}); planning every canvas again every 30 s`);

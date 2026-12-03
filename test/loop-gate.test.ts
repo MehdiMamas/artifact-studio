@@ -58,6 +58,21 @@ describe("the server's main thread stays free", () => {
     expect(r.p99).toBeLessThan(MAX_P99_MS);
   }, 300_000);
 
-  // The whole hub is planned on the main thread by "render all" (replan); the per-canvas plan in #74 steps 1 and 2 fixes that. Enforced once it does.
-  it.todo("a replan of the whole hub keeps requests under 200 ms (#74 steps 1-2)");
+  // Planning runs in worker threads (#74), so planning the whole hub again (what "render all" does) must not hold the main thread either.
+  it("a replan of the whole hub keeps requests under 200 ms", async () => {
+    const waits: number[] = [];
+    let done = false;
+    const replanning = srv.replan().finally(() => (done = true));
+    while (!done) {
+      const t0 = performance.now();
+      await (await fetch(`${base}/healthz`)).json();
+      waits.push(performance.now() - t0);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    await replanning;
+    const slowest = waits.sort((a, b) => b - a)[1] ?? 0; // one outlier allowed, as above
+    console.log(`replan-all: ${waits.length} polls, slowest /healthz ${slowest.toFixed(0)} ms`);
+    expect(waits.length).toBeGreaterThan(1);
+    expect(slowest).toBeLessThan(MAX_WAIT_MS);
+  }, 120_000);
 });
