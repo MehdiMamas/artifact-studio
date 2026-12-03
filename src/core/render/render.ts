@@ -1,9 +1,8 @@
 // Deterministic render: one frame source -> PNG (2x, 1x, thumbnail), DOM snapshot, diagnostics.
 // One browser, a fresh context per frame, page JavaScript off, every request answered from the artifact or aborted.
 import { childEnv } from "../child-env.ts";
-import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { extname, join, posix, relative, resolve, sep } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -19,14 +18,15 @@ import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
+import { ASSET_MAX, blobSha, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
+import type { Dep, ReqStatus } from "./keys.ts";
+export { ASSET_MAX, blobSha, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
+export type { Dep } from "./keys.ts";
 
-/** Bump when anything that changes pixels or snapshots changes (flags, collector, pre-compile). */
-export const ENGINE_VERSION = "2";
 export const ORIGIN = "http://frame.invalid";
 export const CSP = "script-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
 const SETTLE_MS = 10_000;
 const HARD_KILL_MS = 30_000;
-const ASSET_MAX = 10 * 1024 * 1024;
 const ASSETS_MAX = 200;
 const RESTART_EVERY = 200;
 const SELF_CHECK_EVERY = 50;
@@ -36,40 +36,6 @@ const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
   ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".json": "application/json",
-};
-
-export const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
-/** Git blob id, so keys match `git hash-object` and the stored history in #15. */
-export const blobSha = (b: Uint8Array) => createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex");
-
-type ReqStatus = Snapshot["requests"][number]["status"];
-/** One thing a render read besides its source. `local` deps are artifact paths whose blob can be read again; the rest (outside URLs, blocked navigations) follow from the source alone. */
-export interface Dep {
-  path: string;
-  blob: string;
-  local: boolean;
-}
-
-/** Render key: engine, size, source blob and dependency blobs. Built from blob ids, so a frame whose inputs did not change keeps its key across commits. */
-export const renderKey = (engine: string, w: number, h: number, srcBlob: string, deps: Pick<Dep, "path" | "blob">[]) =>
-  sha256(`engine:${engine}\nsize:${w}x${h}@2\nsrc:${srcBlob}\n` + [...new Set(deps.map((r) => `${r.path}:${r.blob}`))].sort().join("\n")); // a set: an asset asked for twice is one dependency
-
-/** Reads an artifact-relative path the way the frame server answers it. */
-export function readDep(root: string, rel: string): { status: ReqStatus; body?: Buffer } {
-  const abs = resolve(root, ...rel.split("/"));
-  // A link inside the root is judged by its target without saying whether an outside target exists.
-  if (!lstatSync(abs, { throwIfNoEntry: false })) return { status: "missing" };
-  if (!existsSync(abs) || !realInside(root, abs)) return { status: "blocked" };
-  const st = statSync(abs);
-  if (!st.isFile()) return { status: "missing" };
-  if (st.size > ASSET_MAX) return { status: "too-large" };
-  return { status: "ok", body: readFileSync(abs) };
-}
-
-/** The blob a local dep has in this checkout now ("" when it would not be served). */
-export const depBlob = (root: string, rel: string) => {
-  const d = readDep(root, rel);
-  return d.body ? blobSha(d.body) : "";
 };
 
 export interface FrameJob {

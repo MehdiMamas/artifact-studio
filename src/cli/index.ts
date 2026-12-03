@@ -10,7 +10,6 @@ import { gc } from "../core/db/gc.ts";
 import { writeFixture } from "../core/fixture/generate.ts";
 import { validate } from "../core/format/validate.ts";
 import { planRender } from "../core/render/jobs.ts";
-import { Renderer } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { buildApp } from "../server/app.ts";
 import { diskUsed } from "../server/disk.ts";
@@ -209,6 +208,7 @@ if (cmd === "render") {
   }
   const out = values.out ?? "renders";
   const plan = planRender(dir);
+  const { Renderer } = await import("../core/render/render.ts"); // only `studio render` loads Playwright
   const r = new Renderer({ outDir: out });
   const t0 = performance.now();
   const results = [...plan.blocked];

@@ -9,7 +9,6 @@ import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
 import { subscribe as watchDir } from "@parcel/watcher";
 import Fastify from "fastify";
-import sharp from "sharp";
 import type { FastifyInstance } from "fastify";
 import { diskState, diskUsed } from "./disk.ts";
 import { handleError, newRequestId, sendError } from "./errors.ts";
@@ -35,7 +34,7 @@ import { linksOf } from "../core/render/links.ts";
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha, depBlob, ENGINE_VERSION, renderKey } from "../core/render/render.ts";
+import { blobSha, depBlob, ENGINE_VERSION, renderKey } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
@@ -694,6 +693,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         hit = sized.get(key);
         if (hit) sized.delete(key); // re-inserted below: the Map's order is the LRU order
         else {
+          const { default: sharp } = await import("sharp"); // loaded on the first resize, not at startup (#74)
           const img = sharp(cs.path(row.h), { limitInputPixels: false });
           // Asked wider than the 2x: the 2x as it is.
           if (w < ((await img.metadata()).width ?? 0)) {
@@ -777,9 +777,12 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       .catch((e: unknown) => log({ level: "warn", message: "gc failed", error: String(e) }))
       .finally(() => (gcBusy = false));
   };
+  let closed = false;
+  app.addHook("onClose", async () => { closed = true; });
   const gc0 = !opts.repo && opts.worker !== false;
   const gcTimer = gc0 ? setInterval(gcTick, 60_000).unref() : undefined;
-  if (gc0) gcTick();
+  // The first run waits for the startup plan: its store walk must not compete with the first requests (#74).
+  if (gc0) void planner.ready().then(() => { if (!closed) gcTick(); });
 
   // The viewer does not know the folder name it was served from.
   app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub }));
@@ -827,8 +830,6 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     }
     emit({ type: "progress", done, total });
   };
-  let closed = false;
-  app.addHook("onClose", async () => { closed = true; });
   if (opts.background) void planner.ready().then(() => { if (!closed) (emit({ type: "reset" }), void prerender()); });
   else await prerender();
   return { app, close: () => app.close(), db, cs, plan, replan: async (artifactId) => {

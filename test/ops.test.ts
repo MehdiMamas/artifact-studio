@@ -2,7 +2,7 @@
 import { cpSync, existsSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { openDb } from "../src/core/db/db.ts";
 import { gc } from "../src/core/db/gc.ts";
 import { redact } from "../src/core/git/mirror.ts";
@@ -83,8 +83,8 @@ describe("local mode collects garbage on its own", () => {
     const t = fresh("tick");
     const s = await buildApp({ ...t, disk: () => 0.85, log: (l) => lines.push(l) });
     try {
+      await vi.waitFor(() => expect(lines.join("\n")).toContain('"gc":"disk"')); // after the startup plan
       expect(lines.join("\n")).toContain("disk is over 80% full");
-      expect(lines.join("\n")).toContain('"gc":"disk"');
       expect(existsSync(join(t.data, "gc.stamp"))).toBe(true);
     } finally {
       await s.close();
