@@ -1,6 +1,6 @@
 # Publishing Artifact Studio: plan
 
-Status: approved 2026-12-03 (A1, B1, C1). Step 1 and 3 in progress; step 2 waits for the npm unlock (#38).
+Status: approved 2026-12-03 (A1, B1, C1). **npm deferred by the owner on 2026-12-03**: step 2 is skipped for now, and the `publish` job in `release.yml` runs only when the repository variable `NPM_PUBLISH` is `true`; a release publishes the GHCR image only. Step 1 and 3 in progress; step 2 waits for the npm unlock (#38).
 
 ## TLDR
 

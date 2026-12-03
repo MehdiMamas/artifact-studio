@@ -1,7 +1,7 @@
 // Renders every board as plain static HTML in Chromium, saves a PNG, and measures overflow / text overlap.
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright-core');
-const SRC = 'C:/Users/Mehdi/Projects/artifact-studio/docs/blueprint/project';
+const SRC = path.join(__dirname, '../../docs/blueprint/project');
 const OUT = __dirname;
 const canvas = JSON.parse(fs.readFileSync(SRC + '/canvas.json', 'utf8'));
 const only = process.argv.slice(2);

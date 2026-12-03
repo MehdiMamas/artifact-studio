@@ -51,6 +51,21 @@ jobs:
       - name: Hand the workspace back to the runner user (a container job writes as root, and the runner's cleanup hook cannot delete that)
         if: always()
         run: chown -R 1000:1000 .
+  secrets:
+    runs-on: [self-hosted, gh-runners, light]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history is scanned
+      # The MIT gitleaks CLI, not gitleaks-action: the action needs a licence key as soon as the repo is owned by an organisation.
+      - name: Scan the full history for secrets (config in .gitleaks.toml)
+        run: |
+          v=8.30.1
+          curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gl" && tar -xzf gitleaks.tgz -C "$RUNNER_TEMP/gl" gitleaks && rm gitleaks.tgz
+          "$RUNNER_TEMP/gl/gitleaks" git --no-banner --redact
   docker:
     runs-on: [self-hosted, gh-runners, light]
     timeout-minutes: 20
@@ -74,7 +89,7 @@ jobs:
       - name: Build the image
         run: |
           docker compose build
-          docker image ls artifact-studio:local --format 'image size {{.Size}}'
+          docker image ls ghcr.io/mehdimamas/artifact-studio:latest --format 'image size {{.Size}}'
       - name: Start it the way the README says (secret files, read-only, no capabilities) and wait for healthy
         run: |
           mkdir -m 700 secrets
@@ -82,7 +97,7 @@ jobs:
           # the README converts GitHub's reply with deploy/convert-app.mjs inside the image; here a stand-in reply
           pem=$(awk '{printf "%s\\n", $0}' secrets/private-key.pem)
           printf '{"id":1,"client_id":"ci","client_secret":"ci","pem":"%s"}' "$pem" \
-            | docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD/secrets:/out" -v "$PWD/deploy/convert-app.mjs:/convert.mjs:ro" --entrypoint node artifact-studio:local /convert.mjs /out > /dev/null
+            | docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD/secrets:/out" -v "$PWD/deploy/convert-app.mjs:/convert.mjs:ro" --entrypoint node ghcr.io/mehdimamas/artifact-studio:latest /convert.mjs /out > /dev/null
           [ -s secrets/webhook-secret ] && [ -s secrets/client-secret ]
           openssl rand -hex 32 > secrets/token-key
           chmod 644 secrets/*

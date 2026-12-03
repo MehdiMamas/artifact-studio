@@ -1,6 +1,6 @@
 // Grows each board to its measured content height (shots/report.json) and re-stacks canvas rows. Idempotent.
 const fs = require('fs');
-const SRC = 'C:/Users/Mehdi/Projects/artifact-studio/docs/blueprint/project/';
+const SRC = require('path').join(__dirname, '../../docs/blueprint/project/');
 const canvas = JSON.parse(fs.readFileSync(SRC + 'canvas.json', 'utf8'));
 const rep = Object.fromEntries(require('./report.json').map((r) => [r.stem, r]));
 for (const [k, b] of Object.entries(canvas.boards)) {

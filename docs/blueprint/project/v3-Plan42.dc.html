@@ -46,7 +46,7 @@ li i{font-style:normal;color:var(--muted)}
 <tr><td>8</td><td><b>Self-host README and setup command.</b> <code>README.md</code>, <code>src/server/github/config.ts</code>.</td><td>Fresh machine run: set the listed variables (STUDIO_PUBLIC_URL, STUDIO_FRAME_URL, STUDIO_TOKEN_KEY and the credentials), add both DNS names, start the server, sign-in works; the five GitHub variables still work. Full list on the self-host board.</td></tr>
 <tr><td>9</td><td><b>Pages as sections</b> only after the owner changes the group rule (decision 17).</td><td>Old canvases open unchanged.</td></tr>
 <tr><td>10</td><td><b>Converter for issue 42 item 5.</b> <code>scripts/blueprint-to-artifact.ts</code> and its test, only after decision 17.</td><td>Old canvases still convert unchanged; a canvas with sections converts to the same files.</td></tr>
-<tr><td>11</td><td><b>Department handoff for decisions 16 and 17.</b> The group-rule change for pages as sections goes to claude-sync-data with the owner's words.</td><td>The department confirms the rule change before any code for step 9.</td></tr>
+<tr><td>11</td><td><b>Department handoff for decisions 16 and 17.</b> The group-rule change for pages as sections goes to the shared rules repo with the owner's words.</td><td>The department confirms the rule change before any code for step 9.</td></tr>
 </table>
 <h2>Out of scope</h2>
 <ul><li>MDX frames. The issue rules it out.</li><li>Editing artifacts in the studio or writing to GitHub from it.</li><li>Comments and the 3 render buttons, which stay disabled as today (src/web/inspect.tsx:154,156).</li><li>Native mobile apps.</li></ul>
