@@ -23,6 +23,9 @@ interface Unit {
   error?: string;
   /** Entries under pages/, so the small canvases are planned first. */
   size: number;
+  /** After it failed twice the canvas is left alone until this time (ms since the epoch); each new failure doubles the wait. */
+  until: number;
+  backoff: number;
 }
 
 const workerUrl = new URL(import.meta.url.endsWith(".ts") ? "./plan-worker.ts" : "./plan-worker.js", import.meta.url);
@@ -34,6 +37,8 @@ export interface PlannerOptions {
   hidden?: (root: string) => boolean;
   /** A plan that runs longer than this is stopped and its worker started again (default 120 s). */
   timeoutMs?: number;
+  /** How long a canvas that failed twice is left alone, doubled by each further failure (default 5 min). */
+  backoffMs?: number;
   /** Called with the folder name after each canvas finishes planning. */
   onPlanned?: (name: string) => void;
   onError?: (name: string, message: string) => void;
@@ -85,7 +90,7 @@ export class HubPlanner {
     for (const n of names) {
       let u = this.units.get(n);
       if (!u) {
-        this.units.set(n, (u = { name: n, gen: ++this.gen, planned: 0, queued: false, fails: 0, size: this.sizeOf(n) }));
+        this.units.set(n, (u = { name: n, gen: ++this.gen, planned: 0, queued: false, fails: 0, size: this.sizeOf(n), until: 0, backoff: 0 }));
         fresh = true;
       }
       u.id = this.idOf(n);
@@ -150,7 +155,25 @@ export class HubPlanner {
   /** Like `ready`, for the one canvas that holds this path. */
   readyPath(path: string): Promise<void> {
     const rel = this.relOf(path);
-    return rel === undefined ? Promise.resolve() : this.wait([this.units.has("") ? "" : rel.split("/")[0]!]);
+    if (rel === undefined) return Promise.resolve();
+    // The folder itself (a multi-canvas hub dir) is every canvas.
+    return this.wait(rel === "" ? [...this.units.keys()] : [this.units.has("") ? "" : rel.split("/")[0]!]);
+  }
+
+  /** True while a canvas that failed twice is being left alone. */
+  private resting(u: Unit): boolean {
+    return !!u.error && Date.now() < u.until;
+  }
+
+  /** Why a canvas that kept its last plan is now failing to plan (so its plan may be out of date), else undefined. */
+  warnOf(artifactId: string): string | undefined {
+    const u = this.unitOf(artifactId);
+    return u?.plan ? u.error : undefined;
+  }
+
+  /** Every canvas that failed to plan, with why: for /healthz. */
+  errors(): { canvas: string; message: string }[] {
+    return [...this.units.values()].filter((u) => u.error).map((u) => ({ canvas: u.name || ".", message: u.error! }));
   }
 
   /** Why this canvas has no plan (it failed twice), else undefined. */
@@ -209,7 +232,7 @@ export class HubPlanner {
   }
 
   private wait(names: string[], stale = false): Promise<void> {
-    const ok = () => names.every((n) => { const u = this.units.get(n); return !u || u.planned >= u.gen || (stale && !!u.plan); });
+    const ok = () => names.every((n) => { const u = this.units.get(n); return !u || u.planned >= u.gen || (stale && !!u.plan) || this.resting(u); });
     if (ok() || this.closed) return Promise.resolve();
     for (const n of names) this.front(n);
     return new Promise((done) => this.waiters.add({ ok, done }));
@@ -244,7 +267,7 @@ export class HubPlanner {
 
   private sizeOf(name: string): number {
     try {
-      return readdirSync(join(this.dir, name, "pages"), { recursive: true }).length;
+      return readdirSync(join(this.dir, name, "pages")).length;
     } catch {
       return 0;
     }
@@ -265,6 +288,7 @@ export class HubPlanner {
   }
 
   private enqueue(u: Unit) {
+    if (this.resting(u)) return this.settle(); // failed twice lately: the other canvases go first
     if (!u.queued && this.busy?.name !== u.name) {
       u.queued = true;
       this.queue.push(u.name);
@@ -326,11 +350,14 @@ export class HubPlanner {
         u.plan = plan;
         u.fails = 0;
         u.error = undefined;
+        u.backoff = 0;
         u.planned = b.gen;
         this.planned++;
       } else if (++u.fails >= 2) {
         // The last good plan stays; with none, the canvas says why it has none. It counts as planned, so nothing waits on it forever.
         u.error = error ?? "planning failed";
+        u.backoff = Math.min((u.backoff || (this.opts.backoffMs ?? 300_000) / 2) * 2, 24 * 3_600_000);
+        u.until = Date.now() + u.backoff;
         u.fails = 0;
         u.planned = b.gen;
         this.opts.onError?.(b.name, u.error);

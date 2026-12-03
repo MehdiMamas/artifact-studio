@@ -80,6 +80,22 @@ describe("a plan that hangs, and a canvas that is being planned again", () => {
     p.close();
   }, 20_000);
 
+  it("a canvas that failed twice is left alone for a while: the next event does not wait for it again, and it is listed", async () => {
+    const dir = hub("backoff", [3, 4]);
+    rmSync(join(dir, "c3", "shared/tokens.css"));
+    expect(spawnSync("mkfifo", [join(dir, "c3", "shared/tokens.css")]).status).toBe(0);
+    const p = new HubPlanner(dir, { timeoutMs: 300, backoffMs: 60_000 });
+    await p.ready();
+    expect(p.errors().map((e) => e.canvas)).toEqual(["c3"]);
+    const t = Date.now();
+    p.invalidate(join(dir, "c4", "pages/p1/frames/f1.md")); // another canvas changes
+    p.invalidate(join(dir, "c3", "pages/p1/frames/f1.md")); // and the hung one is touched too
+    await p.ready();
+    expect(Date.now() - t).toBeLessThan(250); // the hung canvas was not tried (2 x 300 ms) again
+    expect(p.errorOf("fixture-3")).toMatch(/too long/);
+    p.close();
+  }, 20_000);
+
   it("a canvas planned again answers from its plan at once (stale), and one never planned is waited for", async () => {
     const dir = hub("stale", [3, 4]);
     const p = new HubPlanner(dir);
@@ -104,6 +120,26 @@ describe("a plan that hangs, and a canvas that is being planned again", () => {
     expect(p.planned).toBeLessThan(5);
     await p.ready();
     p.close();
+  });
+
+  it("readyPath of the hub folder waits for every canvas", async () => {
+    const dir = hub("all", [3, 205, 206]);
+    const p = new HubPlanner(dir);
+    await p.readyPath(dir);
+    expect(p.planned).toBe(3);
+    p.close();
+  });
+
+  it("a replan with no artifact sees files written just before it (inside the watcher debounce), and a new id", async () => {
+    const dir = hub("replan", [3, 4]);
+    const srv = await buildApp({ dir, data: join(tmp, "data3"), worker: false });
+    await srv.ready();
+    writeFixture(join(dir, "c9"), 9); // a canvas written a moment ago
+    const plan = await srv.replan();
+    expect(plan.manifests.map((m) => m.art.id).sort()).toEqual(["fixture-3", "fixture-4", "fixture-9"]);
+    writeFileSync(join(dir, "c4", "pages/p1/frames/f1.md"), "# new\n");
+    expect((await srv.replan("nope")).manifests).toHaveLength(3); // an unknown id re-plans everything and does not throw
+    await srv.close();
   });
 
   it("a route answers from a cached plan while the canvas is planned again", async () => {

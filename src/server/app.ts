@@ -141,8 +141,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   // Each canvas folder is planned on its own in a worker thread and cached (HubPlanner); a file change plans that canvas again, so the main thread never plans the whole folder (#74).
   // A hub is a folder of canvas repositories (no repository of its own, no canvas at its root); `studio serve ~/proj` and the old one-repository hub are not, and behave as before.
   const isHub = !!opts.requireOrigin && !existsSync(join(dir, ".git")) && !existsSync(join(dir, "artifact.json")) && hubFolders(dir);
-  let planErrors = 0;
-  const planner = new HubPlanner(dir, { onError: () => void planErrors++, hidden: isHub ? (root) => existsSync(join(root, ".git")) && !hasOrigin(root) : undefined });
+  const planner = new HubPlanner(dir, { hidden: isHub ? (root) => existsSync(join(root, ".git")) && !hasOrigin(root) : undefined });
   const watching = !opts.repo && opts.worker !== false;
   // A watching server plans only what a file event or a path names (and picks up new folders); one without a watcher (a read-only MCP process, hosted) plans every canvas again.
   // With a path only that canvas is waited for. With none, a watching server just looks for new and removed folders and answers with the plan so far; a server with no watcher plans everything and waits.
@@ -165,25 +164,37 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     let pending = new Set<string>();
     let t: NodeJS.Timeout | undefined;
     // Inside .git only config matters (a canvas that gains an origin stops being hidden, #59); the rest is churn from every commit and fetch.
-    const gitNoise = (p: string) => p.includes("/.git/") && !p.endsWith("/.git/config");
-    try {
-      const sub = await watchDir(dir, (err, events) => {
-        if (err) return planner.invalidateAll(); // events may have been lost: look at everything again
-        for (const e of events) if (!gitNoise(e.path)) pending.add(e.path);
-        if (!pending.size) return;
-        t ??= setTimeout(() => {
-          t = undefined;
+    const gitNoise = (p: string) => { const q = p.replaceAll("\\", "/"); return q.includes("/.git/") && !q.endsWith("/.git/config"); };
+    let lost = false; // a watcher error: events may have been missed, so every canvas is looked at again
+    let poll: NodeJS.Timeout | undefined;
+    // Once the watcher fails, a slow poll stands in for it.
+    const startPoll = () => { poll ??= setInterval(() => planner.invalidateAll(), 30_000).unref(); };
+    const arm = () => {
+      t ??= setTimeout(() => {
+        t = undefined;
+        if (lost) (lost = false), (pending = new Set()), planner.invalidateAll();
+        else {
           const paths = [...pending];
           pending = new Set();
           planner.invalidate(paths);
-        }, 150);
+        }
+      }, 150);
+    };
+    try {
+      const sub = await watchDir(dir, (err, events) => {
+        if (err) {
+          lost = true;
+          startPoll();
+          return arm(); // a burst of errors (EMFILE) is one replan
+        }
+        for (const e of events) if (!gitNoise(e.path)) pending.add(e.path);
+        if (pending.size) arm();
       }, { ignore: ["**/.git/objects/**", "**/.git/logs/**", "**/.git/refs/**", "**/.git/hooks/**", "**/node_modules", "**/node_modules/**"] });
-      unwatch = async () => { clearTimeout(t); await sub.unsubscribe(); };
+      unwatch = async () => { clearTimeout(t); clearInterval(poll); await sub.unsubscribe(); };
     } catch (e) {
       // No watcher (the system's limit on watched files, say): serve anyway and look at every canvas again now and then.
       console.warn(`studio: cannot watch ${dir} (${(e as Error).message}); planning every canvas again every 30 s`);
-      const poll = setInterval(() => planner.invalidateAll(), 30_000);
-      poll.unref();
+      startPoll();
       unwatch = async () => clearInterval(poll);
     }
   }
@@ -401,6 +412,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       await planner.ready(art, true);
       const why = planner.errorOf(art);
       if (why) return sendError(reply, "INTERNAL", `This canvas could not be planned: ${why}`);
+      const warn = planner.warnOf(art); // its last plan is served, but a newer one failed
+      if (warn) reply.header("X-Plan-Error", warn.replace(/[^\x20-\x7e]/g, " ").slice(0, 200));
     }
   });
   const refOk = (ref?: string) => ref === undefined || ref === TREE;
@@ -713,7 +726,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   app.get("/healthz", async () => {
     const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
     const used = disk();
-    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) }, planErrors, loop: { p50: ms(loopDelay.percentile(50)), p99: ms(loopDelay.percentile(99)), max: ms(loopDelay.max) } } satisfies Health;
+    return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) }, ...(planner.errors().length ? { planErrors: planner.errors() } : {}), loop: { p50: ms(loopDelay.percentile(50)), p99: ms(loopDelay.percentile(99)), max: ms(loopDelay.max) } } satisfies Health;
   });
 
   // Local mode keeps its own store tidy like the hosted one: weekly, and hourly from 80% full (hosted runs this from its own timer, over every repo's folder).
@@ -752,6 +765,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const ctx: Ctx = {
     app, db, cs, repoId, dir, hosted: !!opts.repo, checkouts: join(opts.data, "checkouts"), A, params, str, artifactOf,
     replan,
+    watching,
     plan,
     engine: () => backend.engineId(),
     worktree: (pageId, jobs) => renderState(pageId, jobs),
@@ -776,9 +790,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   return { app, close: () => app.close(), db, cs, plan, replan: async (artifactId) => {
     // The author just wrote files and asks at once, before the watcher's 150 ms: a one-repository folder is planned again (one canvas); in a hub only the canvas asked for, or new folders.
     const root = artifactId === undefined ? undefined : planner.planOf(artifactId).manifests.find((m) => m.art.id === artifactId)?.root;
-    if (!isHub) planner.invalidateAll();
-    else if (root) planner.invalidate(root);
-    else planner.refresh();
+    if (isHub && root) planner.invalidate(root);
+    else planner.invalidateAll(); // no id, or one not known (a manifest just rewritten): look at every canvas
     await planner.ready(artifactId);
     return planner.plan();
   }, ready: () => planner.ready(), planner, subscribe: (fn) => (events.on("e", fn), () => events.off("e", fn)) };
