@@ -1,6 +1,6 @@
 // Reviews and comments (blueprint v2 Endpoints, ScreenComments, ScreenApprove): comments pinned to a frame of a commit, an approval or a change request for a commit, and the
 // stale rule: an approval stays current while every frame still has the image it had when approved, so a push that changes no pixel keeps it.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { firstParentLine, gitRoot, resolveCommit } from "../core/compare/git.ts";
 import { now, tx } from "../core/db/db.ts";
@@ -299,9 +299,10 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
     rootCache.set(dir, { g, at: Date.now() });
     return g;
   };
-  // What HEAD points at, from the files git keeps it in (mtimes): undefined when .git is not a plain folder (a worktree, a submodule), and then git is asked every tick.
+  // What HEAD points at, from the files git keeps it in (mtimes): undefined when .git is not a plain folder (a worktree, a submodule) or keeps refs in a reftable, and then git is asked every tick.
   const headSig = (g: string) => {
     try {
+      if (existsSync(join(g, ".git", "reftable"))) return undefined;
       const head = readFileSync(join(g, ".git", "HEAD"), "utf8");
       const m = (p: string) => { try { return statSync(join(g, ".git", p)).mtimeMs; } catch { return 0; } };
       const ref = head.startsWith("ref: ") ? head.slice(5).trim() : "";
