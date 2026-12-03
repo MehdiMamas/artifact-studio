@@ -23,7 +23,8 @@ for manifest in */artifact.json; do
   remote="$(git ls-remote "$url" 2>/dev/null || true)"
   head="$(git subtree split --prefix="$id" HEAD 2>/dev/null)"
   if ! grep -q "^$head	refs/heads/main$" <<<"$remote"; then
-    git push -q "$url" "$head:refs/heads/main"
+    # One rejected canvas (e.g. an amended commit) must not stop the push of every canvas after it.
+    if ! git push -q "$url" "$head:refs/heads/main"; then echo "FAILED $repo main (left for a person to look at)" >&2; continue; fi
     echo "$repo main -> ${head:0:7}"
   fi
   git tag -l "$id/*" | while read -r tag; do
