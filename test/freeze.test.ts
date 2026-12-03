@@ -6,11 +6,6 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { scanCacheStats } from "../src/core/format/scan.ts";
 import { validate } from "../src/core/format/validate.ts";
 
-vi.mock("../src/core/render/jobs.ts", async (orig) => {
-  const m = await orig<typeof import("../src/core/render/jobs.ts")>();
-  return { ...m, planRender: vi.fn(m.planRender) };
-});
-const { planRender } = await import("../src/core/render/jobs.ts");
 const { buildApp } = await import("../src/server/app.ts");
 
 const tmp = mkdtempSync(join(tmpdir(), "studio-freeze-"));
@@ -54,9 +49,9 @@ describe("commit watcher", () => {
   it("does not replan per tick, and a read-only process has no watcher", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const rw = await buildApp({ dir: art(), data: join(tmp, "d1") });
-    (planRender as ReturnType<typeof vi.fn>).mockClear();
+    const planned = rw.planner.planned;
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(planRender).not.toHaveBeenCalled();
+    expect(rw.planner.planned).toBe(planned);
     await rw.close();
     vi.clearAllTimers();
     // the watcher is the only 2 s interval this app starts: count the 2000 ms intervals through a spy

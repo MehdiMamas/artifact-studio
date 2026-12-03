@@ -34,7 +34,10 @@ export interface Ctx {
   params: (extra?: object) => object;
   str: (max?: number) => object;
   artifactOf: (id: string) => Plan["manifests"][number] | undefined;
-  replan: () => Plan;
+  /** Plans again what changed (every canvas with no path, else the one holding `path`) and resolves with the whole plan once done. */
+  replan: (path?: string) => Promise<Plan>;
+  /** True when a file watcher keeps the plan current, so a poll need not plan again. */
+  watching: boolean;
   /** The last plan, without reading the folder. */
   plan: () => Plan;
   engine: () => Promise<string>;
@@ -125,7 +128,7 @@ export function registerCompare(c: Ctx) {
   const build = async (spec: Spec, artifactId: string, rel: string): Promise<Built | undefined> => {
     if (!spec.commit) {
       // shortcut: the working tree is planned again at most every 2 s, so a pending 1 s poll does not walk the folder each time; an edit shows within 2 s. Use a stat check on the manifests if that is too slow to notice.
-      if (!work || Date.now() - work.at > 2000) work = { at: Date.now(), plan: c.replan() };
+      if (!work || Date.now() - work.at > 2000) work = { at: Date.now(), plan: c.watching ? c.plan() : await c.replan(c.artifactOf(artifactId)?.root) };
       const plan = work.plan;
       const m = c.artifactOf(artifactId);
       return { dir: c.dir, tree: WORKTREE, plan, m, invalid: m && !m.valid ? plan.findings.filter((f) => f.severity === "error") : undefined };

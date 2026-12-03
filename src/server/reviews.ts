@@ -297,7 +297,7 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
     try {
       // The plan is read from disk only when something changed, never per tick: replanning validates the whole hub and blocks the loop.
       const now = listing();
-      if (now !== seen) (seen = now), c.replan();
+      if (now !== seen) (seen = now), await c.replan();
       const roots = new Set(c.plan().manifests.map((m) => m.root));
       if (!roots.size) roots.add(c.dir);
       const moved: { sha: string; root: string }[] = [];
@@ -310,7 +310,7 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
         heads.set(g, sha);
       }
       if (moved.length) {
-        c.replan(); // once, before the events, so a listener sees the new pages and frames
+        await Promise.all(moved.map((m) => c.replan(m.root))); // before the events, so a listener sees the new pages and frames
         for (const m of moved) emit({ type: "commit", ...m });
       }
     } catch {

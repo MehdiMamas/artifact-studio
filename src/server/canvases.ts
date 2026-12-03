@@ -109,10 +109,15 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
   const fetches = new Map<string, Promise<unknown>>(); // the poller's fetch in flight, per folder: Sync waits for it, so two fetches never fight over a ref lock
   const syncing = new Set<string>();
   const busy = new Set<string>();
+  const again = new Set<string>();
   const kick = (root: string) => {
-    if (busy.has(root) || pushes.get(root)?.state === "rejected") return; // a rejected push is never retried by the timer: the person decides
+    if (pushes.get(root)?.state === "rejected") return; // a rejected push is never retried by the timer: the person decides
+    if (busy.has(root)) return void again.add(root); // a push in flight may have left before this change (a moved tag): send once more after it
     busy.add(root);
-    void sendNow(root).finally(() => busy.delete(root));
+    void sendNow(root).finally(() => {
+      busy.delete(root);
+      if (again.delete(root)) kick(root);
+    });
   };
   // A new commit is the person's next try: it clears an earlier rejection.
   const pushSoon = (root: string) => {
@@ -274,7 +279,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
         }
       }
     }
-    if (gone.length) c.replan();
+    if (gone.length) await c.replan();
     return gone;
   };
   // One pass at a time: the hourly timer and "Free up space now" share a running pass instead of overlapping.
@@ -383,7 +388,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
         }
       }
       opened(folder, true);
-      c.replan();
+      await c.replan(join(hub, folder));
       return { folder };
     }),
   );
@@ -398,7 +403,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
         throw stop(/already exists/.test(e.message) ? "CONFLICT" : "INTERNAL", /already exists/.test(e.message) ? e.message : "The canvas could not be created.");
       });
       cache = undefined;
-      c.replan();
+      await c.replan(folder);
       return { folder: name, dir: folder };
     }),
   );
@@ -460,7 +465,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
       else if (out.result === "rebased" && out.message) syncs.set(dir, { result: "note", message: out.message });
       else syncs.delete(dir);
       if (out.result === "rebased") pushSoon(dir); // the rebased commits are new to GitHub; a rejected (non-fast-forward) mark is what this Sync just fixed
-      if (out.result === "rebased" || out.result === "fast-forwarded") c.replan();
+      if (out.result === "rebased" || out.result === "fast-forwarded") await c.replan(dir);
       return out;
     }),
   );
