@@ -1,6 +1,6 @@
 {
   "name": "artifact-studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "description": "Review and compare versioned design artifacts (frames, diagrams, screens) kept in a git repo: validates, renders with Chromium and PlantUML, and serves a viewer.",
   "repository": {
