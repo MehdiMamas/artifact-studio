@@ -1,7 +1,7 @@
 // Turns a folder into render jobs: validate first, so frames with errors fail with their findings instead of rendering.
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { validate } from "../format/validate.ts";
+import { validate, walk } from "../format/validate.ts";
 import type { Artifact, Finding, Page } from "../format/types.ts";
 import type { FrameJob, RenderResult } from "./render.ts";
 
@@ -22,7 +22,7 @@ const fwd = (p: string) => p.split(sep).join("/");
 const scan = (top: string): string[] => {
   for (let i = 0; ; i++) {
     try {
-      return readdirSync(top, { recursive: true, encoding: "utf8" });
+      return walk(top).map((f) => relative(top, f));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT" || i >= 4 || (e as NodeJS.ErrnoException).path === top) throw e;
     }

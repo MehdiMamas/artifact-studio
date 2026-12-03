@@ -153,6 +153,9 @@ export function endScanRun(top: string): void {
   scanGen++;
 }
 
+// shortcut: never trimmed (one small entry per CSS file seen, compare checkouts included); add a gen sweep like parsedCache if checkouts pile up.
+const cssCache = new Map<string, { mtimeMs: number; size: number; refs: Ref[] }>();
+
 function parseFrame(file: string): Parsed {
   const st = statOf(file) ?? statSync(file);
   const hit = parsedCache.get(file);
@@ -244,8 +247,10 @@ export function scanFrame(opts: {
     if (st.size > ASSET_MAX) return hit("V017", `Asset "${u}" is over 10 MB; shrink it.`);
     if (extname(target).toLowerCase() === ".css" && !seenCss.has(target)) {
       seenCss.add(target);
-      const css = readFileSync(target, "utf8");
-      for (const c of cssRefs(css)) handle(c, target, css, true);
+      // Shared CSS is used by most frames: read and scan it once per version, not once per frame.
+      let c = cssCache.get(target);
+      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) cssCache.set(target, (c = { mtimeMs: st.mtimeMs, size: st.size, refs: cssRefs(readFileSync(target, "utf8")) }));
+      for (const ref of c.refs) handle(ref, target, "", true);
     }
   };
 

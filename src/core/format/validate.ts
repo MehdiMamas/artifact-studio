@@ -20,7 +20,8 @@ const SKIP_DIRS = new Set([".git", "node_modules"]);
 
 const posix = (p: string) => p.split(sep).join("/");
 
-function walk(dir: string, out: string[] = []): string[] {
+/** Every file under dir, skipping .git and node_modules (a hub has hundreds of thousands of git objects). */
+export function walk(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.isDirectory()) {
       if (!SKIP_DIRS.has(e.name)) walk(join(dir, e.name), out);
