@@ -18,6 +18,7 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 - Files: `artifact.json`, `pages/<page>/page.json`, `pages/<page>/frames/*.html`. The cover frame carries `data-status="in-progress|checked"` (+ `data-checked`).
 - Every frame is live HTML and CSS with as little JS as possible, never an image of a screen (artifact-studio#42 item 3). Same `data-*` markup as the claude.ai form.
 - A link to a frame of another page or file is `data-href`, a same-page link `<a href>`.
+- A frame with a CSS animation (a loader, a transition) declares `data-anim-times="0,300,600"` on `<html>` (at most 8 ms values, 0 to 60000): Studio then stores one image per time and a reduced-motion one, and the viewer scrubs and plays them. Use pure CSS animation; there is no script in a frame. Never repeat the animation as separate hand-copied frames.
 
 ## Source (replaces blueprint step 1)
 - The source is the canvas itself, `~/studio-hub/<project-slug>/` (a local git repo; `artifact.json` `id` = the slug, and `title` = the project name only, never a feature or topic: it matches the id ignoring case, spaces and dashes, e.g. `Artifact Studio` for `artifact-studio`; topics go on the cover and in commit messages; the gate fails otherwise). New: copy `template/studio/` (in this skill's folder) there. Nothing to pull back: owner edits arrive as Studio review comments and commits in the hub.

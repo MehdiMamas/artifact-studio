@@ -25,7 +25,7 @@ Each phase is its own issue, and each issue is one PR or more.
 | # | Phase | What ships | Builds on |
 |---|---|---|---|
 | 0 | In flight | fonts [#80](https://github.com/MehdiMamas/artifact-studio/issues/80), animation [#81](https://github.com/MehdiMamas/artifact-studio/issues/81), states [#82](https://github.com/MehdiMamas/artifact-studio/issues/82) | — |
-| 1 | **JS frames** | `"scripts": true` per frame or artifact. Sandboxed iframe on a separate origin. Paused-clock snapshots. Validation: no network unless the frame declares it. | #81 live iframe |
+| 1 | **JS frames** ([#92](https://github.com/MehdiMamas/artifact-studio/issues/92), building) | `"scripts": true` per frame or artifact. Sandboxed iframe on a separate origin. Paused-clock snapshots. Validation: no network unless the frame declares it. | #81 live iframe |
 | 2 | **Bridge (capabilities)** | `postMessage` API, `studio.*` (like `window.claude.*`): storage (per viewer and shared, in Studio's SQLite), viewer identity (GitHub sign-in), file upload and download, ask Claude (local `claude -p` or an API key), connectors later. | 1 |
 | 3 | **Export** | PDF of a page or canvas (Playwright `page.pdf`, already installed). PNG zip. `.pptx` from slide frames via PptxGenJS (widely used). Markdown and `.docx` for Docs. `.xlsx` for Sheets via SheetJS. | — |
 | 4 | **Types** | Ready-made frame kinds, each a JS app plus a data file in git: **Slides** (present mode), **Docs** (Markdown/MDX), **Sheets**, **Data** (charts from JSON/CSV), **Whiteboard** (blocks, arrows, sticky notes), **Design System** (tokens.css, components, extends the #80 font kit). Before building each type, check for an existing open-source editor to reuse (e.g. Excalidraw for the whiteboard). | 1-3 |

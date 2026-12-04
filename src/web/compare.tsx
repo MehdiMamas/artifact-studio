@@ -318,6 +318,11 @@ function FrameView({ client, artifact, page, repoId, pair, data, f, changed, vie
 }) {
   const [zoom, setZoom] = useState<"fit" | "1" | "2">("fit");
   const [outline, setOutline] = useState(false);
+  // An animated frame also differs per time ("t=500", "motion=reduce"): the picker swaps the image pair and the changed pixels.
+  const [vk, setVk] = useState("");
+  const vkeys = Object.keys(f.variants ?? {});
+  const v = vk ? f.variants?.[vk] : undefined;
+  const shown: CompareFrame = v ? { ...f, a: f.a && { ...f.a, png: v.a }, b: f.b && { ...f.b, png: v.b }, pixels: v.pixels } : f;
   const i = changed.findIndex((c) => c.id === f.id);
   const prev = i > 0 ? changed[i - 1] : undefined;
   const next = i >= 0 ? changed[i + 1] : undefined;
@@ -340,9 +345,15 @@ function FrameView({ client, artifact, page, repoId, pair, data, f, changed, vie
         <button role="tab" aria-selected={tab === "image"} className={`tab${tab === "image" ? " on" : ""}`} onClick={() => setView("image")}>{slider ? "Divider" : "Image"}</button>
         <button role="tab" aria-selected={tab === "source"} className={`tab${tab === "source" ? " on" : ""}`} onClick={() => setView("source")}>Source</button>
         <span className="grow" />
+        {tab === "image" && vkeys.length > 0 && (
+          <label className="small">Time <select aria-label="Animation time" value={vk} onChange={(e) => setVk(e.target.value)}>
+            <option value="">Main image</option>
+            {vkeys.map((k) => <option key={k} value={k}>{k}{f.variants![k]!.a && f.variants![k]!.b ? "" : " (one side only)"}</option>)}
+          </select></label>
+        )}
         {tab === "image" && (
           <>
-            {slider && (f.pixels?.regions.length ?? 0) > 0 && <label className="small"><input type="checkbox" checked={outline} onChange={(e) => setOutline(e.target.checked)} /> Outline changes</label>}
+            {slider && (shown.pixels?.regions.length ?? 0) > 0 && <label className="small"><input type="checkbox" checked={outline} onChange={(e) => setOutline(e.target.checked)} /> Outline changes</label>}
             {(["fit", "1", "2"] as const).map((z) => (
               <button key={z} role="tab" aria-selected={zoom === z} className={`tab${zoom === z ? " on" : ""}`} onClick={() => setZoom(z)}>{z === "fit" ? "Fit" : `${Number(z) * 100}%`}</button>
             ))}
@@ -352,7 +363,7 @@ function FrameView({ client, artifact, page, repoId, pair, data, f, changed, vie
       {tab === "source" ? (
         <Source client={client} artifact={artifact} page={page} pair={pair} f={f} />
       ) : (
-        <Stage repoId={repoId} f={f} data={data} zoom={zoom} slider={slider} outline={outline} at={at} onAt={setAt} />
+        <Stage repoId={repoId} f={shown} data={data} zoom={zoom} slider={slider} outline={outline} at={at} onAt={setAt} />
       )}
     </div>
   );

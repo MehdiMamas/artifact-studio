@@ -4,7 +4,7 @@ import { availableParallelism } from "node:os";
 import { EventEmitter } from "node:events";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
 import { subscribe as watchDir } from "@parcel/watcher";
@@ -34,7 +34,8 @@ import { linksOf } from "../core/render/links.ts";
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha, depBlob, ENGINE_VERSION, renderKey } from "../core/render/keys.ts";
+import { blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, TYPES, variantHashes } from "../core/render/keys.ts";
+import type { Variants } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
@@ -97,6 +98,7 @@ interface Row {
   engine: string | null;
   deps: string | null;
   png: string | null;
+  variants: string | null;
   snapshot: string | null;
   rstate: string | null;
 }
@@ -230,7 +232,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const keyOf = (j: FrameJob, tree = TREE) => `render:${tree === TREE ? "" : `@${tree}:`}${j.artifact}/${j.pageId}/${j.frame.id}:${srcBlobOf(j)}`;
   // Jobs for a commit's tree (comparing) render into that tree's rows, not the working tree's.
   const treeOf = new Map<string, string>();
-  const info = (r: RenderResult): RenderInfo => ({ status: r.status, png: strip(r.png), snapshot: strip(r.snapshot) });
+  const info = (r: RenderResult): RenderInfo => ({ status: r.status, png: strip(r.png), snapshot: strip(r.snapshot), ...(r.variants ? { variants: Object.fromEntries(Object.entries(r.variants).map(([k, v]) => [k, strip(v.png)!])) } : {}) });
 
   const worker = opts.worker === false ? { stop: async () => {}, wake: () => {} } : startWorker(
     db,
@@ -292,7 +294,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   function renderState(pageId: string, jobs: FrameJob[]): Map<string, RenderInfo> {
     const rows = db
       .prepare(
-        `SELECT s.frameId, s.srcBlob, s.state, s.renderKey, r.engine, r.deps, r.png, r.snapshot, r.state AS rstate FROM snapshot_frames s LEFT JOIN renders r ON r.renderKey = s.renderKey
+        `SELECT s.frameId, s.srcBlob, s.state, s.renderKey, r.engine, r.deps, r.png, r.variants, r.snapshot, r.state AS rstate FROM snapshot_frames s LEFT JOIN renders r ON r.renderKey = s.renderKey
          WHERE s.repoId = ? AND s.treeSha = ? AND s.pageId = ?`,
       )
       .all(repoId, TREE, pageId) as unknown as Row[];
@@ -303,7 +305,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const src = r ? srcBlobOf(j) : "";
       const same = r !== undefined && r.srcBlob === src;
       const fresh = same && r.rstate === "ok" && r.deps !== null && renderKey(r.engine!, j.frame.w, j.frame.h, src, (JSON.parse(r.deps) as Dep[]).map((d) => (d.local ? { path: d.path, blob: depBlobOf(j.root, d.path) } : d))) === r.renderKey;
-      if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey! });
+      if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey!, ...(r.variants ? { variants: variantHashes(r.variants) } : {}) });
       else if (same && r.state === "failed") out.set(j.frame.id, { status: "failed" });
       else if (same && r.state === "store_full" && disk() >= 0.95) out.set(j.frame.id, { status: "failed", reason: "store_full" });
       else out.set(j.frame.id, skipped.has(skipKey(j)) && disk() >= 0.9 ? { status: "queued", reason: "storage_low" } : { status: "queued" });
@@ -476,7 +478,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
           artifact: { id: v.m.art.id, root: basename(artifactOf(req.params.artifact)!.root), title: v.m.art.title, pages: v.m.art.pages },
           commit: { sha: v.info.sha, short: v.info.short, date: v.info.date, message: v.info.subject },
           page: { id: v.page.id, title: v.page.title, sections: v.page.sections ?? [] },
-          frames: v.frames.map((f): FrameRow => ({ id: f.id, title: f.title, kind: kindOf(f.src), src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, section: f.section, render: { status: f.status, png: f.png, key: f.key, ...(f.reason ? { reason: f.reason } : {}) } })),
+          frames: v.frames.map((f): FrameRow => ({ id: f.id, title: f.title, kind: kindOf(f.src), src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, section: f.section, render: { status: f.status, png: f.png, key: f.key, ...(f.variants ? { variants: f.variants } : {}), ...(f.reason ? { reason: f.reason } : {}) } })),
           findings: [],
         } satisfies SnapshotResponse;
       }
@@ -683,10 +685,23 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     async (req, reply) => {
       const w = req.query.w;
       const col = SIZES[w ? "2x" : req.query.size ?? "2x"];
-      const row = db.prepare(`SELECT ${col} AS h FROM renders WHERE repoId = ? AND png = ? LIMIT 1`).get(Number(req.params.repoId), `sha256:${req.params.hash}`) as { h: string | null } | undefined;
+      let row = db.prepare(`SELECT ${col} AS h FROM renders WHERE repoId = ? AND png = ? LIMIT 1`).get(Number(req.params.repoId), `sha256:${req.params.hash}`) as { h: string | null } | undefined;
+      if (!row) {
+        // An animation variant's image: it lives in the variants JSON of its render.
+        const vs = db.prepare("SELECT variants AS v FROM renders WHERE repoId = ? AND variants LIKE ? LIMIT 1").get(Number(req.params.repoId), `%"sha256:${req.params.hash}"%`) as { v: string } | undefined;
+        const e = vs && Object.values(JSON.parse(vs.v) as Variants).find((x) => x.png === `sha256:${req.params.hash}`);
+        if (e) row = { h: e[col === "png" ? "png" : col === "png1x" ? "png1x" : "thumb"] };
+      }
       if (!row?.h || !cs.has(row.h)) return sendError(reply, "FRAME_NOT_FOUND", "This image is not rendered.");
       // "Last opened" for gc: at most once an hour per image, so a busy canvas does not write on every request.
       db.prepare("UPDATE renders SET openedAt = ? WHERE repoId = ? AND png = ? AND openedAt < ?").run(now(), Number(req.params.repoId), `sha256:${req.params.hash}`, now() - 3600);
+      // A variant image has no png column to match, so its render is touched through the variants JSON; the scan runs at most once an hour per image.
+      const vk = `${req.params.repoId}:${req.params.hash}`;
+      if (variantSeen.get(vk) === undefined || variantSeen.get(vk)! < now() - 3600) {
+        variantSeen.set(vk, now());
+        if (variantSeen.size > 5000) variantSeen.clear();
+        db.prepare("UPDATE renders SET openedAt = ? WHERE repoId = ? AND variants LIKE ? AND openedAt < ?").run(now(), Number(req.params.repoId), `%"sha256:${req.params.hash}"%`, now() - 3600);
+      }
       let hit: Buffer | undefined;
       if (w) {
         const key = `${row.h}:${w}`;
@@ -733,6 +748,30 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       return reply.code(202).send(r);
     },
   );
+
+  const variantSeen = new Map<string, number>();
+  const LIVE_CSP =`default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; ${CSP}`;
+  // Live view of an animated frame: the artifact's own files with the render's CSP (no scripts), shown by the viewer in a sandbox="" iframe.
+  // Paths are confined to the artifact root like the renderer's file server; shortcut: absolute-path asset URLs in a frame do not resolve here.
+  app.get<{ Params: { artifact: string; "*": string } }>("/local/a/:artifact/live/*", async (req, reply) => {
+    const root = artifactOf(req.params.artifact)?.root;
+    if (!root) return sendError(reply, "NOT_FOUND", "No such canvas.");
+    let rel: string;
+    try {
+      rel = decodeURIComponent(req.params["*"]);
+    } catch {
+      return sendError(reply, "NOT_FOUND", "No such file.");
+    }
+    const d = rel.includes("\0") ? { status: "blocked" as const, body: undefined } : readDep(root, rel);
+    if (!d.body) return sendError(reply, "NOT_FOUND", "No such file in this canvas.");
+    const type = TYPES[extname(rel).toLowerCase()] ?? "application/octet-stream";
+    // A meta refresh would navigate the iframe away (CSP does not govern navigation), so it is cut from pages here.
+    const body = type.startsWith("text/html") ? Buffer.from(d.body.toString("utf8").replace(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, (m) => (/http-equiv\s*=\s*["']?\s*refresh/i.test(m) ? "" : m))) : d.body;
+    return reply
+      .headers({ "content-security-policy": LIVE_CSP, "cache-control": "no-store", "x-content-type-options": "nosniff", vary: "Sec-Fetch-Dest", ...(/^\.(woff2?|ttf|otf)$/i.test(extname(rel)) && req.headers["sec-fetch-dest"] === "font" ? { "access-control-allow-origin": "*" } : {}) })
+      .type(type)
+      .send(body);
+  });
 
   // Permanent links (the IA frame's routes with /local for /p/:owner/:repo) open the viewer, which keeps its state in the query.
   // …/c/:sha opens the canvas as it was at that commit (a short sha of 7+ characters is made whole here); …/compare/:a...:b opens the compare screen.

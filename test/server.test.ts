@@ -36,6 +36,36 @@ describe("local server", () => {
     expect((await get(`${A}/snapshot?page=v1`)).json<SnapshotResponse>().frames).toHaveLength(1);
   });
 
+  it("the live route serves an artifact file with the render CSP, and refuses paths outside the artifact", async () => {
+    const ok = await get("/local/a/shop-blueprint/live/pages/v2/frames/cart.html");
+    expect(ok.statusCode).toBe(200);
+    const csp = String(ok.headers["content-security-policy"]);
+    expect(csp).toContain("script-src 'none'");
+    // A remote image, font, stylesheet or beacon is refused by the browser: nothing but the canvas's own files and data: loads.
+    for (const d of ["default-src 'none'", "img-src 'self' data:", "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "media-src 'self' data:"]) expect(csp).toContain(d);
+    expect(csp).not.toMatch(/https?:/);
+    writeFileSync(join(dir, "pages/v2/frames/refresh.html"), `<html><head><META http-equiv="refresh" content="0;url=https://example.com"></head><body><img src="https://example.com/x.png"></body></html>`);
+    const ref = await get("/local/a/shop-blueprint/live/pages/v2/frames/refresh.html");
+    expect(ref.body).not.toMatch(/refresh/i); // the iframe cannot be navigated away
+    expect(ref.body).toContain("<img");
+    writeFileSync(join(dir, "pages/v2/frames/refresh2.html"), `<meta content=">" http-equiv='Refresh'><meta charset="utf-8"><p>x</p>`);
+    expect((await get("/local/a/shop-blueprint/live/pages/v2/frames/refresh2.html")).body).toBe(`<meta charset="utf-8"><p>x</p>`); // a ">" inside a quoted value does not end the tag early
+    // CORS only for a font the browser asks for as a font: no website can read the canvas's pages or data through the live route.
+    writeFileSync(join(dir, "pages/v2/frames/f.woff2"), "font");
+    writeFileSync(join(dir, "pages/v2/frames/d.json"), "{}");
+    const L = "/local/a/shop-blueprint/live/pages/v2/frames/";
+    const fetchAs = (f: string, dest?: string) => srv.app.inject({ method: "GET", url: L + f, headers: { ...host, ...(dest ? { "sec-fetch-dest": dest } : {}) } });
+    for (const [f, dest] of [["cart.html", "iframe"], ["d.json", "empty"], ["d.json", undefined], ["f.woff2", "empty"], ["f.woff2", undefined]] as const) expect((await fetchAs(f, dest)).headers["access-control-allow-origin"]).toBeUndefined();
+    const font = await fetchAs("f.woff2", "font");
+    expect(font.headers["access-control-allow-origin"]).toBe("*");
+    expect(font.headers.vary).toContain("Sec-Fetch-Dest");
+    expect(ok.headers["content-type"]).toContain("text/html");
+    for (const bad of ["/local/a/shop-blueprint/live/..%2f..%2fpackage.json", "/local/a/shop-blueprint/live/%2e%2e/%2e%2e/package.json", "/local/a/shop-blueprint/live/pages/v2/frames/none.html", "/local/a/other/live/pages/v2/frames/cart.html"]) {
+      const r = await get(bad);
+      expect([r.statusCode, bad]).toEqual([404, bad]);
+    }
+  });
+
   it("a permanent link names its artifact, so a hub with several canvases opens the right one", async () => {
     const r = await get(`/local/a/shop-blueprint/c/${"a".repeat(40)}?page=v1`);
     expect(r.statusCode).toBe(302);
