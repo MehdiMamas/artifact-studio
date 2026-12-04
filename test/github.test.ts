@@ -24,7 +24,7 @@ const people: Record<string, { id: number; login: string; name: string }> = {
 };
 const codes: Record<string, string> = { codeA: "tokA", codeB: "tokB" };
 const repo = { id: 100, full_name: "alice/art", name: "art", owner: { login: "alice" }, private: true, default_branch: "main" };
-const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800, repoReply: null as (() => Response) | null, repoId: 100, bSees: false };
+const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800, repoReply: null as (() => Response) | null, repoId: 100, bSees: false, viewers: new Set<string>() };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 const logLines: string[] = [];
 const fakeFetch: typeof fetch = async (input, init) => {
@@ -43,7 +43,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
   if (u.pathname === "/user") return people[tok] ? json({ ...people[tok], avatar_url: null }) : json({}, 401);
   if (u.pathname === "/user/installations") return json({ installations: tok === "tokA" || (tok === "tokB" && gh.bSees) ? [{ id: 7, account: { login: "alice", type: "User" } }] : [] });
   if (u.pathname === "/user/installations/7/repositories") return json({ repositories: [repo] });
-  if (u.pathname === "/repos/alice/art") return gh.repoReply ? gh.repoReply() : gh.readers.has(tok) ? json({ ...repo, id: gh.repoId }) : json({ message: "Not Found" }, 404);
+  if (u.pathname === "/repos/alice/art") return gh.repoReply ? gh.repoReply() : gh.readers.has(tok) ? json({ ...repo, id: gh.repoId, permissions: gh.viewers.has(tok) ? { pull: true, triage: false, push: false } : { pull: true, triage: true, push: true } }) : json({ message: "Not Found" }, 404);
   if (u.pathname === "/app/installations/7/access_tokens") return json({ token: "inst-token", expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
   return json({}, 404);
 };
@@ -82,6 +82,7 @@ afterEach(() => {
   gh.repoReply = null;
   gh.repoId = 100;
   gh.readers = new Set(["tokA"]);
+  gh.viewers = new Set();
 });
 
 const H = { host: "studio.test" };
@@ -326,6 +327,15 @@ describe("hosted viewer review fixes (PR #31)", () => {
     const ok = await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
     expect(ok.statusCode).toBeLessThan(300);
     expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, body: { frames: [] } })).statusCode).toBe(403);
+  });
+
+  it("a read-only collaborator reads but cannot comment, review or render; a commenter can (#85)", async () => {
+    gh.viewers = new Set(["tokA"]);
+    expect((await send("GET", R, { cookie: A.cookie })).statusCode).toBe(200);
+    const no = await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
+    expect([no.statusCode, no.json<{ error: { code: string } }>().error.code]).toEqual([403, "FORBIDDEN"]);
+    gh.viewers = new Set();
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBeLessThan(300);
   });
 
   it("forwards PATCH on a comment to the repo Studio and records the signed-in user, not a local one (M6)", async () => {

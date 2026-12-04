@@ -1,6 +1,7 @@
 // The GitHub App's side of the conversation: App JWT, installation tokens, the OAuth sign-in, and the read-access question.
 // fetch is injected so tests answer from fixtures and never reach github.com.
 import { createSign } from "node:crypto";
+import { canComment } from "../../core/git/people.ts";
 import type { GithubConfig } from "./config.ts";
 
 export type Fetch = typeof fetch;
@@ -131,5 +132,11 @@ export class GithubClient {
       return false;
     }
     return (await this.ok<{ id: number }>(r)).id === repoId;
+  }
+  /** May this user write comments and reviews here (triage, write, maintain or admin; a read-only collaborator may not)? GitHub reports the user's own role in `permissions`. */
+  async canComment(token: string, fullName: string): Promise<boolean> {
+    const r = await this.call(`/repos/${fullName}`, { token });
+    if (r.status === 404 || r.status === 403) return false;
+    return canComment((await this.ok<{ permissions?: Parameters<typeof canComment>[0] }>(r)).permissions);
   }
 }

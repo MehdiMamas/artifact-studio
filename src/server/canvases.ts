@@ -2,6 +2,8 @@
 // a push watcher sends new commits and their tags to GitHub, and says "queued" (no network, retried) or "rejected" (GitHub refused, never retried).
 import { existsSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { accept, invite, LOGIN, pending, people, REPO, remove, ROLES } from "../core/git/people.ts";
+import type { Role } from "../core/git/people.ts";
 import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, keepReason, listCanvases, localReason, nameOk, fetchCanvas, originOf, push, repoOfUrl, run, syncCanvas, unpushed, whoami } from "../core/git/repo.ts";
 import type { CanvasRepo, Check, PushState, Run, SyncResult } from "../core/git/repo.ts";
 import type { Ctx } from "./compare.ts";
@@ -405,6 +407,41 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
       cache = undefined;
       await c.replan(folder);
       return { folder: name, dir: folder };
+    }),
+  );
+
+  // ---- people (#85): collaborators and invitations of a canvas repository, through the person's own gh login ----
+  const gone = (e: Error): never => {
+    const m = e.message;
+    if (/personal repository|not a collaborator|not a GitHub login|not a canvas repository|role is one of/.test(m)) throw stop("INVALID_ARGUMENT", m.split("\n")[0]!);
+    if (/HTTP 40[13]|Must have admin|Resource not accessible/i.test(m)) throw stop("FORBIDDEN", "GitHub says you need admin rights on this repository.");
+    if (/HTTP 404/i.test(m)) throw stop("NOT_FOUND", "GitHub does not know that repository or person.");
+    throw stop(classify(m) === "offline" ? "GITHUB_UNAVAILABLE" : "INTERNAL", classify(m) === "offline" ? "No network." : "GitHub did not answer.");
+  };
+  const repoProp = { type: "string", pattern: REPO.source } as const;
+  const loginProp = { type: "string", pattern: LOGIN.source } as const;
+  app.get<{ Querystring: { repo: string } }>("/api/people", { schema: { querystring: { type: "object", required: ["repo"], properties: { repo: repoProp } } } }, guard(async (req) => ({ people: await people(req.query.repo, r).catch(gone) })));
+  app.post<{ Body: { repo: string; login: string; role: Role } }>(
+    "/api/people",
+    { schema: { body: { type: "object", required: ["repo", "login", "role"], additionalProperties: false, properties: { repo: repoProp, login: loginProp, role: { enum: [...ROLES] } } } } },
+    guard(async (req) => invite(req.body.repo, req.body.login, req.body.role, r).catch(gone)),
+  );
+  app.post<{ Body: { repo: string; login: string } }>(
+    "/api/people/remove",
+    { schema: { body: { type: "object", required: ["repo", "login"], additionalProperties: false, properties: { repo: repoProp, login: loginProp } } } },
+    guard(async (req) => {
+      await remove(req.body.repo, req.body.login, r).catch(gone);
+      return { ok: true };
+    }),
+  );
+  app.get("/api/invitations", guard(async () => ({ invitations: await pending(r).catch(gone) })));
+  app.post<{ Body: { repo: string } }>(
+    "/api/invitations/accept",
+    { schema: { body: { type: "object", required: ["repo"], additionalProperties: false, properties: { repo: repoProp } } } },
+    guard(async (req) => {
+      await accept(req.body.repo, r).catch(gone);
+      cache = undefined; // the accepted canvas is in the list now; the viewer then opens (clones) it like any other
+      return { ok: true };
     }),
   );
 

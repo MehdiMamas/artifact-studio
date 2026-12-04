@@ -369,6 +369,11 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   const viewerOf = <T>(r: RepoRow, fn: (studio: Studio) => Promise<T>) => (r.state === "ready" && r.installationId !== null ? view.use(r, tokenOf(r), fn) : Promise.resolve(undefined));
   const forward = (req: Req, reply: FastifyReply) =>
     withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo, true), async (s, r) => {
+      // Reading needs read access (checked above); a comment, review or render needs the commenter role (GitHub triage) or more.
+      if (req.method !== "GET") {
+        const token = await userToken(s.user);
+        if (!token || !(await gh.canComment(token, `${r.owner}/${r.name}`))) return err(reply, "FORBIDDEN", "Your role on this project is viewer: you can read it but not comment. Ask the owner for the commenter role.");
+      }
       const hasBody = req.method !== "GET" && req.body !== undefined;
       // A resolved comment records where the work is now: the default branch of the mirror (the repository Studio has no git of its own).
       let body = req.body as { state?: string; sha?: string } | undefined;
