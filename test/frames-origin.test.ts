@@ -68,6 +68,16 @@ describe("a script frame in the viewer's sandbox", () => {
   }, 60_000);
 });
 
+describe("the app already listening", () => {
+  it("still serves /api/local with the frames port", async () => {
+    await srv.app.listen({ host: "127.0.0.1", port: 0 });
+    const a = srv.app.server.address() as { port: number };
+    const l = (await (await fetch(`http://127.0.0.1:${a.port}/api/local`)).json()) as { dir: string; framesPort?: number };
+    expect(l.dir).toBe(dir);
+    expect(l.framesPort).toBeGreaterThan(0);
+  });
+});
+
 describe("frames origin (a second loopback port)", () => {
   it("serves a script frame with its own CSP, sandboxed, and its script file as JavaScript", async () => {
     const r = await fetch(`${base}/pages/p/frames/s.html`);

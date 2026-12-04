@@ -832,6 +832,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   // The path starts with a random token that only /api/local tells the viewer, so a page on another site cannot read artifact files from that port.
   // Hosted mode does not start it: script frames show their PNG there (shortcut: hosted frames.<host> is a later phase).
   const framesToken = randomBytes(16).toString("hex");
+  let framesServer: { close: () => Promise<unknown> } | undefined;
+  app.addHook("onClose", async () => { await framesServer?.close(); }); // registered now: a hook cannot be added once the app listens
   const startFrames = async () => {
     const fs = Fastify({ logger: false });
     const port = () => (fs.server.address() as { port: number }).port;
@@ -859,7 +861,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         .type(type)
         .send(d.body);
     });
-    app.addHook("onClose", async () => { await fs.close(); });
+    framesServer = fs;
     await fs.listen({ host: "127.0.0.1", port: 0 });
     return { framesPort: port(), framesToken };
   };
