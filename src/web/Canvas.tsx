@@ -146,7 +146,7 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
     // A frame shows the smallest stored level at least as wide as it is on screen (no resize on the server, so zooming between two
     // levels asks for nothing). It keeps what it shows until the wanted level has loaded and decoded; a frame that just entered starts
     // from the closest level already loaded, or its thumbnail. Loads go through one queue: 4 at a time, nearest the centre first.
-    const ld = (loader.current ??= new ImageLoader(schedule));
+    const ld = (loader.current ??= new ImageLoader(() => scheduleRef.current()));
     const wanted = new Map<string, number>();
     const used: string[] = [];
     const list = near.map((i) => {
@@ -371,6 +371,8 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
   const schedule = () => {
     if (!raf.current) raf.current = requestAnimationFrame(apply);
   };
+  const scheduleRef = useRef(schedule); // the loader outlives renders: it calls the latest closure (current repo)
+  scheduleRef.current = schedule;
   const zoomAt = (px: number, py: number, k: number) => {
     const v = view.current;
     const z = clamp(v.z * k, minZ(), MAX_ZOOM);

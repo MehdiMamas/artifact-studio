@@ -3,7 +3,7 @@
 import { availableParallelism } from "node:os";
 import { EventEmitter } from "node:events";
 import { monitorEventLoopDelay } from "node:perf_hooks";
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import { createHmac, randomBytes } from "node:crypto";
@@ -750,6 +750,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   const sized = new Map<string, Buffer>();
   const sizedDir = join(cs.dir, "sized"); // the same copies on disk, so a restart or a memory eviction does not resize again (gc drops them after a week)
   const resizeSlot = new Slots(2);
+  let sizedFiles: number | undefined;
   let sizedBytes = 0;
   app.get<{ Params: { repoId: string; hash: string }; Querystring: { size?: keyof typeof SIZES; w?: number } }>(
     "/img/:repoId/:hash",
@@ -805,7 +806,12 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
                 resizeSlot.release();
               }
               mkdirSync(sizedDir, { recursive: true });
-              writeFileSync(file, hit);
+              sizedFiles ??= readdirSync(sizedDir).length;
+              if (sizedFiles < 5000) { // shortcut: a count, not bytes; gc sweeps the folder weekly
+                writeFileSync(`${file}.tmp`, hit); // renamed into place, so a crash never leaves a truncated PNG that is served as cached
+                renameSync(`${file}.tmp`, file);
+                sizedFiles++;
+              }
             }
           }
           if (hit) {
