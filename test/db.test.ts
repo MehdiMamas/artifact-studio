@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -415,6 +415,8 @@ describe("backup", () => {
     const d = tmp();
     const db = openDb(join(d, "studio.db"));
     expect(() => backup(db, join(d, "studio.db"))).toThrow(/live database/);
+    symlinkSync(d, join(d, "link"));
+    expect(() => backup(db, join(d, "link", "studio.db"))).toThrow(/live database/); // the same file through a link
     writeFileSync(join(d, "b.db"), "old");
     expect(() => backup(db, join(d, "no-such-dir", "b.db"))).toThrow();
     backup(db, join(d, "b.db"));
