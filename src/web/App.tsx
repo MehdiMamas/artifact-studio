@@ -403,7 +403,7 @@ export function App({ repo }: { repo?: Local }) {
         )}
         <span className="pick ref" title="Local mode reads the working tree; refs arrive with GitHub mode">Working tree</span>
         {!rv.off && <ReviewChip r={rv.r} onOpen={() => setDlg(true)} />}
-        {health && (health.disk.state === "low" || health.disk.state === "full") && <span className="chip err" role="status" title={health.disk.used === undefined ? undefined : `${Math.round(health.disk.used * 100)}% of the disk is used`}>Storage is nearly full</span>}
+        {health && (health.disk.state === "low" || health.disk.state === "full") && <span className="chip err" role="status" title={health.disk.used === undefined ? undefined : `${Math.round(health.disk.used * 100)}% of the disk is used: frames off screen wait to render`}>Disk {health.disk.used === undefined ? "nearly full" : `${Math.round(health.disk.used * 100)}%`}</span>}
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{all.length} frames</span>
         {snap && <Topics client={client!} artifact={artifact!} onCompare={(a, b) => { enterCompare(a, b); setSelected(null); setCmp(true); }} onHistory={() => setTab("History")} />}
@@ -411,12 +411,14 @@ export function App({ repo }: { repo?: Local }) {
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
         <button className="btn" disabled={!selected} title={selected ? "Play from the selected frame (P)" : "Select a frame to play"} onClick={() => selected && open(selected, "play")}>Play</button>
         {snap && !isAll && !commit && client && (
-          <span className="exp" role="group" aria-label="Export this page">
-            {(["pdf", "zip", "pptx"] as const).map((f) => (
-              <button key={f} className="btn" disabled={!!exporting} aria-busy={exporting === f} title={`Download this page as ${f === "zip" ? "a zip of PNGs" : f.toUpperCase()}. Takes a few seconds.`} onClick={() => void runExport(f)}>
-                {exporting === f ? "Exporting…" : f.toUpperCase()}
-              </button>
-            ))}
+          <span className="exp">
+            {/* One native menu, not three buttons: the bar fits a 1024 px window. */}
+            <select className="pick" aria-label="Export this page" title="Download this page. Takes a few seconds." disabled={!!exporting} aria-busy={!!exporting} value="" onChange={(e) => e.target.value && void runExport(e.target.value as "pdf" | "zip" | "pptx")}>
+              <option value="">{exporting ? "Exporting…" : "Export"}</option>
+              <option value="pdf">PDF</option>
+              <option value="zip">PNG zip</option>
+              <option value="pptx">PowerPoint</option>
+            </select>
             {exportError && <span className="chip err" role="alert" title="Click to dismiss" onClick={() => setExportError(undefined)}>{exportError}</span>}
           </span>
         )}
