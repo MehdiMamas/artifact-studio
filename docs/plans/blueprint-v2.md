@@ -1,6 +1,6 @@
 # Plan: Blueprint v2 — see every screen, play the app, know why
 
-Status: proposed. Nothing gets built until the owner says go.
+Status: **parked** (owner scope call, 2026-12-04). Phases 0 and 1 are merged (#104, #108). Phases 2–7 are parked until the owner reopens this plan.
 Builds on [local-claude-artifacts.md](local-claude-artifacts.md) (#100): the prototype runs as a Studio app.
 Replaces the old blueprint method (the `blueprint` and `studio-blueprint` skills and the `blueprint-check.mjs` gate); see "Kept and dropped".
 
