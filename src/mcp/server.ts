@@ -1,9 +1,9 @@
 // The MCP read tools (contract: docs/blueprint/project/v2-Mcp.dc.html). One studio app serves them, so the viewer, the
 // render queue and the cache are the same ones `studio serve` uses; most tools ask the app's own routes in-process.
 import { randomUUID } from "node:crypto";
-import { readFileSync, statSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { ExportBusy, runExport } from "../core/export/run.ts";
+import { ExportBusy, ExportTooLarge, runExport } from "../core/export/run.ts";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -19,7 +19,7 @@ import type { Plan } from "../core/render/jobs.ts";
 import { blobSha } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
-import { buildApp } from "../server/app.ts";
+import { buildApp, LOCAL_RENDERS } from "../server/app.ts";
 import type { Studio } from "../server/app.ts";
 import type { ErrorCode } from "../server/errors.ts";
 import type { CommitsResponse, CompareFrame, CompareResponse, SnapshotResponse, SourceDiffResponse, TopicsResponse } from "../server/types.ts";
@@ -101,6 +101,20 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
   const { app, db, cs } = studio;
   const origin = opts.origin ?? (() => "http://127.0.0.1:7420");
   const plans = new Map<string, Plan>();
+  // Exports go to one folder per MCP process (mkdtemp makes it 0700) under random names; a file older than an hour is deleted on each call.
+  let exports: string | undefined;
+  const exportDir = () => {
+    exports ??= mkdtempSync(join(tmpdir(), "artifact-studio-exports-"));
+    chmodSync(exports, 0o700);
+    for (const f of readdirSync(exports)) {
+      try {
+        if (Date.now() - statSync(join(exports, f)).mtimeMs > 3600_000) unlinkSync(join(exports, f));
+      } catch {
+        /* gone already */
+      }
+    }
+    return exports;
+  };
 
   const call = async <T>(method: "GET" | "POST" | "PATCH", url: string, query?: Record<string, string>, body?: object): Promise<{ code: number; body: T }> => {
     if (opts.remote) {
@@ -550,18 +564,16 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const s = await side(a);
       const frames = s.page!.frames.length;
       if (!frames) throw new ToolError("INVALID_ARGUMENT", `Page ${s.page!.id} has no frames.`, undefined, { path: ["page"] });
-      let bytes: Buffer;
+      const out = exportDir();
+      let run;
       try {
-        bytes = await runExport({ folder: s.m!.root, artifact: s.m!.art.id, page: s.page!.id, format: a.format, data: opts.data });
+        run = await runExport({ folder: s.m!.root, artifact: s.m!.art.id, page: s.page!.id, format: a.format, data: opts.data, frames, viewer: "mcp", db, maxRenders: LOCAL_RENDERS, dir: out, name: `${randomUUID()}.${a.format}` });
       } catch (e) {
         if (e instanceof ExportBusy) throw new ToolError("RATE_LIMITED", e.message, "Try again in a moment.");
+        if (e instanceof ExportTooLarge) throw new ToolError("TOO_LARGE", e.message);
         throw new ToolError("RENDER_FAILED", e instanceof Error ? e.message : String(e));
       }
-      const out = join(tmpdir(), "artifact-studio-exports");
-      mkdirSync(out, { recursive: true });
-      const path = join(out, `${s.m!.art.id}-${s.page!.id}-${Date.now()}.${a.format}`.replace(/[^\w.-]/g, "_"));
-      writeFileSync(path, bytes);
-      return { data: { path, bytes: bytes.length, frames, format: a.format } };
+      return { data: { path: run.file, bytes: run.bytes, frames, format: a.format } };
     });
 
     return server;

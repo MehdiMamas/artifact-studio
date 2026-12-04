@@ -34,8 +34,16 @@ export const api = (l: Local, commit?: string) => {
   return {
     /** The artifact's API root; the review screens build their own URLs from it. */
     A,
-    /** Download link of one page as pdf, zip or pptx (the working tree only). */
-    exportUrl: (a: string, page: string, format: "pdf" | "zip" | "pptx") => `${A(a)}/pages/${encodeURIComponent(page)}/export?format=${format}`,
+    /** One page as pdf, zip or pptx (the working tree only): the file's bytes and name; an error carries the server's message. */
+    exportPage: async (a: string, page: string, format: "pdf" | "zip" | "pptx") => {
+      const res = await fetch(`${A(a)}/pages/${encodeURIComponent(page)}/export?format=${format}`, { method: "POST", ...(csrf ? { headers: { "x-studio-csrf": csrf } } : {}) });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        throw Object.assign(new Error(body.error?.message ?? `The export failed (${res.status}).`), { status: res.status });
+      }
+      const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `export.${format}`;
+      return { blob: await res.blob(), name };
+    },
     artifacts: () => json<{ artifacts: ArtifactRow[] }>(`${R}/artifacts`),
     snapshot: (a: string, page?: string) => json<SnapshotResponse>(`${A(a)}/snapshot?${new URLSearchParams({ ...(page ? { page } : {}), ...(commit ? { ref: commit } : {}) })}`),
     frame: (a: string, page: string, id: string) => live(() => json<FrameDetail>(`${A(a)}/frames/${encodeURIComponent(id)}?page=${encodeURIComponent(page)}`)),

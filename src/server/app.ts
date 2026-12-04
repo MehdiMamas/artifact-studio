@@ -3,7 +3,7 @@
 import { availableParallelism } from "node:os";
 import { EventEmitter } from "node:events";
 import { monitorEventLoopDelay } from "node:perf_hooks";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
@@ -16,7 +16,8 @@ import { EventLog, toWire } from "./events.ts";
 import { logger, logRequests } from "./log.ts";
 import type { Sink } from "./log.ts";
 import { closePool } from "../core/compare/compare.ts";
-import { ExportBusy, FORMATS, runExport } from "../core/export/run.ts";
+import { ExportBusy, ExportTooLarge, FORMATS, runExport } from "../core/export/run.ts";
+import type { Format } from "../core/export/run.ts";
 import { resolveCommit } from "../core/compare/git.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, registerCompare } from "./compare.ts";
@@ -78,7 +79,7 @@ export interface ServeOptions {
 
 export const REPO_ID = 1;
 export const TREE = "WORKTREE";
-const LOCAL_RENDERS = Math.max(2, Math.floor(availableParallelism() / 2));
+export const LOCAL_RENDERS = Math.max(2, Math.floor(availableParallelism() / 2));
 const SIZES = { thumb: "thumb", "1x": "png1x", "2x": "png" } as const;
 const strip = (h: string | null | undefined) => h?.replace(/^sha256:/, "");
 const kindOf = (src: string) => src.slice(src.lastIndexOf(".") + 1);
@@ -646,8 +647,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     },
   );
 
-  // Download one page as pdf, zip or pptx; the work runs in a child process (#84).
-  app.get<{ Params: { artifact: string; page: string }; Querystring: { format?: string } }>(
+  // Download one page as pdf, zip or pptx; the work runs in a child process (#84). A POST, so the Origin check above covers it and a link on another site cannot start one.
+  app.post<{ Params: { artifact: string; page: string }; Querystring: { format?: string } }>(
     `${A}/pages/:page/export`,
     { schema: { params: params({ artifact: str(), page: str() }), querystring: { type: "object", properties: { format: str(10) } } } },
     async (req, reply) => {
@@ -655,14 +656,25 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const page = m?.pages.find((p) => p.id === req.params.page);
       if (!m || !page) return sendError(reply, "PAGE_NOT_FOUND", "No such artifact or page.");
       const format = req.query.format;
-      if (format !== "pdf" && format !== "zip" && format !== "pptx") return sendError(reply, "INVALID_ARGUMENT", "format must be pdf, zip or pptx.");
+      if (!format || !Object.hasOwn(FORMATS, format)) return sendError(reply, "INVALID_ARGUMENT", "format must be pdf, zip or pptx.");
       if (!page.frames.length) return sendError(reply, "INVALID_ARGUMENT", "This page has no frames.");
+      // Hosted: the signed-in user, set by the hosted app after its access check; local: the one person at this machine.
+      let viewer = "local";
       try {
-        const bytes = await runExport({ folder: m.root, artifact: m.art.id, page: page.id, format, data: opts.data });
+        const u = JSON.parse(String(req.headers["x-studio-user"])) as { githubId?: number };
+        if (u.githubId !== undefined) viewer = `gh:${u.githubId}`;
+      } catch {
+        /* no header: local */
+      }
+      try {
+        const run = await runExport({ folder: m.root, artifact: m.art.id, page: page.id, format: format as Format, data: opts.data, frames: page.frames.length, viewer, db, maxRenders: opts.repo ? MAX_RENDERS : LOCAL_RENDERS });
         const name = `${m.art.id}-${page.id}`.replace(/[^\w.-]/g, "_");
-        return reply.header("content-type", FORMATS[format]).header("content-disposition", `attachment; filename="${name}.${format}"`).send(bytes);
+        const stream = createReadStream(run.file);
+        stream.on("close", run.done);
+        return reply.header("content-type", FORMATS[format as Format]).header("content-length", run.bytes).header("content-disposition", `attachment; filename="${name}.${format}"`).send(stream);
       } catch (e) {
         if (e instanceof ExportBusy) return sendError(reply, "RATE_LIMITED", e.message, { hint: "Try again in a moment." });
+        if (e instanceof ExportTooLarge) return sendError(reply, "TOO_LARGE", e.message);
         return sendError(reply, "INTERNAL", `Export failed: ${e instanceof Error ? e.message : String(e)}`);
       }
     },

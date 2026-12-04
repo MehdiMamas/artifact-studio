@@ -13,6 +13,7 @@ import type { FrameJob, Renderer } from "../render/render.ts";
 import type { ContentStore } from "../store/store.ts";
 
 export type { Format } from "./run.ts";
+import { MAX_BYTES, MAX_FRAMES } from "./run.ts";
 import type { Format } from "./run.ts";
 
 export interface ExportOptions {
@@ -22,6 +23,18 @@ export interface ExportOptions {
   renderer: Renderer;
   /** With a data folder's database and store, frames already rendered there are not rendered again. */
   cache?: { db: DatabaseSync; cs: ContentStore };
+  /** Told about a request the sandbox blocked (an external image, a font from a CDN): the frame exported without it. */
+  onWarn?: (message: string) => void;
+}
+
+/** Throws once the parts collected so far are over MAX_BYTES, so a huge page stops before it fills memory. */
+function budget() {
+  let n = 0;
+  return <T extends { length: number }>(b: T): T => {
+    n += b.length;
+    if (n > MAX_BYTES) throw new Error(`The export is over ${MAX_BYTES / 1024 / 1024} MB; export fewer frames.`);
+    return b;
+  };
 }
 
 /** The frame's 2x PNG: from the content store when its render is cached, else rendered now. */
@@ -38,16 +51,21 @@ async function pngOf(job: FrameJob, o: ExportOptions): Promise<Buffer> {
 
 export async function exportPage(o: ExportOptions): Promise<Buffer> {
   if (!o.jobs.length) throw new Error("the page has no frames to export");
+  if (o.jobs.length > MAX_FRAMES) throw new Error(`This page has ${o.jobs.length} frames; an export takes at most ${MAX_FRAMES}.`);
+  const fit = budget();
   if (o.format === "pdf") {
+    // One PDF per frame, merged: measured at about 22 kB a frame for text pages (fonts are subset per frame), so one document is not worth the sandbox it would cost.
     const out = await PDFDocument.create();
     for (const job of o.jobs) {
-      const one = await PDFDocument.load(await o.renderer.pdfFrame(job));
+      const { pdf, blocked } = await o.renderer.pdfFrame(job);
+      for (const b of blocked) o.onWarn?.(`${job.frame.id}: blocked ${b}`);
+      const one = await PDFDocument.load(fit(pdf));
       out.addPage((await out.copyPages(one, [0]))[0]!);
     }
     return Buffer.from(await out.save());
   }
   const pngs: Buffer[] = [];
-  for (const job of o.jobs) pngs.push(await pngOf(job, o));
+  for (const job of o.jobs) pngs.push(fit(await pngOf(job, o)));
   if (o.format === "zip") {
     const files: Record<string, Uint8Array> = {};
     o.jobs.forEach((j, i) => (files[`${String(i + 1).padStart(2, "0")}-${j.frame.id.replace(/[^\w.-]/g, "_")}.png`] = pngs[i]!));

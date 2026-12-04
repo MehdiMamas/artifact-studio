@@ -328,6 +328,16 @@ describe("hosted viewer review fixes (PR #31)", () => {
     expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, body: { frames: [] } })).statusCode).toBe(403);
   });
 
+  it("export: 404 for a user who cannot read the repo, a signed-out 401, and a zip for the reader with CSRF", async () => {
+    const U = `${R}/shop-blueprint/pages/v2/export?format=zip`;
+    expect((await send("POST", U, { cookie: B.cookie, csrf: B.csrf })).statusCode).toBe(404);
+    expect((await send("POST", U)).statusCode).toBe(401);
+    expect((await send("POST", U, { cookie: A.cookie })).statusCode).toBe(403);
+    const ok = await send("POST", U, { cookie: A.cookie, csrf: A.csrf });
+    expect([ok.statusCode, ok.headers["content-type"]]).toEqual([200, "application/zip"]);
+    expect(String(ok.headers["content-disposition"])).toContain("attachment");
+  }, 120_000);
+
   it("forwards PATCH on a comment to the repo Studio and records the signed-in user, not a local one (M6)", async () => {
     await send("GET", R, { cookie: A.cookie }); // opens the repo Studio, so its database exists
     const db = openDb(join(tmp, "data/view/100/data/studio.db"));

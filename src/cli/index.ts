@@ -204,7 +204,7 @@ if (cmd === "export") {
   const [{ exportPage }, { FORMATS }] = await Promise.all([import("../core/export/export.ts"), import("../core/export/run.ts")]);
   const format = values.format as keyof typeof FORMATS;
   const dir = positionals[0] ?? ".";
-  if (!(format in FORMATS) || !values.page || !values.out || !existsSync(dir)) {
+  if (!Object.hasOwn(FORMATS, format) || !values.page || !values.out || !existsSync(dir)) {
     console.error(`studio: export needs an existing folder, --page, --format pdf|zip|pptx and --out.\n${usage}`);
     process.exit(2);
   }
@@ -223,9 +223,11 @@ if (cmd === "export") {
   }
   const { Renderer } = await import("../core/render/render.ts"); // only export and render load Playwright
   const r = new Renderer();
+  // A server that gives up on this export sends SIGTERM: close Chromium first, so no browser is left behind.
+  process.once("SIGTERM", () => void r.close().finally(() => process.exit(143)));
   const db = values.data && existsSync(join(values.data, "studio.db")) ? openDb(join(values.data, "studio.db")) : undefined;
   try {
-    const bytes = await exportPage({ jobs, format, renderer: r, cache: db && { db, cs: new ContentStore(join(values.data!, "store")) } });
+    const bytes = await exportPage({ jobs, format, renderer: r, cache: db && { db, cs: new ContentStore(join(values.data!, "store")) }, onWarn: (m) => console.error(`studio: warning: ${m}`) });
     writeFileSync(values.out, bytes);
     console.log(`studio: wrote ${values.out} (${jobs.length} frame(s), ${(bytes.length / 1e3).toFixed(0)} kB)`);
   } catch (e) {

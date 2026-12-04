@@ -1,12 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { unzipSync } from "fflate";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { openDb } from "../src/core/db/db.ts";
+import { acquireExport, recover, releaseExport } from "../src/core/db/jobs.ts";
 import { exportPage } from "../src/core/export/export.ts";
-import { ExportBusy, runExport } from "../src/core/export/run.ts";
+import { ExportBusy, ExportTooLarge, MAX_FRAMES, runExport, timeoutFor } from "../src/core/export/run.ts";
 import { writeFixture } from "../src/core/fixture/generate.ts";
 import { renderCached } from "../src/core/render/cache.ts";
 import type { FrameJob } from "../src/core/render/render.ts";
@@ -80,20 +81,67 @@ describe("export a page", () => {
   });
 });
 
+describe("PDF keeps the render sandbox", () => {
+  it("a frame's script does not run and its network request is reported blocked", async () => {
+    const root = join(tmp(), "art");
+    mkdirSync(join(root, "pages", "p"), { recursive: true });
+    writeFileSync(join(root, "pages", "p", "s.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title></head><body><h1 id="h">static</h1><script>document.getElementById("h").textContent="RAN"</script><img src="https://example.invalid/x.png" alt=""></body></html>`);
+    const job: FrameJob = { root, pageId: "p", frame: { id: "s", title: "S", src: "s.html", x: 0, y: 0, w: 300, h: 200 } };
+    const { pdf, blocked } = await r.pdfFrame(job);
+    expect(pdf.length).toBeGreaterThan(100);
+    expect(blocked.join(" ")).toContain("example.invalid");
+    expect(Buffer.from(pdf).toString("latin1")).not.toContain("RAN");
+  }, 60_000);
+});
+
+describe("export slots share the render cap", () => {
+  it("acquireExport stops at the cap, releaseExport frees a slot, recover drops stale ones", () => {
+    const db = openDb(join(tmp(), "s.db"));
+    const a = acquireExport(db, 2);
+    const b = acquireExport(db, 2);
+    expect([typeof a, typeof b]).toEqual(["number", "number"]);
+    expect(acquireExport(db, 2)).toBeUndefined();
+    releaseExport(db, a!);
+    expect(acquireExport(db, 2)).toBeTypeOf("number");
+    recover(db);
+    expect(db.prepare("SELECT count(*) AS n FROM jobs WHERE key LIKE 'export:%'").get()).toEqual({ n: 0 });
+  });
+});
+
 describe("runExport (the child process the server and MCP use)", () => {
-  it("exports a page of a fixture artifact through `studio export`", async () => {
+  const base = (dir: string, over: Record<string, unknown> = {}) => ({ folder: dir, artifact: "fixture-3", page: "p1", format: "zip" as const, data: tmp(), frames: 3, viewer: `v-${Math.random()}`, db: openDb(join(tmp(), "j.db")), maxRenders: 2, ...over });
+
+  it("exports a page of a fixture artifact through `studio export`, and done() removes the temp folder", async () => {
     const dir = join(tmp(), "fx");
     writeFixture(dir, 3);
-    const zip = await runExport({ folder: dir, artifact: "fixture-3", page: "p1", format: "zip", data: tmp() }).catch((e: unknown) => e);
-    if (zip instanceof Error) throw zip;
-    expect(Object.keys(unzipSync(zip))).toHaveLength(3);
+    const run = await runExport(base(dir));
+    expect(Object.keys(unzipSync(new Uint8Array(readFileSync(run.file))))).toHaveLength(3);
+    expect(run.bytes).toBeGreaterThan(0);
+    run.done();
+    expect(existsSync(run.file)).toBe(false);
   }, 120_000);
 
-  it("refuses a third export at once", async () => {
+  it("refuses a page over the frame cap, a second export by the same viewer, and a full server", async () => {
     const dir = join(tmp(), "fx");
     writeFixture(dir, 1);
-    const run = () => runExport({ folder: dir, artifact: "fixture-1", page: "p1", format: "zip", data: tmp() });
-    const all = await Promise.allSettled([run(), run(), run()]);
-    expect(all.filter((x) => x.status === "rejected" && x.reason instanceof ExportBusy)).toHaveLength(1);
+    await expect(runExport(base(dir, { frames: MAX_FRAMES + 1 }))).rejects.toBeInstanceOf(ExportTooLarge);
+    const first = runExport(base(dir, { artifact: "fixture-1", frames: 1, viewer: "same" }));
+    await expect(runExport(base(dir, { artifact: "fixture-1", frames: 1, viewer: "same" }))).rejects.toBeInstanceOf(ExportBusy);
+    (await first).done();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const db = openDb(join(tmp(), "full.db"));
+      expect(acquireExport(db, 1)).toBeTypeOf("number");
+      const p = runExport(base(dir, { db, maxRenders: 1 })).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(0);
+      vi.setSystemTime(Date.now() + 31_000);
+      expect(await p).toBeInstanceOf(ExportBusy);
+    } finally {
+      vi.useRealTimers();
+    }
   }, 120_000);
+
+  it("scales the timeout with the frame count", () => {
+    expect(timeoutFor(100)).toBeGreaterThan(timeoutFor(1));
+  });
 });

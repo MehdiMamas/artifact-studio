@@ -389,21 +389,40 @@ export class Renderer {
     return out;
   }
 
-  /** One frame as a one-page PDF of the frame's size (text stays text), in the same sandbox as the PNG render. */
-  async pdfFrame(job: FrameJob): Promise<Buffer> {
+  /** One frame as a one-page PDF of the frame's size (text stays text), in the same sandbox as the PNG render; `blocked` lists what the sandbox refused. Hangs and crashes are retried once, like renderFrame. */
+  async pdfFrame(job: FrameJob): Promise<{ pdf: Buffer; blocked: string[] }> {
     const { root, frame } = job;
     const srcAbs = resolve(root, "pages", job.pageId, frame.src);
     const srcRel = relative(root, srcAbs).split(sep).join("/");
     if (!realInside(root, srcAbs)) throw new Error(`${frame.id}: the frame source resolves outside the artifact root`);
     const prep = await prepare(job, srcRel, readFileSync(srcAbs));
     if ("code" in prep) throw new Error(`${frame.id}: ${prep.message}`);
+    let last = "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await withTimeout(this.pdfAttempt(job, prep), HARD_KILL_MS, () => new ProcessExit(`PDF took over ${HARD_KILL_MS / 1000} s`));
+      } catch (e) {
+        if (e instanceof SettleTimeout) last = `the page did not settle within ${SETTLE_MS / 1000} s`;
+        else if (e instanceof ProcessExit || (this.browser && !this.browser.isConnected())) {
+          last = `the renderer process exited (${(e as Error).message})`;
+          await this.close();
+        } else throw e;
+      }
+    }
+    throw new Error(`${frame.id}: ${last}; retried once`);
+  }
+
+  private async pdfAttempt(job: FrameJob, prep: Prepared): Promise<{ pdf: Buffer; blocked: string[] }> {
+    const { root, frame } = job;
     const ctx = await (await this.open()).newContext(sandboxContext(frame));
     try {
-      await ctx.route("**/*", (route) => this.serve(route, root, prep, [], [], { done: false }));
+      const requests: Snapshot["requests"] = [];
+      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, [], { done: false }));
       const page = await ctx.newPage();
       await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
       await page.emulateMedia({ media: "screen" });
-      return await page.pdf({ width: `${frame.w}px`, height: `${frame.h}px`, printBackground: true, pageRanges: "1", margin: { top: "0", right: "0", bottom: "0", left: "0" } });
+      const pdf = await page.pdf({ width: `${frame.w}px`, height: `${frame.h}px`, printBackground: true, pageRanges: "1", margin: { top: "0", right: "0", bottom: "0", left: "0" } });
+      return { pdf, blocked: requests.filter((r) => r.status !== "ok").map((r) => `${r.path} (${r.status})`) };
     } finally {
       await ctx.close().catch(() => {});
     }

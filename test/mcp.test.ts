@@ -1,7 +1,7 @@
 // The MCP read tools over an in-memory transport: the contract's shapes and errors, and the SeqAuthor done-check
 // (write, validate, fix, commit, screenshot, diagnostics, edit, commit, compare, link) as a scripted session.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -149,6 +149,7 @@ describe("SeqAuthor: write, check, commit, edit, compare, link", () => {
     const r = (await ok("export_page", { page: "p1", format: "zip" })).structuredContent!;
     expect(r).toMatchObject({ format: "zip", frames: 2 });
     expect(Object.keys(unzipSync(readFileSync(r.path as string)))).toHaveLength(2);
+    expect(statSync(dirname(r.path as string)).mode & 0o777).toBe(0o700);
     expect((await err("export_page", { page: "p9", format: "zip" })).code).toBe("PAGE_NOT_FOUND");
   }, 120_000);
 
