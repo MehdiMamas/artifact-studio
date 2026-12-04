@@ -343,7 +343,7 @@ export function App({ repo }: { repo?: Local }) {
         client={client}
         snap={psnap}
         frame={pframe}
-        live={!commit}
+        live={!commit && !repo}
         tab={tab}
         onTab={setTab}
         reviews={rv.off ? undefined : { bump, onReview: () => setDlg(true), pin: pinAt?.frame === sel.id ? pinAt : null, onPinning: (on) => { setPinning(on ? sel.id : null); if (!on) setPinAt(null); }, onPins: (m) => setPinMarks(isAll ? m.map((x) => ({ ...x, frame: allId(selPage, x.frame) })) : m) }}
