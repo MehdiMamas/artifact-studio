@@ -1,4 +1,4 @@
-// D001-D017 computed in Node from a snapshot (and the PNG for D012). Objective = wrong whatever the intent; heuristic = "check".
+// D001-D016 (D017 fonts, D018 anim times, D019 states) computed in Node from a snapshot (and the PNG for D012). Objective = wrong whatever the intent; heuristic = "check".
 import type { SnapNode, Snapshot } from "./snapshot.ts";
 
 export type Kind = "objective" | "heuristic";
@@ -18,7 +18,7 @@ export interface Diagnostic {
 export const KIND: Record<string, Kind> = {
   D001: "objective", D002: "objective", D003: "objective", D004: "heuristic", D005: "objective", D006: "objective",
   D007: "objective", D008: "objective", D009: "heuristic", D010: "heuristic", D011: "heuristic", D012: "heuristic",
-  D013: "objective", D014: "objective", D015: "heuristic", D016: "objective", D017: "objective", D018: "objective",
+  D013: "objective", D014: "objective", D015: "heuristic", D016: "objective", D017: "objective", D018: "objective", D019: "objective",
 };
 
 export function diag(code: string, frameId: string, message: string, n?: SnapNode, file?: string): Diagnostic {
