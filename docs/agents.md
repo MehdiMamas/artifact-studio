@@ -110,3 +110,13 @@ A page loads `<script type="module" src="/_studio/bridge.js">` and gets `window.
 - Roles: a request from the loopback address with no forwarding headers is `owner`; anything else (tailnet) is `viewer`. A hosted server serves no apps. `apps/<app>/rules.json` (schema `schema/app-rules.v1.json`) sets `{default, collections}` with `read` and `write` each `viewer` or `owner`; default is read `viewer`, write `owner`. `_storage` (shared keys) and `_files` can be named too. An invalid file fails closed (owner only) and `db.rules()` shows the error. Per-viewer `storage` keys need no rule; a viewer is told apart by a random id in an HttpOnly `studio_viewer` cookie on the app origin (set by the server on the first bridge call), so keys are per browser, and each viewer may keep at most 1000 keys and 1 MiB. `db.query` stops after 2 s.
 - MCP tools, acting as the owner and taking `{canvas?, app}`: `db_get`, `db_list`, `db_query`, `db_rules_get`, `db_usage`, `db_whoami`, and, unless the server is read-only, `db_write` (`doc: null` deletes) and `db_str_replace`. A hosted server has none of them.
 
+
+## The wall
+
+A canvas with scenario files in `blueprint/scenarios/*.scenarios.json` (schema `blueprint/schema/scenarios.v1.json`) gets a wall: open `?artifact=<id>&wall=1`, or press Wall in the header (it shows only when the canvas has scenarios). One row per `journey`, one tile per scenario. Studio reads the files from git at the chosen commit, so commit them; the working tree is not read.
+
+- A tile is built when the canvas has an app named `wall` (the Storybook build of `blueprint/`, published with `publish`) whose `index.json` lists the story `<page>--<scenario id>`. Its live render is that story in its own frame on the app origin. Any other scenario is a grey missing tile; it cannot be approved.
+- `GET /api/repos/<owner>/<repo>/artifacts/<id>/wall?ref=<commit or tag>&base=<commit or tag>`: rows, tiles, counts. With `base`, each tile carries `change`: `same`, `changed` (the scenario text or its built state differs), `new`, or `removed` (shown from the base commit, without a render).
+- `POST .../wall/approve {page, scenario, approved, ref?}` saves a tile approval (table `tile_approvals`). It is stale when the tile changes afterwards.
+- A pinned comment on a tile is an ordinary comment (`POST .../comments`) with `page` set to `wall:<page>` and `frame` to the scenario id.
+- Hover on a tile steps through its `steps`; with `prefers-reduced-motion` it does nothing.

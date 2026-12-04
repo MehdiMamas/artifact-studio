@@ -8,6 +8,9 @@ import { FAILED, guard, stop } from "./compare.ts";
 import type { Ctx } from "./compare.ts";
 import { sendError } from "./errors.ts";
 import type { ReviewStatus, ServerEvent } from "./types.ts";
+import { registerWall } from "./wall.ts";
+
+const WALL = "wall:";
 
 type Hashes = (sha: string, artifactId: string, onlyPage?: string) => Promise<{ hashes: Map<string, string | null>; queued: number; pages: string[] }>;
 interface Helpers {
@@ -66,6 +69,8 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
     const r = db.prepare("SELECT id FROM users WHERE githubId = ?").get(who.githubId) as { id: number } | undefined;
     return r?.id ?? Number(db.prepare("INSERT INTO users (githubId, login, name, createdAt) VALUES (?, ?, ?, ?)").run(who.githubId, who.login, who.name, now()).lastInsertRowid);
   };
+
+  const wall = registerWall(c, h, me);
 
   // A review or comment counts for a commit only when it was made on that commit's first-parent line, not on a branch merged into it.
   const lines = new Map<string, Promise<Set<string>>>();
@@ -152,7 +157,7 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
       for (const r of out) {
         if ((state === "open" && r.resolvedAt !== null) || (state === "resolved" && r.resolvedAt === null)) continue;
         now_ ??= await h.hashesAt(at.sha, req.params.artifact).catch(() => undefined);
-        const cur = now_?.hashes.get(`${r.pageId}/${r.frameId}`);
+        const cur = r.pageId.startsWith(WALL) ? await wall.tileHash(req.params.artifact, at.sha, r.pageId.slice(WALL.length), r.frameId) : now_?.hashes.get(`${r.pageId}/${r.frameId}`);
         comments.push({
           id: r.id,
           sha: r.sha,
@@ -191,9 +196,17 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
         const b = r.body;
         if (b.body.length > BODY_MAX) throw stop("TOO_LARGE", `A comment is at most ${BODY_MAX} characters.`);
         if (!c.artifactOf(r.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
-        const at = await h.hashesAt(b.sha, r.params.artifact, b.page);
-        if (!at.hashes.has(`${b.page}/${b.frame}`)) throw stop("FRAME_NOT_FOUND", "No such frame at that commit.");
-        const hash = at.hashes.get(`${b.page}/${b.frame}`) ?? null;
+        // A pinned comment on a wall tile is a comment on page `wall:<page>`, frame `<scenario>`; the tile's hash stands in for the frame hash.
+        let hash: string | null;
+        if (b.page.startsWith(WALL)) {
+          const th = await wall.tileHash(r.params.artifact, b.sha, b.page.slice(WALL.length), b.frame);
+          if (th === undefined) throw stop("FRAME_NOT_FOUND", "No such tile at that commit.");
+          hash = th;
+        } else {
+          const at = await h.hashesAt(b.sha, r.params.artifact, b.page);
+          if (!at.hashes.has(`${b.page}/${b.frame}`)) throw stop("FRAME_NOT_FOUND", "No such frame at that commit.");
+          hash = at.hashes.get(`${b.page}/${b.frame}`) ?? null;
+        }
         if (hash === null) throw stop("RENDER_PENDING", "The frame is still rendering.", { hint: "Try again in a moment." });
         const id = Number(
           db

@@ -39,7 +39,7 @@ function parseFrame(file: string): Map<string, Want> {
   const tables = new Map<string, Want>();
   const boxes = [...html.matchAll(/<b style="font-weight:600">(\w+)<\/b><span[^>]*>(.*?)<\/span>/g)].map((m) => [m[1]!, m[2]!.split("<br>")] as const);
   const extra = [...html.matchAll(/<tr><td>([\w ()0-9]+)<\/td><td><code>(.*?)<\/code>/g)].map((m) => [m[1]!.replace(/\s*\(.*\)/, ""), [m[2]!]] as const);
-  expect(boxes.length).toBe(12);
+  expect(boxes.length).toBe(13);
   expect(extra.map((e) => e[0])).toEqual(["comparisons", "webhook_deliveries", "frame_text", "schema_migrations"]);
   for (const [name, lines] of [...boxes, ...extra]) {
     const t: Want = { cols: new Map(), pk: [], uq: [], fk: [], idx: [], unindexed: [] };
@@ -130,7 +130,7 @@ describe("schema equals the ER frame", () => {
     const file = join(tmp(), "studio.db");
     openDb(file).close();
     const db = openDb(file);
-    expect(db.prepare("SELECT version FROM schema_migrations").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }]);
+    expect(db.prepare("SELECT version FROM schema_migrations").all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }]);
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.close();
