@@ -163,6 +163,34 @@ it("--read-only registers no write tools", async () => {
   }
 });
 
+it("update_frame refuses a dangling link in frames/ and creates nothing outside; a final commit after a wip with no edits tags HEAD", async () => {
+  symlinkSync(join(outside, "pwned.html"), join(art, "pages/p1/frames/h.html"));
+  await ok("create_frame", { page: "p1", id: "h2", source: page("x"), y: 2000 });
+  const pj = join(art, "pages/p1/page.json");
+  const orig = readFileSync(pj, "utf8");
+  const doc = JSON.parse(orig);
+  doc.frames.push({ id: "h", title: "h", src: "frames/h.html", x: 5000, y: 0, w: 100, h: 100 });
+  writeFileSync(pj, JSON.stringify(doc));
+  expect((await bad("update_frame", { page: "p1", frame: "h", source: page("evil") })).code).toBe("INVALID_ARGUMENT");
+  expect(existsSync(join(outside, "pwned.html"))).toBe(false);
+  expect((await bad("create_frame", { page: "p1", id: "h3", file: "h.html", source: page("evil") })).code).toBe("CONFLICT");
+  expect(existsSync(join(outside, "pwned.html"))).toBe(false);
+  writeFileSync(pj, orig);
+  rmSync(join(art, "pages/p1/frames/h.html"));
+  // a rejected source on a new page leaves no folders behind
+  expect((await bad("create_frame", { page: "fresh", id: "e", source: page('<script src="https://example.invalid/x.js"></script>') })).code).toBe("INVALID_ARGUMENT");
+  expect(existsSync(join(art, "pages/fresh"))).toBe(false);
+  // wip, then the final version with no edits in between
+  await ok("commit_version", { version: 3, summary: "work" });
+  const f = await ok("commit_version", { version: 3, wip: false, summary: "done" });
+  expect(f.tag).toBe("shop/v3");
+  expect(git("rev-parse", "shop/v3")).toBe(git("rev-parse", "HEAD"));
+});
+
+it("a hosted server must be read-only", async () => {
+  await expect(createStudioMcp({ dir: art, data: join(tmp, "data4"), hosted: true })).rejects.toThrow(/read-only/);
+});
+
 it("adds and resolves a review comment", async () => {
   expect((await bad("add_review_comment", { page: "p1", frame: "home", body: "" })).code).toBe("INVALID_ARGUMENT");
   let r: R = {};

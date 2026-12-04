@@ -93,9 +93,12 @@ export interface McpOptions {
   remote?: string;
   /** No write tools are registered (create_frame, update_frame, commit_version, add_review_comment, resolve_review_comment). */
   readOnly?: boolean;
+  /** Built for the hosted endpoint: refused unless readOnly is set. */
+  hosted?: boolean;
 }
 
 export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => McpServer; studio: Studio; close: () => Promise<void> }> {
+  if (opts.hosted && !opts.readOnly) throw new Error("A hosted MCP server must run read-only: the write tools commit to a local working tree.");
   const dir = resolve(opts.dir);
   const repo = basename(dir);
   const studio = await buildApp({ dir, data: opts.data, webDir: opts.webDir, renderer: opts.renderer, worker: !opts.remote });

@@ -59,6 +59,8 @@ Or `gemini mcp add studio -- npx --yes github:MehdiMamas/artifact-studio mcp /pa
 
 **Windows:** a client that starts the command without a shell cannot run `npx` (a `.cmd` file); use `"command": "cmd"` with `"args": ["/c", "npx", "--yes", ...]` (Codex: `command = "cmd"`, `args = ["/c", "npx", ...]`; Claude Code: `claude mcp add --transport stdio studio -- cmd /c npx --yes ...`).
 
+`prepare` skips the build when `CI` is set, so in CI run `npm run build` first or use the npm package.
+
 **Read-only:** the write tools (create_frame, update_frame, commit_version, add_review_comment, resolve_review_comment) are on by default. Add `--read-only` after the path, or set `STUDIO_MCP_READ_ONLY=1`, to register only the read tools.
 
 Sources (read 2026-12-03): [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) (redirected from developers.openai.com/codex/mcp), [Gemini CLI MCP](https://geminicli.com/docs/tools/mcp-server/), Cursor `mcp.json` format (cursor.com/docs/mcp now redirects to docs.grok.com/build/agents-window/mcp, which documents the same `.cursor/mcp.json`).
