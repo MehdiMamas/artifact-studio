@@ -1,51 +1,41 @@
 # Claude artifacts vs Artifact Studio: the gap
 
-Checked 2026-12-03. Claude artifacts: the Artifact tool spec in this session, plus its live type list (7 types). Studio: this repo at `83eefec`.
+Checked 2026-12-04, after the Phase 0 spike ([results](spike/phase0/README.md)). Studio v0.2.0. Plan: [local-claude-artifacts](plans/local-claude-artifacts.md).
 
-✅ = has it · ⚠️ = partly · ❌ = missing
+Status: **have** = works today · **build** = to build · **reuse** = use an existing library. "Seen" = observed in the spike.
 
-| Capability | Claude artifact | Studio | Gap |
-|---|---|---|---|
-| **Making content** | | | |
-| Ready-made types (Slides, Docs, Sheets, Data dashboard, Design, Design System, Whiteboard) | ✅ 7 types | ❌ frames only (HTML/SVG/PlantUML) | **big** |
-| Design systems (tokens, components, default per user) | ✅ | ⚠️ font kit coming (#80), no tokens/components | big |
-| Edit in the page (Docs, Sheets, Whiteboard: live cursors, co-editing) | ✅ | ❌ read-only viewer; edits are git commits | **big** |
-| **Running the page** | | | |
-| JavaScript in the page | ✅ | ❌ `script-src 'none'` on purpose | by design |
-| Animation | ✅ (live page) | ⚠️ coming (#81): play + snapshot times | closing |
-| Hover/focus states | ✅ (live page) | ⚠️ coming (#82): forced-state captures | closing |
-| Runtime capabilities: live data, ask Claude, storage, uploads, downloads, camera/mic/location, viewer identity | ✅ `window.claude.*` | ❌ | big (needs JS) |
-| Database per page (ArtifactData) | ✅ | ❌ | big (needs JS) |
-| **Exporting** | | | |
-| Export to .pptx / PDF / .docx / .xlsx / Markdown / Google Docs | ✅ per type | ❌ PNG per frame only | **medium** |
-| **Sharing** | | | |
-| Share link / publish to web | ✅ | ⚠️ Studio link on your machine/tailnet; Docker self-host with GitHub sign-in | medium |
-| Shared-with-me list, edit access for others | ✅ | ⚠️ GitHub repo access decides it | small |
-| Pin to sidebar, gallery cards | ✅ | ⚠️ canvas list, no pins | small |
-| Upload assets (images, fonts, video) | ✅ asset store, up to 15 MB | ✅ files in the git repo | — |
-| **Studio's lead (Claude artifacts don't have these)** | | | |
-| Versions | ⚠️ publish history | ✅ git commits + tags per version | Studio ahead |
-| Compare two versions (pixel + source diff, frame classes) | ❌ | ✅ `compare_commits`, compare view | Studio ahead |
-| Review comments pinned to a frame, stale when it changes, approve/request changes | ⚠️ comments, no pinning or approval | ✅ | Studio ahead |
-| Validation + render diagnostics (V/D codes) | ❌ | ✅ | Studio ahead |
-| Inspect elements (DOM path, style, a11y, source line) | ❌ | ✅ `inspect_elements` | Studio ahead |
-| Many-frame canvas, zoom, arrows between frames | ⚠️ Design/Whiteboard types | ✅ | Studio ahead |
-| Runs offline, nothing uploaded | ❌ cloud only | ✅ | Studio ahead |
-| Costs | your Claude plan | free, your machine | — |
+| Capability (parity map) | Studio today | Status |
+|---|---|---|
+| Publish one HTML page | `create_frame` + `commit_version` work; seen. Needs a title parameter and a link that works before push (NOT_PUSHED) | build (frames have it) |
+| Multi-file sites, images | Not through MCP. Seen: Claude inlined everything, Codex hand-edited files | **build** (apps kind, `list_files`, `read_file`) |
+| JavaScript in the page | Shipped (#94), sandboxed iframe, but `scripts: true` is not settable by any MCP write tool (V012 seen) | have, expose in MCP |
+| Edit by replacement with `base_version` | `update_frame` only, no conflict check | build |
+| Read, list, get | have | have |
+| Versions and history | git commits and tags, seen | have |
+| Comments: read, reply, resolve | pinned review comments, resolve | have, reply is small |
+| Sharing | owner on loopback; users by GitHub invite (#88); public = ask first | have / build |
+| Exports | PDF and other exports (#90) | have / reuse |
+| Per-app database, rules, profiles | none | build |
+| Data kept between visits | none | build |
+| Uploads and downloads from the page | none | build |
+| Ask Claude from the page | none | build |
+| Connectors from the page | none | build |
+| Viewer identity | GitHub sign-in or owner | have |
+| Types (slides, doc, sheet, dashboard, whiteboard, design system) | none | reuse + build |
+| Assets | files in the repo; shared kit (#50) | build |
+| Pin, watch | none | build (small) |
+| Delete | none via MCP | build (small) |
+| Icon and favicon | none | build (small) |
+| Desktop install | none | reuse (PWA) |
+| Live co-editing | none | reuse (Yjs, last) |
+| Runtime contract version | none | build |
+| Guide for agents | MCP sent no instructions to the agent (seen) | build (one SKILL.md) |
+| MCP for every agent | shipped (#89). Seen: Claude and Codex connect; Codex headless needs approval mode set. Gemini and Cursor not tested | have, harden |
 
-## The gap, in one line each
+## Where Studio leads
 
-1. **No ready-made types.** Studio has no slides, docs, sheets, dashboard or whiteboard; everything is a hand-built frame.
-2. **No interactivity.** No JS, so no live data, forms, storage or ask-Claude. This is deliberate (safe, deterministic renders). #81 and #82 cover animation and states without JS.
-3. **No in-page editing or co-editing.** Every change is a git commit.
-4. **No document exports.** Only PNGs, no .pptx, PDF or .docx.
-5. **No design-system type.** Only the coming font kit.
+Pixel and source compare, pinned review comments with approve/request changes, validation codes, inspect, offline use.
 
-Studio leads on versioned review: diffs, pinned review comments, validation, inspect, offline.
+## What artifact-server showed (reference, not a dependency)
 
-## Worth closing (cheapest first)
-
-- **PDF export** of a page or canvas. Playwright `page.pdf()` is already installed, so no new dependency.
-- **Design tokens.** Grow the #80 font kit into a shared `tokens.css` (colours, spacing).
-- **Slides mode.** Page through frames full-screen in the viewer; export to PDF with the item above.
-- **Not worth chasing:** in-page JS, the runtime capabilities, and co-editing. They break the no-JS, git-is-truth design. Use a Claude artifact for those and keep Studio for review.
+Multi-file publish in 15 to 40 s via its CLI; MCP carries metadata only. No runtime, so the build rows above are needed either way. Decision: extend Studio (see the Phase 0 README).
