@@ -50,7 +50,7 @@ export async function gitRoot(dir: string): Promise<string | undefined> {
     if (!top) return undefined;
     for (let p = resolve(dir), up = dirname(p); ; p = up, up = dirname(p)) {
       try {
-        if (realpathSync(p) === top) return p;
+        if (realpathSync(p) === resolve(top)) return p; // git prints C:/x on Windows; resolve gives the native C:\x that realpathSync returns
       } catch {
         break;
       }
