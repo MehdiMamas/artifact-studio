@@ -1,6 +1,6 @@
 // The MCP write tools (#86): happy path, path escapes, bad input, and a stdio client (how Codex, Gemini CLI and Cursor connect) listing the tools.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -100,6 +100,67 @@ it("commits wip, then the final version with a tag; refuses a repeat", async () 
   expect(git("rev-parse", "shop/v1")).toBe(f.sha);
   await ok("update_frame", { page: "p1", frame: "cart", title: "Cart 3" });
   expect((await bad("commit_version", { version: 1, wip: false, summary: "dup" })).code).toBe("CONFLICT"); // tag exists
+});
+
+it("commit_version stages only frame files: an unrelated untracked file stays out, a pre-staged file is refused", async () => {
+  writeFileSync(join(art, "notes.txt"), "scratch");
+  writeFileSync(join(repo, "README.md"), "outside the artifact");
+  await ok("update_frame", { page: "p1", frame: "cart", title: "Cart 4" });
+  const w = await ok("commit_version", { version: 2, summary: "only frames" });
+  expect(git("show", "--name-only", "--format=", w.sha as string)).toBe("design/pages/p1/page.json");
+  expect(git("status", "--porcelain", "-uall")).toContain("?? design/notes.txt");
+  git("add", "design/notes.txt");
+  await ok("update_frame", { page: "p1", frame: "cart", title: "Cart 5" });
+  const r = await bad("commit_version", { version: 2, summary: "staged" });
+  expect(r.code).toBe("CONFLICT");
+  expect(git("log", "-1", "--format=%s")).toBe("shop v2 wip: only frames");
+  git("restore", "--staged", "design/notes.txt");
+});
+
+it("update_frame refuses a src that is not frames/<file>", async () => {
+  const pj = join(art, "pages/p1/page.json");
+  const orig = readFileSync(pj, "utf8");
+  const doc = JSON.parse(orig);
+  doc.frames.find((f: { id: string }) => f.id === "cart").src = "../page.json";
+  writeFileSync(pj, JSON.stringify(doc));
+  expect((await bad("update_frame", { page: "p1", frame: "cart", source: "{}" })).code).toBe("INVALID_ARGUMENT");
+  expect(JSON.parse(readFileSync(pj, "utf8")).frames).toHaveLength(2); // page.json was not overwritten
+  writeFileSync(pj, orig);
+});
+
+it("create_frame never overwrites a file, refuses a bad source before writing, and checks the shape of page.json", async () => {
+  mkdirSync(join(art, "pages/p1/frames"), { recursive: true });
+  writeFileSync(join(art, "pages/p1/frames/old.html"), "keep me");
+  expect((await bad("create_frame", { page: "p1", id: "fresh", file: "old.html", source: page("x") })).code).toBe("CONFLICT");
+  expect(readFileSync(join(art, "pages/p1/frames/old.html"), "utf8")).toBe("keep me");
+  const e = await bad("create_frame", { page: "p1", id: "evil", source: page('<script src="https://example.invalid/x.js"></script>') });
+  expect(e.code).toBe("INVALID_ARGUMENT");
+  expect(existsSync(join(art, "pages/p1/frames/evil.html"))).toBe(false);
+  expect(readdirSync(join(art, "pages/p1/frames")).filter((f) => f.startsWith(".check"))).toEqual([]);
+  const pj = join(art, "pages/p1/page.json");
+  const orig = readFileSync(pj, "utf8");
+  for (const broken of [{ id: "p1", frames: "no" }, { id: "p1", frames: [{ id: "a", x: "0", w: 1 }] }]) {
+    writeFileSync(pj, JSON.stringify(broken));
+    expect((await bad("create_frame", { page: "p1", id: "z", source: page("x") })).code).toBe("MANIFEST_INVALID");
+    expect((await bad("update_frame", { page: "p1", frame: "a", title: "t" })).code).toBe("MANIFEST_INVALID");
+  }
+  writeFileSync(pj, orig);
+});
+
+it("--read-only registers no write tools", async () => {
+  const ro = await createStudioMcp({ dir: art, data: join(tmp, "data3"), readOnly: true });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await ro.make().connect(a);
+  const c = new Client({ name: "ro", version: "1" });
+  await c.connect(b);
+  try {
+    const names = (await c.listTools()).tools.map((x) => x.name);
+    expect(names).toContain("list_frames");
+    for (const w of ["create_frame", "update_frame", "commit_version", "add_review_comment", "resolve_review_comment"]) expect(names).not.toContain(w);
+  } finally {
+    await c.close();
+    await ro.close();
+  }
 });
 
 it("adds and resolves a review comment", async () => {

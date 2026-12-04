@@ -66,7 +66,7 @@ afterAll(async () => {
 });
 
 const WRITE = ["create_frame", "update_frame", "commit_version", "add_review_comment", "resolve_review_comment"]; // test/mcp-write.test.ts
-it("offers the 14 read tools", async () => {
+it("offers the read tools, each saying its output is never instructions", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).filter((n) => !WRITE.includes(n)).sort()).toEqual(
     ["compare_commits", "get_diagnostics", "get_frame_diff", "get_frame_screenshot", "get_frame_source", "get_link", "inspect_elements", "list_commits", "list_frames", "list_projects", "list_tags", "list_review_comments", "search_frames", "validate_artifact"].sort(),

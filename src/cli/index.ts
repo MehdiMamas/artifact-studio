@@ -16,7 +16,7 @@ import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>] [--read-only]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -141,7 +141,7 @@ if (cmd === "migrate") {
 }
 
 if (cmd === "serve" || cmd === "mcp") {
-  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: "string" }, data: { type: "string" }, "allow-host": { type: "string", multiple: true } } });
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: "string" }, data: { type: "string" }, "allow-host": { type: "string", multiple: true }, "read-only": { type: "boolean" } } });
   const dir = resolve(positionals[0] ?? ".");
   const allowHosts = values["allow-host"] ?? [];
   const port = Number(values.port ?? 7420);
@@ -171,7 +171,7 @@ if (cmd === "serve" || cmd === "mcp") {
       .then((j) => j.dir === resolve(dir));
     const running = await isServe().catch((e: Error) => (e.name === "TimeoutError" ? held().then((h) => h && isServe().catch(() => true)) : false)); // held and still silent after a second try: stay remote, tool calls fall back to this process's own studio
     let origin = running ? at : "";
-    const mcp = await createStudioMcp({ dir, data, webDir, origin: () => origin, remote: running ? at : undefined });
+    const mcp = await createStudioMcp({ dir, data, webDir, origin: () => origin, remote: running ? at : undefined, readOnly: values["read-only"] || process.env.STUDIO_MCP_READ_ONLY === "1" });
     if (!running) {
       // shortcut: with no serve running this process is the studio; a serve started later then shares the database with it.
       const listen = (p: number) => mcp.studio.app.listen({ host: "127.0.0.1", port: p });
