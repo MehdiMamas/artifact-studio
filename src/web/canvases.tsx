@@ -92,7 +92,7 @@ function Row({ c, me, onOpen, onRelink, onSync, onPin, onPeople, busy, syncing }
 }
 
 /** Apps published into your canvases (#100): each opens on its own origin in a new tab. Nothing shows when there are none. */
-function Apps() {
+export function Apps() {
   const [apps, setApps] = useState<AppRow[]>([]);
   useEffect(() => void json<{ apps: AppRow[] }>("/api/apps").then((r) => setApps(r.apps), () => {}), []);
   if (!apps.length) return null;
