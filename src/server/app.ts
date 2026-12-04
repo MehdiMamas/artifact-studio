@@ -9,15 +9,16 @@ import { createGunzip } from "node:zlib";
 import fastifyStatic from "@fastify/static";
 import { subscribe as watchDir } from "@parcel/watcher";
 import Fastify from "fastify";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { diskState, diskUsed } from "./disk.ts";
 import { handleError, newRequestId, sendError } from "./errors.ts";
+import type { ErrorCode } from "./errors.ts";
 import { EventLog, toWire } from "./events.ts";
 import { logger, logRequests } from "./log.ts";
 import type { Sink } from "./log.ts";
 import { closePool } from "../core/compare/compare.ts";
-import { ExportBusy, ExportTooLarge, FORMATS, runExport } from "../core/export/run.ts";
-import type { Format } from "../core/export/run.ts";
+import { ExportAborted, ExportBusy, ExportTooLarge, FORMATS, runExport } from "../core/export/run.ts";
+import type { ExportRun, Format } from "../core/export/run.ts";
 import { resolveCommit } from "../core/compare/git.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, registerCompare } from "./compare.ts";
@@ -103,8 +104,19 @@ interface Row {
   rstate: string | null;
 }
 
+export type ExportResult = { run: ExportRun; format: Format; name: string } | { error: [ErrorCode, string, string?] };
+/** Streams a finished export to the client (the file is never held in memory) and removes it once sent or the client is gone. */
+export function sendExport(reply: FastifyReply, r: ExportResult) {
+  if ("error" in r) return sendError(reply, r.error[0], r.error[1], r.error[2] ? { hint: r.error[2] } : {});
+  const stream = createReadStream(r.run.file);
+  stream.on("close", r.run.done);
+  return reply.header("content-type", FORMATS[r.format]).header("content-length", r.run.bytes).header("content-disposition", `attachment; filename="${r.name}.${r.format}"`).send(stream);
+}
+
 export interface Studio {
   app: FastifyInstance;
+  /** Starts an export of one page for `viewer`; see sendExport. */
+  exportFile: (artifact: string, page: string, format: string | undefined, viewer: string, signal?: AbortSignal) => Promise<ExportResult>;
   close: () => Promise<void>;
   db: ReturnType<typeof openDb>;
   cs: ContentStore;
@@ -626,10 +638,10 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     `${A}/pages/:page/links`,
     { schema: { params: params({ artifact: str(), page: str() }), querystring: query } },
     async (req, reply) => {
+      if (atCommit(req.query.ref)) return { links: [] }; // a commit has no stored snapshots: no arrows there
       const m = artifactOf(req.params.artifact);
       const page = m?.pages.find((p) => p.id === req.params.page);
       if (!m || !page) return sendError(reply, "PAGE_NOT_FOUND", "No such artifact or page.");
-      if (atCommit(req.query.ref)) return { links: [] }; // a commit has no stored snapshots: no arrows there
       const jobs = plan().jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
       const state = renderState(page.id, jobs);
       const reads: { h: string; id: string }[] = [];
@@ -647,17 +659,29 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     },
   );
 
+  /** Starts an export of one page (the same for the local route and the hosted one, which calls it after its access check). `signal` aborts it when the client goes away. */
+  const exportFile = async (artifact: string, pageId: string, format: string | undefined, viewer: string, signal?: AbortSignal): Promise<ExportResult> => {
+    const m = artifactOf(artifact);
+    const page = m?.pages.find((p) => p.id === pageId);
+    if (!m || !page) return { error: ["PAGE_NOT_FOUND", "No such artifact or page."] };
+    if (!format || !Object.hasOwn(FORMATS, format)) return { error: ["INVALID_ARGUMENT", "format must be pdf, zip or pptx."] };
+    if (!page.frames.length) return { error: ["INVALID_ARGUMENT", "This page has no frames."] };
+    try {
+      const run = await runExport({ folder: m.root, artifact: m.art.id, page: page.id, format: format as Format, data: opts.data, frames: page.frames.length, viewer, db, maxRenders: opts.repo ? MAX_RENDERS : LOCAL_RENDERS, signal });
+      return { run, format: format as Format, name: `${m.art.id}-${page.id}`.replace(/[^\w.-]/g, "_") };
+    } catch (e) {
+      if (e instanceof ExportAborted) return { error: ["INTERNAL", e.message] };
+      if (e instanceof ExportBusy) return { error: ["RATE_LIMITED", e.message, "Try again in a moment."] };
+      if (e instanceof ExportTooLarge) return { error: ["TOO_LARGE", e.message] };
+      return { error: ["INTERNAL", `Export failed: ${e instanceof Error ? e.message : String(e)}`] };
+    }
+  };
+
   // Download one page as pdf, zip or pptx; the work runs in a child process (#84). A POST, so the Origin check above covers it and a link on another site cannot start one.
   app.post<{ Params: { artifact: string; page: string }; Querystring: { format?: string } }>(
     `${A}/pages/:page/export`,
     { schema: { params: params({ artifact: str(), page: str() }), querystring: { type: "object", properties: { format: str(10) } } } },
     async (req, reply) => {
-      const m = artifactOf(req.params.artifact);
-      const page = m?.pages.find((p) => p.id === req.params.page);
-      if (!m || !page) return sendError(reply, "PAGE_NOT_FOUND", "No such artifact or page.");
-      const format = req.query.format;
-      if (!format || !Object.hasOwn(FORMATS, format)) return sendError(reply, "INVALID_ARGUMENT", "format must be pdf, zip or pptx.");
-      if (!page.frames.length) return sendError(reply, "INVALID_ARGUMENT", "This page has no frames.");
       // Hosted: the signed-in user, set by the hosted app after its access check; local: the one person at this machine.
       let viewer = "local";
       try {
@@ -666,17 +690,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       } catch {
         /* no header: local */
       }
-      try {
-        const run = await runExport({ folder: m.root, artifact: m.art.id, page: page.id, format: format as Format, data: opts.data, frames: page.frames.length, viewer, db, maxRenders: opts.repo ? MAX_RENDERS : LOCAL_RENDERS });
-        const name = `${m.art.id}-${page.id}`.replace(/[^\w.-]/g, "_");
-        const stream = createReadStream(run.file);
-        stream.on("close", run.done);
-        return reply.header("content-type", FORMATS[format as Format]).header("content-length", run.bytes).header("content-disposition", `attachment; filename="${name}.${format}"`).send(stream);
-      } catch (e) {
-        if (e instanceof ExportBusy) return sendError(reply, "RATE_LIMITED", e.message, { hint: "Try again in a moment." });
-        if (e instanceof ExportTooLarge) return sendError(reply, "TOO_LARGE", e.message);
-        return sendError(reply, "INTERNAL", `Export failed: ${e instanceof Error ? e.message : String(e)}`);
-      }
+      const ctl = new AbortController();
+      reply.raw.on("close", () => !reply.raw.writableFinished && ctl.abort()); // the client went away: stop the export
+      return sendExport(reply, await exportFile(req.params.artifact, req.params.page, req.query.format, viewer, ctl.signal));
     },
   );
 
@@ -786,7 +802,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
 
   // Liveness for a monitor and the storage state the viewer's notice reads.
   app.get("/healthz", async () => {
-    const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
+    const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ? AND key NOT LIKE 'export:%'").get(state) as { n: number }).n;
     const used = disk();
     return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: { used, state: diskState(used) }, ...(planner.errors().length ? { planErrors: planner.errors() } : {}), loop: { p50: ms(loopDelay.percentile(50)), p99: ms(loopDelay.percentile(99)), max: ms(loopDelay.max) } } satisfies Health;
   });
@@ -867,7 +883,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   };
   if (opts.background) void planner.ready().then(() => { if (!closed) (emit({ type: "reset" }), void prerender()); });
   else await prerender();
-  return { app, close: () => app.close(), db, cs, plan, replan: async (artifactId) => {
+  return { app, exportFile, close: () => app.close(), db, cs, plan, replan: async (artifactId) => {
     // The author just wrote files and asks at once, before the watcher's 150 ms: a one-repository folder is planned again (one canvas); in a hub only the canvas asked for, or new folders.
     const root = artifactId === undefined ? undefined : planner.planOf(artifactId).manifests.find((m) => m.art.id === artifactId)?.root;
     if (isHub && root) planner.invalidate(root);

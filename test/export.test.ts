@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { openDb } from "../src/core/db/db.ts";
 import { acquireExport, recover, releaseExport } from "../src/core/db/jobs.ts";
 import { exportPage } from "../src/core/export/export.ts";
-import { ExportBusy, ExportTooLarge, MAX_FRAMES, runExport, timeoutFor } from "../src/core/export/run.ts";
+import { ExportAborted, ExportBusy, ExportHung, ExportTooLarge, MAX_FRAMES, runExport, timeoutFor } from "../src/core/export/run.ts";
 import { writeFixture } from "../src/core/fixture/generate.ts";
 import { renderCached } from "../src/core/render/cache.ts";
 import type { FrameJob } from "../src/core/render/render.ts";
@@ -139,6 +139,37 @@ describe("runExport (the child process the server and MCP use)", () => {
     } finally {
       vi.useRealTimers();
     }
+  }, 120_000);
+
+  it("a result over the byte cap is refused and its file removed", async () => {
+    const dir = join(tmp(), "fx");
+    writeFixture(dir, 1);
+    const out = tmp();
+    await expect(runExport(base(dir, { artifact: "fixture-1", frames: 1, maxBytes: 1, dir: out, name: "big.zip" }))).rejects.toBeInstanceOf(ExportTooLarge);
+    expect(existsSync(join(out, "big.zip"))).toBe(false);
+  }, 120_000);
+
+  it("a hung child is killed (ExportHung) and its slot and viewer lock are freed", async () => {
+    const dir = join(tmp(), "fx");
+    writeFixture(dir, 1);
+    const db = openDb(join(tmp(), "h.db"));
+    const o = { artifact: "fixture-1", frames: 1, viewer: "hang", db };
+    await expect(runExport(base(dir, { ...o, timeoutMs: 1 }))).rejects.toBeInstanceOf(ExportHung);
+    expect(db.prepare("SELECT count(*) AS n FROM jobs WHERE key LIKE 'export:%'").get()).toEqual({ n: 0 });
+    (await runExport(base(dir, o))).done(); // the same viewer can export again
+  }, 120_000);
+
+  it("a client abort kills the child and frees the slot and the viewer lock", async () => {
+    const dir = join(tmp(), "fx");
+    writeFixture(dir, 1);
+    const db = openDb(join(tmp(), "a.db"));
+    const o = { artifact: "fixture-1", frames: 1, viewer: "gone", db };
+    const ctl = new AbortController();
+    const p = runExport(base(dir, { ...o, signal: ctl.signal }));
+    setTimeout(() => ctl.abort(), 200);
+    await expect(p).rejects.toBeInstanceOf(ExportAborted);
+    expect(db.prepare("SELECT count(*) AS n FROM jobs WHERE key LIKE 'export:%'").get()).toEqual({ n: 0 });
+    (await runExport(base(dir, o))).done();
   }, 120_000);
 
   it("scales the timeout with the frame count", () => {

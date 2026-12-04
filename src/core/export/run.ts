@@ -26,6 +26,7 @@ const busyViewers = new Set<string>();
 export class ExportBusy extends Error {}
 export class ExportTooLarge extends Error {}
 export class ExportHung extends Error {}
+export class ExportAborted extends Error {}
 
 export interface ExportRun {
   file: string;
@@ -39,16 +40,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /**
  * `folder` holds the artifact (artifact.json); `db` is the render queue's database, whose cap the export shares (a slot is one render).
  * `viewer` is whoever asked: one export at a time each. `dir`: write the file there (it must exist) instead of a fresh temp folder.
+ * `signal`: when it aborts (the client went away) the child's process group is killed and this rejects with ExportAborted, freeing the slot and the viewer lock.
  * Rejects with ExportBusy, ExportTooLarge or ExportHung (the child ran past its time and its whole process group was killed).
  */
-export async function runExport(a: { folder: string; artifact: string; page: string; format: Format; data: string; frames: number; viewer: string; db: DatabaseSync; maxRenders: number; dir?: string; name?: string }): Promise<ExportRun> {
+export async function runExport(a: { folder: string; artifact: string; page: string; format: Format; data: string; frames: number; viewer: string; db: DatabaseSync; maxRenders: number; dir?: string; name?: string; signal?: AbortSignal; maxBytes?: number; timeoutMs?: number }): Promise<ExportRun> {
   if (a.frames > MAX_FRAMES) throw new ExportTooLarge(`This page has ${a.frames} frames; an export takes at most ${MAX_FRAMES}.`);
   if (busyViewers.has(a.viewer)) throw new ExportBusy("You already have an export running; wait for it to finish.");
   busyViewers.add(a.viewer);
   let slot: number | undefined;
   let tmp: string | undefined;
   try {
-    for (const end = Date.now() + SLOT_WAIT_MS; (slot = acquireExport(a.db, a.maxRenders)) === undefined; await sleep(250)) if (Date.now() > end) throw new ExportBusy("The server is busy rendering; try again in a moment.");
+    for (const end = Date.now() + SLOT_WAIT_MS; (slot = acquireExport(a.db, a.maxRenders)) === undefined; await sleep(250)) {
+      if (a.signal?.aborted) throw new ExportAborted("The request was cancelled.");
+      if (Date.now() > end) throw new ExportBusy("The server is busy rendering; try again in a moment.");
+    }
+    if (a.signal?.aborted) throw new ExportAborted("The request was cancelled.");
     tmp = a.dir ? undefined : mkdtempSync(join(tmpdir(), "studio-export-")); // mkdtemp makes it 0700
     const out = join(a.dir ?? tmp!, a.name ?? `export.${a.format}`);
     await new Promise<void>((ok, err) => {
@@ -66,7 +72,14 @@ export async function runExport(a: { folder: string; artifact: string; page: str
         }
       };
       let hung = false;
-      const limit = timeoutFor(a.frames);
+      let aborted = false;
+      const onAbort = () => {
+        aborted = true;
+        killGroup("SIGTERM");
+        setTimeout(() => killGroup("SIGKILL"), 5_000).unref();
+      };
+      a.signal?.addEventListener("abort", onAbort, { once: true });
+      const limit = a.timeoutMs ?? timeoutFor(a.frames); // timeoutMs and maxBytes are test seams
       const t = setTimeout(() => {
         hung = true;
         killGroup("SIGTERM"); // the child closes Chromium on SIGTERM
@@ -75,15 +88,18 @@ export async function runExport(a: { folder: string; artifact: string; page: str
       child.on("error", (e) => (clearTimeout(t), err(e)));
       child.on("close", (code) => {
         clearTimeout(t);
+        a.signal?.removeEventListener("abort", onAbort);
         killGroup("SIGKILL"); // anything the child left behind
-        if (hung) err(new ExportHung(`The export hung and was stopped after ${Math.round(limit / 1000)} s.`));
+        if (aborted) err(new ExportAborted("The request was cancelled."));
+        else if (hung) err(new ExportHung(`The export hung and was stopped after ${Math.round(limit / 1000)} s.`));
         else if (code === 0) ok();
         else err(new Error(tail.trim().split("\n").pop() || `the export exited with code ${code}`));
       });
     });
     const bytes = statSync(out).size;
-    if (bytes > MAX_BYTES) rmSync(out, { force: true });
-    if (bytes > MAX_BYTES) throw new ExportTooLarge(`The export is ${(bytes / 1e6).toFixed(0)} MB; the limit is ${MAX_BYTES / 1024 / 1024} MB.`);
+    const cap = a.maxBytes ?? MAX_BYTES;
+    if (bytes > cap) rmSync(out, { force: true });
+    if (bytes > cap) throw new ExportTooLarge(`The export is ${(bytes / 1e6).toFixed(0)} MB; the limit is ${(cap / 1024 / 1024).toFixed(0)} MB.`);
     const dirToRemove = tmp;
     return { file: out, bytes, done: () => dirToRemove && rmSync(dirToRemove, { recursive: true, force: true }) };
   } catch (e) {

@@ -18,7 +18,7 @@ import type { Fetch } from "./client.ts";
 import type { GithubConfig } from "./config.ts";
 import { csrfOf, open, random, same, seal, sha256 } from "./tokens.ts";
 import { viewers } from "./viewer.ts";
-import { TREE } from "../app.ts";
+import { TREE, sendExport } from "../app.ts";
 import type { Studio } from "../app.ts";
 import { diskState, diskUsed } from "../disk.ts";
 import { handleError, newRequestId, sendError } from "../errors.ts";
@@ -381,6 +381,15 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       for (const h of ["content-type", "content-disposition", "server-timing"]) if (res.headers[h]) reply.header(h, res.headers[h] as string);
       return reply.header("Cache-Control", "private, no-cache").code(res.statusCode).send(res.rawPayload);
     });
+  // Export streams from a file: after the access check, the repo's Studio makes the file and the outer app sends it (forward() would buffer it).
+  app.post<{ Params: { owner: string; repo: string; artifact: string; page: string }; Querystring: { format?: string } }>("/api/repos/:owner/:repo/artifacts/:artifact/pages/:page/export", (req, reply) =>
+    withRepo(req, reply, () => byName(req.params.owner, req.params.repo, true), async (s, r) => {
+      const ctl = new AbortController();
+      reply.raw.on("close", () => !reply.raw.writableFinished && ctl.abort());
+      const res = await viewerOf(r, (studio) => studio.exportFile(req.params.artifact, req.params.page, req.query.format, `gh:${s.user.githubId}`, ctl.signal));
+      if (!res) return err(reply, "REPO_SYNCING", "This project is still being copied from GitHub.");
+      return sendExport(reply, res).header("Cache-Control", "private, no-cache");
+    }));
   for (const method of ["GET", "POST"] as const) for (const path of ["/api/repos/:owner/:repo/artifacts", "/api/repos/:owner/:repo/artifacts/*"]) app.route({ method, url: path, handler: forward });
   // Resolving or reopening a comment is a PATCH on the repository's own comment path.
   app.route({ method: "PATCH", url: "/api/repos/:owner/:repo/comments/:id", handler: forward });
@@ -525,7 +534,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   });
 
   app.get("/healthz", async (req) => {
-    const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
+    const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ? AND key NOT LIKE 'export:%'").get(state) as { n: number }).n;
     const used = disk();
     return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: sessionOf(req) ? { used, state: diskState(used) } : { state: diskState(used) } } satisfies Health;
   });
