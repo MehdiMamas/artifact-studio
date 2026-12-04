@@ -1,0 +1,11 @@
+@startuml
+title Save a todo, server fails
+actor User
+participant "Web app" as SPA [[#why-spa]]
+participant "API" as API [[#why-api]]
+User -> SPA : types "Walk the dog", presses Add
+SPA -> API : POST /api/todos
+API --> SPA : 500
+note right of SPA : [[#tile-save-fails tile: Save fails]]
+SPA -> User : "Could not save. Try again." (todo not added)
+@enduml

@@ -1,0 +1,13 @@
+C4Container
+  title Todos: containers (C4 level 2)
+  Person(user, "User", "Keeps a todo list", $link="#why-user")
+  System_Boundary(app, "Todos") {
+    Container(spa, "Web app", "React + Vite", "Shows the list; handles loading, empty, error, offline", $link="#why-spa")
+    Container(api, "API", "Node http", "GET and POST /api/todos; validates the title", $link="#why-api")
+    ContainerDb(db, "Store", "SQLite file", "Todos", $link="#why-db")
+  }
+  System_Ext(mail, "Email service", "Sends a daily digest", $link="#why-mail")
+  Rel(user, spa, "Uses", "HTTPS")
+  Rel(spa, api, "Loads and saves", "JSON over fetch")
+  Rel(api, db, "Reads and writes", "SQL")
+  Rel(api, mail, "Sends digest", "SMTP")
