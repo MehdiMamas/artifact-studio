@@ -24,7 +24,7 @@ select.pick { appearance: auto; }
 .top > .crumb { flex: 0 1 auto; }
 .top > select.pick, .top .crumb select { flex: 0 1 auto; min-width: 110px; max-width: 200px; }
 .top .btn, .top .pick { white-space: nowrap; }
-@media (max-width: 1180px) { .top .count, .top .pick.ref, .top .btn[aria-label="Keyboard shortcuts"] { display: none; } }
+@media (max-width: 1180px) { .top .count, .top .btn[aria-label="Keyboard shortcuts"] { display: none; } }
 .chip { display: inline-block; font: 500 12px/16px var(--font-mono); padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
 .chip.busy { background: var(--accent-bg); color: var(--accent); }
 .chip.ok { background: var(--ok-bg); color: var(--ok); }

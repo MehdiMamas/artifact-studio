@@ -57,7 +57,7 @@ export const api = (l: Local, commit?: string) => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(frames ? { page, frames } : { page, priority: "all" }),
       }),
-    commits: (a: string, o: { ref?: string; all?: boolean } = {}) => json<CommitsResponse>(`${A(a)}/commits?${new URLSearchParams({ limit: "50", ...(o.ref ? { ref: o.ref } : {}), ...(o.all ? { all: "true" } : {}) })}`),
+    commits: (a: string, o: { ref?: string; all?: boolean; light?: boolean } = {}) => json<CommitsResponse>(`${A(a)}/commits?${new URLSearchParams({ limit: "50", ...(o.ref ? { ref: o.ref } : {}), ...(o.all ? { all: "true" } : {}), ...(o.light ? { light: "true" } : {}) })}`),
     topics: (a: string) => json<TopicsResponse>(`${A(a)}/topics`),
     branches: (a: string) => json<BranchesResponse>(`${A(a)}/branches`),
     compare: (a: string, base: string, head: string, page: string) => json<CompareResponse>(`${A(a)}/compare?${new URLSearchParams({ base, head, page })}`),

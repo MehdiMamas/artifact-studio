@@ -290,12 +290,12 @@ export function registerCompare(c: Ctx) {
 
   const ref = { type: "string", pattern: REF.source, maxLength: 100 };
 
-  app.get<{ Params: { artifact: string }; Querystring: { limit?: number; ref?: string; all?: boolean; page?: string } }>(
+  app.get<{ Params: { artifact: string }; Querystring: { limit?: number; ref?: string; all?: boolean; page?: string; light?: boolean } }>(
     `${A}/commits`,
     {
       schema: {
         params: c.params({ artifact: c.str() }),
-        querystring: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 200 }, ref, all: { type: "boolean" }, page: c.str() } },
+        querystring: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 200 }, ref, all: { type: "boolean" }, page: c.str(), light: { type: "boolean" } } },
       },
     },
     guard(async (req) => {
@@ -306,7 +306,7 @@ export function registerCompare(c: Ctx) {
       const rel = fwd(relative(g, m.root));
       const { limit = 50, ref: at = "HEAD", all = false } = req.query;
       const list = await commitsFor(g, rel, limit, at, all);
-      const tags = await tagsOf(g, m.art.id, all ? undefined : at); // only tags on this history
+      const tags = await tagsOf(g, m.art.id, all ? undefined : at, ""); // release and topic tags, only those on this history
       const line = all ? new Set((await commitsFor(g, rel, limit, at)).map((x) => x.sha)) : undefined;
       const pageId = req.query.page ?? m.art.pages[0] ?? "";
       const engine = await c.engine();
@@ -327,6 +327,11 @@ export function registerCompare(c: Ctx) {
       list.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
       // shortcut: every listed commit is checked out and planned once (both cached by tree) to count its frames and check its manifest; with long histories, do it per visible row.
       for (const x of list) {
+        // light: a picker needs only sha, subject and tags; skip the checkout and plan (frames 0, changed unknown).
+        if (req.query.light) {
+          out.push({ ...infoOf(x), ...(tagged.has(x.sha) ? { tags: tagged.get(x.sha) } : {}), parents: x.parents, author: x.author, frames: 0, changed: null, ...(line && !line.has(x.sha) ? { side: true } : {}) });
+          continue;
+        }
         const b = await build({ info: infoOf(x), commit: x }, m.art.id, rel);
         const prev = x.parents[0] ? await treeAt(g, x.parents[0], rel) : undefined;
         const hit = b && prev ? (cached.get(c.repoId, pageId, prev, b.tree, engine) as { result: string } | undefined) : undefined;

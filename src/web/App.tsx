@@ -1,13 +1,14 @@
 import type { LinkRow } from "../core/render/links.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Snapshot } from "../core/render/snapshot.ts";
-import type { ArtifactRow, FrameDetail, FrameRow, Health, RenderInfo, SearchResponse, SnapshotResponse } from "../server/types.ts";
+import type { ArtifactRow, CommitsResponse, FrameDetail, FrameRow, Health, RenderInfo, SearchResponse, SnapshotResponse } from "../server/types.ts";
 import { api, getLocal, json, keepPrev, mergeRenders } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
 import { MyCanvases } from "./canvases.tsx";
 import { Timeline } from "./history.tsx";
+import type { Client } from "./history.tsx";
 import { Topics } from "./topics.tsx";
 import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview, type PinMark } from "./reviews.tsx";
 import { AnimPlayer, isLoopback, ScriptPlayer } from "./anim.tsx";
@@ -403,7 +404,7 @@ export function App({ repo }: { repo?: Local }) {
             {art.pages.filter((p) => !commit || snap.artifact.pages.includes(p.id)).map((p) => <option key={p.id} value={p.id}>Page: {p.title}</option>)}
           </select>
         )}
-        <span className="pick ref" title="Local mode reads the working tree; refs arrive with GitHub mode">Working tree</span>
+        {snap && client && <VersionPick client={client} artifact={snap.artifact.id} page={snap.page.id} at={commit ? snap.commit.sha : undefined} />}
         {!rv.off && <ReviewChip r={rv.r} onOpen={() => setDlg(true)} />}
         {health && (health.disk.state === "low" || health.disk.state === "full") && <span className="chip err" role="status" title={health.disk.used === undefined ? undefined : `${Math.round(health.disk.used * 100)}% of the disk is used: frames off screen wait to render`}>Disk {health.disk.used === undefined ? "nearly full" : `${Math.round(health.disk.used * 100)}%`}</span>}
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
@@ -697,5 +698,40 @@ function Projects({ local, artifacts }: { local?: Local; artifacts?: ArtifactRow
         </ul>
       )}
     </main>
+  );
+}
+
+/** Which version of the canvas to view: the working tree, a tag, or any recent commit. Picking one reloads the viewer at `?commit=`. */
+function VersionPick({ client, artifact, page, at }: { client: Client; artifact: string; page: string; at?: string }) {
+  const [rows, setRows] = useState<CommitsResponse["commits"]>();
+  useEffect(() => {
+    let live = true;
+    client.commits(artifact, { light: true }).then((r) => live && setRows(r.commits), () => live && setRows([]));
+    return () => { live = false; };
+  }, [client, artifact]);
+  const go = (sha: string) => {
+    const q = new URLSearchParams({ artifact, page });
+    if (sha) q.set("commit", sha);
+    location.assign(`/?${q}`);
+  };
+  // Release tags (`<project>/vN`), not topic tags.
+  const rel = (c: CommitsResponse["commits"][number]) => (c.tags ?? []).filter((t) => !t.includes("/topic/"));
+  const tagged = (rows ?? []).filter((c) => rel(c).length);
+  const label = (c: CommitsResponse["commits"][number]) => `${c.short} · ${c.subject.length > 48 ? `${c.subject.slice(0, 47)}…` : c.subject}`;
+  return (
+    <select className="pick ver" aria-label="Version" title="View the canvas at a tag or commit" value={at ?? ""} onChange={(e) => go(e.target.value)}>
+      <option value="">Working tree</option>
+      {at && !rows?.some((c) => c.sha === at) && <option value={at}>{at.slice(0, 7)}</option>}
+      {tagged.length > 0 && (
+        <optgroup label="Tags">
+          {tagged.map((c) => <option key={`t${c.sha}`} value={c.sha}>{rel(c).join(", ")}</option>)}
+        </optgroup>
+      )}
+      {rows && rows.length > 0 && (
+        <optgroup label="Commits">
+          {rows.map((c) => <option key={c.sha} value={c.sha}>{label(c)}</option>)}
+        </optgroup>
+      )}
+    </select>
   );
 }
