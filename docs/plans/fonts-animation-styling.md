@@ -4,9 +4,9 @@ Three gaps found while building the ACES canvas. Each part is one issue and one 
 
 | Part | Issue | Status |
 |---|---|---|
-| 1. Fonts: no silent fallback | [#80](https://github.com/MehdiMamas/artifact-studio/issues/80) | building |
+| 1. Fonts: no silent fallback | [#80](https://github.com/MehdiMamas/artifact-studio/issues/80) | merged ([#87](https://github.com/MehdiMamas/artifact-studio/pull/87)) |
 | 2. Animation | [#81](https://github.com/MehdiMamas/artifact-studio/issues/81) | merged ([#91](https://github.com/MehdiMamas/artifact-studio/pull/91)) |
-| 3. Advanced styling + states | [#82](https://github.com/MehdiMamas/artifact-studio/issues/82) | building (reuses part 2 variants) |
+| 3. Advanced styling + states | [#82](https://github.com/MehdiMamas/artifact-studio/issues/82) | merged ([#93](https://github.com/MehdiMamas/artifact-studio/pull/93)) |
 
 Checked this session on Playwright 1.65.1 / Chromium 159 with page JS off:
 - `font-family:’Barlow Semi Condensed’` keeps the curly quotes as part of the name, so the browser silently uses Barlow.
