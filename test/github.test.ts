@@ -24,7 +24,7 @@ const people: Record<string, { id: number; login: string; name: string }> = {
 };
 const codes: Record<string, string> = { codeA: "tokA", codeB: "tokB" };
 const repo = { id: 100, full_name: "alice/art", name: "art", owner: { login: "alice" }, private: true, default_branch: "main" };
-const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800, repoReply: null as (() => Response) | null, repoId: 100, bSees: false };
+const gh = { readers: new Set(["tokA"]), down: false, refreshed: 0, accessTokenExpiresIn: 28800, repoReply: null as (() => Response) | null, repoId: 100, bSees: false, viewers: new Set<string>(), roleDown: false, roleCalls: 0 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 const logLines: string[] = [];
 const fakeFetch: typeof fetch = async (input, init) => {
@@ -44,6 +44,12 @@ const fakeFetch: typeof fetch = async (input, init) => {
   if (u.pathname === "/user/installations") return json({ installations: tok === "tokA" || (tok === "tokB" && gh.bSees) ? [{ id: 7, account: { login: "alice", type: "User" } }] : [] });
   if (u.pathname === "/user/installations/7/repositories") return json({ repositories: [repo] });
   if (u.pathname === "/repos/alice/art") return gh.repoReply ? gh.repoReply() : gh.readers.has(tok) ? json({ ...repo, id: gh.repoId }) : json({ message: "Not Found" }, 404);
+  const who = /^\/repos\/alice\/art\/collaborators\/([^/]+)\/permission$/.exec(u.pathname)?.[1];
+  if (who) {
+    gh.roleCalls++;
+    if (gh.roleDown) return json({ message: "Resource not accessible by integration" }, 403);
+    return json({ permission: "read", user: { login: who, permissions: gh.viewers.has(who) ? { pull: true, triage: false, push: false } : { pull: true, triage: true, push: true } } });
+  }
   if (u.pathname === "/app/installations/7/access_tokens") return json({ token: "inst-token", expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
   return json({}, 404);
 };
@@ -82,6 +88,9 @@ afterEach(() => {
   gh.repoReply = null;
   gh.repoId = 100;
   gh.readers = new Set(["tokA"]);
+  gh.viewers = new Set();
+  gh.roleDown = false;
+  gh.roleCalls = 0;
 });
 
 const H = { host: "studio.test" };
@@ -337,6 +346,51 @@ describe("hosted viewer review fixes (PR #31)", () => {
     expect([ok.statusCode, ok.headers["content-type"]]).toEqual([200, "application/zip"]);
     expect(String(ok.headers["content-disposition"])).toContain("attachment");
   }, 120_000);
+
+  it("a read-only collaborator reads but cannot comment, review or render; a commenter can (#85)", async () => {
+    srv.roles.clear();
+    gh.viewers = new Set(["alice"]);
+    expect((await send("GET", R, { cookie: A.cookie })).statusCode).toBe(200);
+    const no = await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
+    expect([no.statusCode, no.json<{ error: { code: string } }>().error.code]).toEqual([403, "FORBIDDEN"]);
+    const calls = gh.roleCalls;
+    await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
+    expect(gh.roleCalls).toBe(calls); // cached for a minute
+    srv.roles.clear();
+  });
+
+  it("refuses the write with 503 and Retry-After when GitHub cannot say and nothing is known (fail closed)", async () => {
+    srv.roles.clear();
+    gh.roleDown = true;
+    const no = await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
+    expect([no.statusCode, no.json<{ error: { code: string } }>().error.code, no.headers["retry-after"]]).toEqual([503, "GITHUB_UNAVAILABLE", "10"]);
+    expect(logLines.some((l) => /role check failed/.test(JSON.stringify(l)))).toBe(true);
+    const calls = gh.roleCalls;
+    await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
+    expect(gh.roleCalls).toBe(calls); // the failure is cached for 10 s
+    expect((await send("GET", R, { cookie: A.cookie })).statusCode).toBe(200); // reads stay open
+    srv.roles.clear();
+  });
+
+  it("keeps the last answer for 10 minutes when GitHub then fails (stale-if-error), not longer", async () => {
+    srv.roles.clear();
+    gh.viewers = new Set(["alice"]);
+    gh.roleDown = false;
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBe(403);
+    gh.roleDown = true;
+    for (const e of srv.roles.values()) (e.until = 0, e.at -= 120_000); // 2 minutes old: stale but inside the grace
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBe(403); // the old answer (viewer), not open
+    gh.viewers = new Set();
+    gh.roleDown = false;
+    srv.roles.clear();
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBeLessThan(300);
+    gh.roleDown = true;
+    for (const e of srv.roles.values()) (e.until = 0, e.at -= 120_000);
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBeLessThan(300); // allowed within 10 min
+    for (const e of srv.roles.values()) (e.until = 0, e.at -= 600_000);
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBe(503); // too old
+    srv.roles.clear();
+  });
 
   it("forwards PATCH on a comment to the repo Studio and records the signed-in user, not a local one (M6)", async () => {
     await send("GET", R, { cookie: A.cookie }); // opens the repo Studio, so its database exists

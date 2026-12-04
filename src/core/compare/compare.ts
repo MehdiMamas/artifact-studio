@@ -21,6 +21,8 @@ export interface SideFrame {
   h: number;
   status: "ok" | "failed" | "queued";
   png?: string;
+  /** Animation variants ("t=300", "motion=reduce", later "state=hover:.btn"): key -> PNG hash without "sha256:". */
+  variants?: Record<string, string>;
   key?: string;
   reason?: string;
 }
@@ -44,9 +46,13 @@ export interface FrameResult {
   a?: Box & { png?: string };
   b?: Box & { png?: string };
   pixels?: Pixels;
+  /** Variants that differ between the sides (or exist on one side only), with their changed pixels when both have one. */
+  variants?: Record<string, { a?: string; b?: string; pixels?: Pixels }>;
 }
 
 const box = (f: SideFrame) => ({ x: f.x, y: f.y, w: f.w, h: f.h, png: f.png });
+/** Variant keys whose hash differs between two sides (a key on one side only counts). */
+const variantDiff = (a?: SideFrame, b?: SideFrame) => [...new Set([...Object.keys(a?.variants ?? {}), ...Object.keys(b?.variants ?? {})])].filter((k) => a?.variants?.[k] !== b?.variants?.[k]);
 const same = (a: SideFrame, b: SideFrame) => a.title === b.title && a.section === b.section && a.state === b.state && a.note === b.note;
 
 /** The first matching class wins: failed, added, removed, resized, modified, moved, source-only, unchanged. A frame is pending while a side it needs is not rendered. */
@@ -56,12 +62,12 @@ export function classify(a: SideFrame | undefined, b: SideFrame | undefined): Cl
   if (!b) return "removed";
   if (a.w !== b.w || a.h !== b.h) return "resized";
   if (a.status === "queued" || b.status === "queued") return "pending";
-  if (a.png !== b.png) return "modified"; // equality is by hash, never by a tolerance: a different PNG is a change even when no pixel differs
+  if (a.png !== b.png || variantDiff(a, b).length) return "modified"; // equality is by hash, never by a tolerance: a different PNG is a change even when no pixel differs
   if (a.x !== b.x || a.y !== b.y) return "moved";
   return a.key !== b.key || !same(a, b) ? "source-only" : "unchanged";
 }
 
-export const needsPixels = (a?: SideFrame, b?: SideFrame) => !!a && !!b && a.status === "ok" && b.status === "ok" && a.w === b.w && a.h === b.h && !!a.png && !!b.png && a.png !== b.png;
+export const needsPixels = (a?: SideFrame, b?: SideFrame) => !!a && !!b && a.status === "ok" && b.status === "ok" && a.w === b.w && a.h === b.h && !!a.png && !!b.png && (a.png !== b.png || variantDiff(a, b).length > 0);
 
 const GAP = 16;
 const MAX_REGIONS = 20;
@@ -205,13 +211,23 @@ export async function compare(base: SideFrame[], head: SideFrame[], png: (hash: 
   const frames: FrameResult[] = [];
   // Pixel diffs go to the worker pool; results are read back in frame order.
   const diffs = new Map<string, Pixels>();
+  const vdiffs = new Map<string, NonNullable<FrameResult["variants"]>>();
   const todo = ids.filter((id) => needsPixels(as.get(id), bs.get(id)));
   await Promise.all(
     Array.from({ length: Math.min(2 * poolSize(), todo.length) }, async () => { // twice the pool, so a worker never waits for the next pair's PNGs to be read
       for (let id = todo.pop(); id !== undefined; id = todo.pop()) {
         const [a, b] = [as.get(id)!, bs.get(id)!];
-        const [pa, pb] = [png(a.png!), png(b.png!)];
-        if (pa && pb) diffs.set(id, await statsOf(a.png!, b.png!, pa, pb, a.w, a.h));
+        if (a.png !== b.png) {
+          const [pa, pb] = [png(a.png!), png(b.png!)];
+          if (pa && pb) diffs.set(id, await statsOf(a.png!, b.png!, pa, pb, a.w, a.h));
+        }
+        const v: NonNullable<FrameResult["variants"]> = {};
+        for (const k of variantDiff(a, b)) {
+          const [ha, hb] = [a.variants?.[k], b.variants?.[k]];
+          const [pa, pb] = [ha && png(ha), hb && png(hb)];
+          v[k] = { ...(ha ? { a: ha } : {}), ...(hb ? { b: hb } : {}), ...(pa && pb ? { pixels: await statsOf(ha!, hb!, pa, pb, a.w, a.h) } : {}) };
+        }
+        if (Object.keys(v).length) vdiffs.set(id, v);
       }
     }),
   );
@@ -220,7 +236,7 @@ export async function compare(base: SideFrame[], head: SideFrame[], png: (hash: 
     const b = bs.get(id);
     const pixels = diffs.get(id);
     const cls = classify(a, b);
-    frames.push({ id, title: (b ?? a)!.title, class: cls, moved: !!a && !!b && (a.x !== b.x || a.y !== b.y), a: a && box(a), b: b && box(b), ...(cls === "modified" && pixels ? { pixels } : {}) });
+    frames.push({ id, title: (b ?? a)!.title, class: cls, moved: !!a && !!b && (a.x !== b.x || a.y !== b.y), a: a && box(a), b: b && box(b), ...(cls === "modified" && pixels ? { pixels } : {}), ...(cls === "modified" && vdiffs.has(id) ? { variants: vdiffs.get(id) } : {}) });
   }
   const summary: Record<string, number> = { added: 0, removed: 0, modified: 0, resized: 0, moved: 0, sourceOnly: 0, failed: 0, unchanged: 0 };
   for (const f of frames) if (f.class !== "pending") summary[f.class === "source-only" ? "sourceOnly" : f.class]!++;

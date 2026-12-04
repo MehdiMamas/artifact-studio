@@ -10,6 +10,7 @@ import { MyCanvases } from "./canvases.tsx";
 import { Timeline } from "./history.tsx";
 import { Topics } from "./topics.tsx";
 import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview, type PinMark } from "./reviews.tsx";
+import { AnimPlayer } from "./anim.tsx";
 import { Boundary, ElementRows, Hl, KeyMap, Preview, SourceTab } from "./inspect.tsx";
 import { ALL, allId, combine, splitId, type Band } from "./stack.ts";
 
@@ -361,6 +362,7 @@ export function App({ repo }: { repo?: Local }) {
         client={client}
         snap={psnap}
         frame={pframe}
+        live={!commit && !repo}
         tab={tab}
         onTab={setTab}
         reviews={rv.off ? undefined : { bump, onReview: () => setDlg(true), pin: pinAt?.frame === sel.id ? pinAt : null, onPinning: (on) => { setPinning(on ? sel.id : null); if (!on) setPinAt(null); }, onPins: (m) => setPinMarks(isAll ? m.map((x) => ({ ...x, frame: allId(selPage, x.frame) })) : m) }}
@@ -613,9 +615,11 @@ interface PanelProps {
   onSource: (file: string, line?: number) => void;
   onPreview: () => void;
   onCompare: (a: string, b: string) => void;
+  /** The working tree is shown (not a commit): Play can run its files. */
+  live: boolean;
 }
 
-function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, onSource, onPreview, onCompare }: PanelProps) {
+function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, onSource, onPreview, onCompare, live }: PanelProps) {
   const [detail, setDetail] = useState<FrameDetail>();
   useEffect(() => {
     client.frame(snap.artifact.id, snap.page.id, frame.id).then(setDetail).catch(() => setDetail(undefined));
@@ -641,6 +645,7 @@ function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, o
               <div className="kv"><span>Title</span><span>{frame.title}</span></div>
               <div className="kv"><span>Id</span><span className="mono">{frame.id}</span></div>
               <div className="kv"><span>Size</span><span>{frame.w} × {frame.h}</span></div>
+              <AnimPlayer key={frame.id} repoId={snap.repo.id} artifact={snap.artifact.id} page={snap.page.id} frame={frame} live={live} />
               <div className="kv"><span>Source</span><span><button className="lnk mono" onClick={() => onSource(`pages/${snap.page.id}/${frame.src}`)}>pages/{snap.page.id}/{frame.src}</button></span></div>
               <div className="kv"><span>Section</span><span>{section}</span></div>
               <div className="kv"><span>Last changed</span><span>{detail?.lastChanged ? detail.lastChanged.slice(0, 10) : "…"}</span></div>

@@ -16,7 +16,7 @@ import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio export <path> --page <id> --format pdf|zip|pptx --out <file> [--artifact <id>] [--data <dir>]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio export <path> --page <id> --format pdf|zip|pptx --out <file> [--artifact <id>] [--data <dir>]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio invite <owner/name-canvas> <login> [--role viewer|commenter|editor] [--force] [--remove]\n       studio people <owner/name-canvas>\n       studio join <owner/name-canvas> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -114,6 +114,36 @@ if (cmd === "new") {
   } catch (e) {
     console.error(`studio: ${(e as Error).message.split("\n")[0]}`);
     process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (cmd === "invite" || cmd === "people" || cmd === "join") {
+  // Invitations (#85): the canvas repository's GitHub collaborators, through the gh login already on this machine.
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { role: { type: "string" }, remove: { type: "boolean" }, force: { type: "boolean" }, hub: { type: "string" } } });
+  const P = await import("../core/git/people.ts");
+  const [repo, login] = cmd === "join" ? [positionals[0], ""] : [positionals[0], positionals[1]];
+  const role = values.role as import("../core/git/people.ts").Role | undefined;
+  try {
+    if (!repo || (cmd === "invite" && !login)) throw new Error(`usage: ${cmd === "invite" ? "studio invite <owner/name-canvas> <login> [--role viewer|commenter|editor] [--force] [--remove]" : cmd === "people" ? "studio people <owner/name-canvas>" : "studio join <owner/name-canvas> [--hub <dir>]"}`);
+    if (cmd === "people") {
+      const list = await P.people(repo);
+      for (const p of list.people) console.log(`${p.login}\t${p.role}${p.pending ? "\t(invited, not accepted)" : ""}`);
+      if (list.invitesNote) console.log(`(${list.invitesNote})`);
+      const mine = await P.pending();
+      if (mine.length) console.log(`\nwaiting for you:\n${mine.map((i) => `${i.repo}\t${i.role}\tfrom ${i.inviter}`).join("\n")}`);
+    } else if (cmd === "invite" && values.remove) {
+      await P.remove(repo, login!);
+      console.log(`studio: removed ${login} from ${repo}`);
+    } else if (cmd === "invite") {
+      const r = await P.invite(repo, login!, role, undefined, values.force);
+      console.log(`studio: ${r.state === "invited" ? `invited ${login} to ${repo} as ${r.role}; they accept it in Studio or with: studio join ${repo}` : `${login} is already a collaborator; role is now ${r.role}`}`);
+    } else {
+      console.log(`studio: joined ${repo} at ${join(resolve(values.hub ?? join(homedir(), "studio-hub")), await P.join(resolve(values.hub ?? join(homedir(), "studio-hub")), repo))}`);
+    }
+  } catch (e) {
+    console.error(`studio: ${(e as Error).message.split("\n")[0]}`);
+    process.exit(e instanceof Error && e.message.startsWith("usage") ? 2 : 1);
   }
   process.exit(0);
 }

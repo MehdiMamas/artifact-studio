@@ -85,12 +85,17 @@ const initials = (u: { login: string; name: string | null }) => (u.name ?? u.log
 const cookieOf = (req: Req, name: string) => req.headers.cookie?.split(/;\s*/).map((c) => c.split("=")).find(([k]) => k === name)?.[1];
 const lifetime = (days: number) => `; Max-Age=${days * 86400}`;
 
+/** A cached commenter answer: good until `until`, and for stale-if-error until `at` + 10 min; `down` marks a failure with no earlier answer. */
+interface Role { ok: boolean; until: number; at: number; down?: boolean }
+
 export interface ServerStudio {
   app: FastifyInstance;
   db: ReturnType<typeof openDb>;
   gh: GithubClient;
   /** Fetch-poll and purge pass, run by a timer in production. */
   tick: () => number;
+  /** The 60 s cache of commenter checks (cleared by tests). */
+  roles: Map<string, Role>;
   /** Agent-token check for the hosted MCP endpoint: the token's repos the creating user can still read, or undefined. */
   agent: (authorization: string | undefined) => Promise<{ userId: number; repoIds: number[] } | undefined>;
   close: () => Promise<void>;
@@ -367,8 +372,39 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   const tokenOf = (r: RepoRow) => () => (r.installationId === null ? Promise.reject(new Error("repository has no installation")) : gh.installationToken(r.installationId));
   /** Runs fn with the repo's viewer; undefined when the repo is not ready or has no tree on its default branch yet. */
   const viewerOf = <T>(r: RepoRow, fn: (studio: Studio) => Promise<T>) => (r.state === "ready" && r.installationId !== null ? view.use(r, tokenOf(r), fn) : Promise.resolve(undefined));
+  /** The commenter check, cached 60 s per repo and user. When GitHub cannot say, the last answer under 10 minutes old stands; with none, the write is refused ("down", fail closed). Either way the failure is remembered for 10 s so an outage is not hammered. */
+  const roles = new Map<string, Role>();
+  const mayComment = async (r: RepoRow, login: string): Promise<boolean | "down"> => {
+    const key = `${r.id}:${login.toLowerCase()}`;
+    const hit = roles.get(key);
+    const now = Date.now();
+    if (hit && hit.until > now) return hit.down ? "down" : hit.ok;
+    try {
+      const ok = r.installationId === null ? true : await gh.canComment(await gh.installationToken(r.installationId), `${r.owner}/${r.name}`, login);
+      if (roles.size >= 5000) roles.delete(roles.keys().next().value!); // oldest first (insertion order)
+      roles.delete(key);
+      roles.set(key, { ok, until: now + 60_000, at: now });
+      return ok;
+    } catch (e) {
+      log({ level: "warn", message: "role check failed", repoId: r.id, error: redact(String(e)).slice(0, 200) });
+      const stale = hit && now - hit.at < 600_000 && !hit.down;
+      roles.set(key, stale ? { ...hit, until: now + 10_000 } : { ok: false, down: true, until: now + 10_000, at: 0 });
+      return stale ? hit.ok : "down";
+    }
+  };
+  /** A reply when the user may not do what a POST does (the commenter role is needed), else undefined. */
+  const roleGate = async (r: RepoRow, login: string, reply: FastifyReply) => {
+    const may = await mayComment(r, login);
+    if (may === "down") return err(reply.header("Retry-After", "10"), "GITHUB_UNAVAILABLE", "GitHub is not answering, so Studio cannot check your role; try again in a minute.");
+    if (!may) return err(reply, "FORBIDDEN", "Your role on this project is viewer: you can read it but not comment. Ask the owner for the commenter role.");
+  };
   const forward = (req: Req, reply: FastifyReply) =>
     withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo, true), async (s, r) => {
+      // Reading needs read access (checked above); a comment, review or render needs the commenter role (GitHub triage) or more.
+      if (req.method !== "GET") {
+        const denied = await roleGate(r, s.user.login, reply);
+        if (denied) return denied;
+      }
       const hasBody = req.method !== "GET" && req.body !== undefined;
       // A resolved comment records where the work is now: the default branch of the mirror (the repository Studio has no git of its own).
       let body = req.body as { state?: string; sha?: string } | undefined;
@@ -384,6 +420,8 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   // Export streams from a file: after the access check, the repo's Studio makes the file and the outer app sends it (forward() would buffer it).
   app.post<{ Params: { owner: string; repo: string; artifact: string; page: string }; Querystring: { format?: string } }>("/api/repos/:owner/:repo/artifacts/:artifact/pages/:page/export", (req, reply) =>
     withRepo(req, reply, () => byName(req.params.owner, req.params.repo, true), async (s, r) => {
+      const denied = await roleGate(r, s.user.login, reply); // an export renders, so it takes the same role as a render
+      if (denied) return denied;
       const ctl = new AbortController();
       reply.raw.on("close", () => !reply.raw.writableFinished && ctl.abort());
       const res = await viewerOf(r, (studio) => studio.exportFile(req.params.artifact, req.params.page, req.query.format, `gh:${s.user.githubId}`, ctl.signal));
@@ -620,6 +658,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     db,
     gh,
     tick,
+    roles,
     agent,
     close: async () => {
       clearInterval(timer);

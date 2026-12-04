@@ -11,6 +11,7 @@ import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, 
 import type { Commit } from "../core/compare/git.ts";
 import type { Priority } from "../core/db/jobs.ts";
 import type { Finding } from "../core/format/types.ts";
+import { variantHashes } from "../core/render/keys.ts";
 import type { Plan } from "../core/render/jobs.ts";
 import { planRender } from "../core/render/jobs.ts";
 import type { FrameJob } from "../core/render/render.ts";
@@ -149,10 +150,10 @@ export function registerCompare(c: Ctx) {
   const rows = (tree: string, pageId: string) =>
     db
       .prepare(
-        `SELECT s.frameId, s.state, s.renderKey, r.png, r.state AS rstate FROM snapshot_frames s LEFT JOIN renders r ON r.renderKey = s.renderKey
+        `SELECT s.frameId, s.state, s.renderKey, r.png, r.variants, r.state AS rstate FROM snapshot_frames s LEFT JOIN renders r ON r.renderKey = s.renderKey
          WHERE s.repoId = ? AND s.treeSha = ? AND s.pageId = ?`,
       )
-      .all(c.repoId, tree, pageId) as unknown as { frameId: string; state: string; renderKey: string | null; png: string | null; rstate: string | null }[];
+      .all(c.repoId, tree, pageId) as unknown as { frameId: string; state: string; renderKey: string | null; png: string | null; variants: string | null; rstate: string | null }[];
 
   /** The page's frames as this side has them; frames still to render are queued at viewport priority. */
   const frames = (b: Built | undefined, pageId: string): { frames: SideFrame[]; missing: boolean; queued: number; fails: Map<string, Finding[]> } => {
@@ -168,6 +169,7 @@ export function registerCompare(c: Ctx) {
     const out = page.frames.map((f): SideFrame => {
       let status: SideFrame["status"] = "queued";
       let png: string | undefined;
+      let variants: Record<string, string> | undefined;
       let key: string | undefined;
       let reason: string | undefined;
       if (blocked.has(f.id)) status = "failed";
@@ -175,20 +177,21 @@ export function registerCompare(c: Ctx) {
         const s = state.get(f.id);
         status = s?.status ?? "queued";
         png = s?.png;
+        variants = s?.variants;
         key = s?.key;
         reason = s?.reason;
       } else {
         const r = row.get(f.id);
         if (r?.state === "failed") status = "failed";
         else if (r?.state === "store_full" && c.diskFull()) [status, reason] = ["failed", "store_full"]; // retried once space is free
-        else if (r?.rstate === "ok" && r.png) [status, png, key] = ["ok", strip(r.png), r.renderKey ?? undefined];
+        else if (r?.rstate === "ok" && r.png) [status, png, key, variants] = ["ok", strip(r.png), r.renderKey ?? undefined, variantHashes(r.variants)];
       }
       if (status === "queued") {
         queued++;
         const j = jobs.find((x) => x.frame.id === f.id);
         if (j) c.queue(j, 0, b.tree);
       }
-      return { id: f.id, title: f.title, section: f.section, state: f.state, note: f.note, src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, status, png, key, ...(reason ? { reason } : {}) };
+      return { id: f.id, title: f.title, section: f.section, state: f.state, note: f.note, src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, status, png, key, ...(variants ? { variants } : {}), ...(reason ? { reason } : {}) };
     });
     return { frames: out, missing: false, queued, fails };
   };
