@@ -18,7 +18,7 @@ import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
-import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, KIT_DEP, parseAnimTimes, parseStates, readDep, renderKey, scriptCsp, scriptSuffix, sha256, TYPES, usesKit } from "./keys.ts";
+import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, KIT_DEP, parseAnimTimes, parseStates, readDep, renderKey, scriptCsp, scriptSuffix, sha256, SCRIPT_TYPES, TYPES, usesKit } from "./keys.ts";
 import type { Dep, ReqStatus, StateSpec, Variants } from "./keys.ts";
 export { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
 export type { Dep } from "./keys.ts";
@@ -414,7 +414,7 @@ export class Renderer {
       return deny("blocked", url.pathname.slice(0, 200)); // a malformed %-escape would otherwise throw inside Playwright's route handler
     }
     const headers = { "content-security-policy": frame.scripts ? scriptCsp(frame) : CSP, "cache-control": "no-store", "x-content-type-options": "nosniff" };
-    const type = TYPES[extname(rel).toLowerCase()] ?? "application/octet-stream";
+    const type = (frame.scripts ? SCRIPT_TYPES : TYPES)[extname(rel).toLowerCase()] ?? "application/octet-stream";
     if (rel === prep.mainPath) return route.fulfill({ status: 200, body: prep.main, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
     const v = prep.virtual.get(rel);
     if (v) return route.fulfill({ status: 200, body: v, headers: { ...headers, "content-type": type } });
@@ -510,8 +510,15 @@ export class Renderer {
     try {
       const requests: Snapshot["requests"] = [];
       await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, [], { done: false }, frame));
+      // The same deterministic setup as the PNG: seeded Math.random, a paused fake clock, then the page's timers run to idle.
+      if (frame.scripts) {
+        await ctx.addInitScript(SCRIPT_INIT);
+        await ctx.clock.install({ time: CLOCK_START });
+        await ctx.clock.pauseAt(CLOCK_START + 1);
+      }
       const page = await ctx.newPage();
       await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
+      if (frame.scripts) await ctx.clock.runFor(IDLE_MS);
       await page.emulateMedia({ media: "screen" });
       const pdf = await page.pdf({ width: `${frame.w}px`, height: `${frame.h}px`, printBackground: true, pageRanges: "1", margin: { top: "0", right: "0", bottom: "0", left: "0" } });
       return { pdf, blocked: requests.filter((r) => r.status !== "ok").map((r) => `${r.path} (${r.status})`) };

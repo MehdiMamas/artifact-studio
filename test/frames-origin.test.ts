@@ -36,8 +36,8 @@ beforeAll(async () => {
   put("pages/p/frames/s.js", "document.title = 1");
   put("pages/p/frames/n.html", `<!doctype html><body>plain</body>`);
   srv = await buildApp({ dir, data: join(tmp, "data"), worker: false });
-  const l = (await srv.app.inject({ method: "GET", url: "/api/local", headers: { host: "127.0.0.1:7420" } })).json<{ framesPort: number; framesToken: string }>();
-  base = `http://127.0.0.1:${l.framesPort}/${l.framesToken}/js`;
+  const l = (await srv.app.inject({ method: "GET", url: "/api/local", headers: { host: "127.0.0.1:7420" } })).json<{ framesPort: number; framesTokens: Record<string, string> }>();
+  base = `http://127.0.0.1:${l.framesPort}/${l.framesTokens.js}/js`;
 });
 afterAll(async () => {
   await srv.close();

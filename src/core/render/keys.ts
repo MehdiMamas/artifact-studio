@@ -25,8 +25,11 @@ export const CSP = "script-src 'none'; form-action 'none'; frame-src 'none'; obj
 export const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
-  ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".json": "application/json",
+  ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".json": "application/json",
 };
+
+/** Where a script frame is served (the renderer, the frames origin): JavaScript is typed as such there and nowhere else, so the app origin never serves an artifact's .js as a script. */
+export const SCRIPT_TYPES: Record<string, string> = { ...TYPES, ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8" };
 
 /** `data-anim-times="0,300,1200"`: at most 8 whole milliseconds, each 0 to 60000. Returns the list, or a message saying what is wrong. */
 export function parseAnimTimes(attr: string): number[] | string {

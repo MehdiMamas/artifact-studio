@@ -3,16 +3,24 @@ import { useEffect, useRef, useState } from "react";
 import type { FrameRow } from "../server/types.ts";
 import { getLocal, imgUrl } from "./api.ts";
 
-/** A script frame (#92): the PNG stays the view; Play runs the real page from the frames origin in a sandbox without allow-same-origin. */
-export function ScriptPlayer({ artifact, page, frame, live }: { artifact: string; page: string; frame: FrameRow; live: boolean }) {
+/** The frames origin listens on 127.0.0.1 only, so a viewer on another name (a tailnet https URL) cannot reach it. */
+export const isLoopback = (host: string) => ["127.0.0.1", "localhost", "[::1]"].includes(host);
+
+/** The sandbox of a script frame: scripts run, and with no allow-same-origin the frame has an opaque origin (no viewer cookies, storage or /api). */
+export function ScriptSandbox({ src, frame, scale }: { src: string; frame: FrameRow; scale: number }) {
+  return <iframe title="Live script frame" sandbox="allow-scripts" src={src} width={frame.w} height={frame.h} style={{ transform: `scale(${scale})`, transformOrigin: "0 0" }} />;
+}
+
+/** A script frame (#92): the PNG stays the view; Play runs the real page from the frames origin in a sandbox without allow-same-origin. Only where the viewer can reach that origin: on loopback. */
+export function ScriptPlayer({ artifact, page, frame, live, host = location.hostname }: { artifact: string; page: string; frame: FrameRow; live: boolean; host?: string }) {
   const [play, setPlay] = useState(false);
   const [at, setAt] = useState<{ port: number; token: string } | null>(null);
   const [w, setW] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!play || at) return;
-    void getLocal().then((l) => l.framesPort && l.framesToken && setAt({ port: l.framesPort, token: l.framesToken }), () => {});
-  }, [play, at]);
+    void getLocal().then((l) => l.framesPort && l.framesTokens?.[artifact] && setAt({ port: l.framesPort, token: l.framesTokens[artifact]! }), () => {});
+  }, [play, at, artifact]);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -20,13 +28,13 @@ export function ScriptPlayer({ artifact, page, frame, live }: { artifact: string
     ro.observe(el);
     return () => ro.disconnect();
   }, [play, at]);
-  if (!live) return null; // a commit view, or hosted: the files are not served, the PNG is the view
-  const src = at && `http://${location.hostname}:${at.port}/${at.token}/${encodeURIComponent(artifact)}/${["pages", page, ...frame.src.split("/")].map(encodeURIComponent).join("/")}`;
+  if (!live || !isLoopback(host)) return null; // a commit view, hosted, or a viewer that cannot reach the frames origin: the PNG is the view
+  const src = at && `http://127.0.0.1:${at.port}/${at.token}/${encodeURIComponent(artifact)}/${["pages", page, ...frame.src.split("/")].map(encodeURIComponent).join("/")}`;
   return (
     <div className="anim" aria-label="Script frame">
       {play && src && (
         <div className="anim-stage" ref={box} style={{ aspectRatio: `${frame.w} / ${frame.h}` }}>
-          <iframe title="Live script frame" sandbox="allow-scripts" src={src} width={frame.w} height={frame.h} style={{ transform: `scale(${w ? w / frame.w : 1})`, transformOrigin: "0 0" }} />
+          <ScriptSandbox src={src} frame={frame} scale={w ? w / frame.w : 1} />
         </div>
       )}
       <div className="anim-bar">
@@ -40,8 +48,8 @@ export function ScriptPlayer({ artifact, page, frame, live }: { artifact: string
 const times = (v: Record<string, string>) => Object.keys(v).filter((k) => /^t=\d+$/.test(k));
 const states = (v: Record<string, string>) => Object.keys(v).filter((k) => k.startsWith("state="));
 
-/** `live`: the working tree is shown, so its files are what Play runs (a commit view would run the wrong ones). */
-export function AnimPlayer({ repoId, artifact, page, frame, live }: { repoId: number; artifact: string; page: string; frame: FrameRow; live: boolean }) {
+/** `live`: the working tree is shown, so its files are what Play runs (a commit view would run the wrong ones). `noPlay`: the frame has the script Play, which wins. */
+export function AnimPlayer({ repoId, artifact, page, frame, live, noPlay }: { repoId: number; artifact: string; page: string; frame: FrameRow; live: boolean; noPlay?: boolean }) {
   const v = frame.render.variants;
   const ts = v ? times(v) : [];
   const sts = v ? states(v) : [];
@@ -73,7 +81,7 @@ export function AnimPlayer({ repoId, artifact, page, frame, live }: { repoId: nu
         )}
       </div>
       <div className="anim-bar">
-        {live && <button className="btn" aria-pressed={play} onClick={() => setPlay(!play)}>{play ? "Pause" : "Play"}</button>}
+        {live && !noPlay && <button className="btn" aria-pressed={play} onClick={() => setPlay(!play)}>{play ? "Pause" : "Play"}</button>}
         {ts.length > 0 && <input type="range" aria-label="Time" min={0} max={ts.length - 1} step={1} value={Math.min(i, ts.length - 1)} disabled={play || reduce || !!v[st]} onChange={(e) => setI(Number(e.target.value))} />}
         <span className="mono small">{v[st] ? st.slice(6) : reduce ? "reduced motion" : ts.length ? `${key.slice(2)} ms` : "default"}</span>
       </div>

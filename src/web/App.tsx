@@ -10,7 +10,7 @@ import { MyCanvases } from "./canvases.tsx";
 import { Timeline } from "./history.tsx";
 import { Topics } from "./topics.tsx";
 import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview, type PinMark } from "./reviews.tsx";
-import { AnimPlayer, ScriptPlayer } from "./anim.tsx";
+import { AnimPlayer, isLoopback, ScriptPlayer } from "./anim.tsx";
 import { Boundary, ElementRows, Hl, KeyMap, Preview, SourceTab } from "./inspect.tsx";
 import { ALL, allId, combine, splitId, type Band } from "./stack.ts";
 
@@ -645,7 +645,7 @@ function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, o
               <div className="kv"><span>Title</span><span>{frame.title}</span></div>
               <div className="kv"><span>Id</span><span className="mono">{frame.id}</span></div>
               <div className="kv"><span>Size</span><span>{frame.w} × {frame.h}</span></div>
-              <AnimPlayer key={frame.id} repoId={snap.repo.id} artifact={snap.artifact.id} page={snap.page.id} frame={frame} live={live} />
+              <AnimPlayer key={frame.id} repoId={snap.repo.id} artifact={snap.artifact.id} page={snap.page.id} frame={frame} live={live} noPlay={!!frame.scripts && live && isLoopback(location.hostname)} />
               {frame.scripts && <ScriptPlayer key={`s${frame.id}`} artifact={snap.artifact.id} page={snap.page.id} frame={frame} live={live} />}
               <div className="kv"><span>Source</span><span><button className="lnk mono" onClick={() => onSource(`pages/${snap.page.id}/${frame.src}`)}>pages/{snap.page.id}/{frame.src}</button></span></div>
               <div className="kv"><span>Section</span><span>{section}</span></div>
