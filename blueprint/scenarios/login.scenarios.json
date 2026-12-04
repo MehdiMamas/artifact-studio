@@ -1,0 +1,93 @@
+{
+  "page": "login",
+  "title": "Sign in",
+  "journey": "Get into my account",
+  "scenarios": [
+    {
+      "id": "ideal",
+      "label": "Ideal",
+      "trigger": "Server accepts the sign-in",
+      "given": "the account exists",
+      "when": "the user enters an email and a password and presses Sign in",
+      "then": "a welcome message with the user's name",
+      "expect": "Welcome back, Ada",
+      "mock": [{ "method": "POST", "path": "/api/login", "status": 200, "body": { "name": "Ada" } }],
+      "steps": [
+        { "action": "fill", "target": "Email", "value": "ada@example.com" },
+        { "action": "fill", "target": "Password", "value": "example-password" },
+        { "action": "click", "target": "Sign in" }
+      ]
+    },
+    {
+      "id": "wrong-password",
+      "label": "Wrong password",
+      "trigger": "Server answers 401",
+      "given": "the account exists",
+      "when": "the user presses Sign in with a wrong password",
+      "then": "the message 'Wrong email or password' shows and the fields keep their values",
+      "expect": "Wrong email or password",
+      "mock": [{ "method": "POST", "path": "/api/login", "status": 401, "body": { "error": "invalid" } }],
+      "steps": [
+        { "action": "fill", "target": "Email", "value": "ada@example.com" },
+        { "action": "fill", "target": "Password", "value": "wrong" },
+        { "action": "click", "target": "Sign in" }
+      ]
+    },
+    {
+      "id": "locked",
+      "label": "Locked",
+      "trigger": "Server answers 429",
+      "given": "there were too many failed attempts",
+      "when": "the user presses Sign in",
+      "then": "a message to wait before trying again",
+      "expect": "Too many attempts",
+      "mock": [{ "method": "POST", "path": "/api/login", "status": 429, "body": { "error": "rate" } }],
+      "steps": [
+        { "action": "fill", "target": "Email", "value": "ada@example.com" },
+        { "action": "fill", "target": "Password", "value": "wrong" },
+        { "action": "click", "target": "Sign in" }
+      ]
+    },
+    {
+      "id": "offline",
+      "label": "Offline",
+      "trigger": "Network is down",
+      "given": "the device has no network",
+      "when": "the user presses Sign in",
+      "then": "an offline message",
+      "expect": "You are offline",
+      "mock": [{ "method": "POST", "path": "/api/login", "network": "offline" }],
+      "steps": [
+        { "action": "fill", "target": "Email", "value": "ada@example.com" },
+        { "action": "fill", "target": "Password", "value": "example-password" },
+        { "action": "click", "target": "Sign in" }
+      ]
+    },
+    {
+      "id": "waiting",
+      "label": "Waiting",
+      "trigger": "Server never answers",
+      "given": "the server accepts the request but never replies",
+      "when": "the user presses Sign in",
+      "then": "the button reads Signing in and stays disabled",
+      "expect": "Signing in…",
+      "mock": [{ "method": "POST", "path": "/api/login", "network": "hang" }],
+      "steps": [
+        { "action": "fill", "target": "Email", "value": "ada@example.com" },
+        { "action": "fill", "target": "Password", "value": "example-password" },
+        { "action": "click", "target": "Sign in" }
+      ]
+    },
+    {
+      "id": "blank",
+      "label": "Blank",
+      "trigger": "User presses Sign in with empty fields",
+      "given": "both fields are empty",
+      "when": "the user presses Sign in",
+      "then": "the message 'Enter your email and password' shows and nothing is sent",
+      "expect": "Enter your email and password",
+      "mock": [],
+      "steps": [{ "action": "click", "target": "Sign in" }]
+    }
+  ]
+}

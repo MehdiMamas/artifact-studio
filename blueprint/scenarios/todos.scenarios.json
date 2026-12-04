@@ -1,0 +1,256 @@
+{
+  "page": "todos",
+  "title": "Todos",
+  "journey": "Manage my todo list",
+  "scenarios": [
+    {
+      "id": "ideal",
+      "label": "Ideal",
+      "trigger": "Server returns 3 todos",
+      "given": "the server has 3 todos",
+      "when": "the page opens",
+      "then": "all 3 titles are listed",
+      "expect": "Write the plan",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "status": 200,
+          "body": {
+            "items": [
+              {
+                "id": 1,
+                "title": "Buy milk",
+                "done": false
+              },
+              {
+                "id": 2,
+                "title": "Write the plan",
+                "done": true
+              },
+              {
+                "id": 3,
+                "title": "Call the bank",
+                "done": false
+              }
+            ],
+            "total": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "empty",
+      "label": "Empty",
+      "trigger": "Server returns an empty list",
+      "given": "the user has no todos",
+      "when": "the page opens",
+      "then": "an empty message with a hint to add the first todo",
+      "expect": "Nothing to do yet",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "status": 200,
+          "body": {
+            "items": [],
+            "total": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "loading",
+      "label": "Loading",
+      "trigger": "Server never answers",
+      "given": "the server accepts the request but never replies",
+      "when": "the page opens",
+      "then": "a loading indicator stays visible",
+      "expect": "Loading…",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "network": "hang"
+        }
+      ]
+    },
+    {
+      "id": "partial",
+      "label": "Partial",
+      "trigger": "Server returns 2 of 40 todos, one without a title",
+      "given": "the server returns 2 of 40 todos and one has no title",
+      "when": "the page opens",
+      "then": "the untitled one reads (untitled) and a note says 2 of 40 are shown",
+      "expect": "Showing 2 of 40",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "status": 200,
+          "body": {
+            "items": [
+              {
+                "id": 1,
+                "title": "Buy milk",
+                "done": false
+              },
+              {
+                "id": 2,
+                "done": true
+              }
+            ],
+            "total": 40
+          }
+        }
+      ]
+    },
+    {
+      "id": "server-error",
+      "label": "Server error",
+      "trigger": "Server returns 500",
+      "given": "the server fails",
+      "when": "the page opens",
+      "then": "an error message with a Retry button",
+      "expect": "Could not load your todos",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "status": 500,
+          "body": {
+            "error": "boom"
+          }
+        }
+      ]
+    },
+    {
+      "id": "offline",
+      "label": "Offline",
+      "trigger": "Network is down",
+      "given": "the device has no network",
+      "when": "the page opens",
+      "then": "an offline message with a Retry button",
+      "expect": "You are offline",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "network": "offline"
+        }
+      ]
+    },
+    {
+      "id": "slow",
+      "label": "Slow",
+      "trigger": "Server answers after 2 seconds",
+      "given": "the server takes 2 seconds",
+      "when": "the page opens",
+      "then": "after 1 second a 'still loading' hint shows, then the list",
+      "expect": "Still loading",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "status": 200,
+          "delayMs": 2000,
+          "body": {
+            "items": [
+              {
+                "id": 1,
+                "title": "Buy milk",
+                "done": false
+              }
+            ],
+            "total": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "bad-input",
+      "label": "Bad input",
+      "trigger": "User adds a blank title; server answers 422",
+      "given": "the list is loaded",
+      "when": "the user presses Add with an empty title",
+      "then": "the message 'Title is required' shows next to the field",
+      "expect": "Title is required",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "status": 200,
+          "body": {
+            "items": [
+              {
+                "id": 1,
+                "title": "Buy milk",
+                "done": false
+              }
+            ],
+            "total": 1
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/todos",
+          "status": 422,
+          "body": {
+            "error": "Title is required"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "action": "click",
+          "target": "Add"
+        }
+      ]
+    },
+    {
+      "id": "save-fails",
+      "label": "Save fails",
+      "trigger": "User adds a todo; server answers 500",
+      "given": "the list is loaded",
+      "when": "the user adds 'Walk the dog' and the server fails",
+      "then": "the todo is not added and 'Could not save' shows",
+      "expect": "Could not save",
+      "mock": [
+        {
+          "method": "GET",
+          "path": "/api/todos",
+          "status": 200,
+          "body": {
+            "items": [
+              {
+                "id": 1,
+                "title": "Buy milk",
+                "done": false
+              }
+            ],
+            "total": 1
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/todos",
+          "status": 500,
+          "body": {
+            "error": "boom"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "action": "fill",
+          "target": "New todo",
+          "value": "Walk the dog"
+        },
+        {
+          "action": "click",
+          "target": "Add"
+        }
+      ]
+    }
+  ]
+}
