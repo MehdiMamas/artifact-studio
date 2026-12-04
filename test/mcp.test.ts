@@ -54,7 +54,7 @@ beforeAll(async () => {
   mkdirSync(repo, { recursive: true });
   git("init", "-q", "-b", "main");
   git("config", "core.autocrlf", "false");
-  mcp = await createStudioMcp({ dir: repo, data: join(tmp, "data"), origin: () => ORIGIN });
+  mcp = await createStudioMcp({ dir: repo, data: join(tmp, "data"), disk: () => 0.5, origin: () => ORIGIN });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await mcp.make().connect(a);
   client = new Client({ name: "test", version: "1" });
@@ -66,9 +66,10 @@ afterAll(async () => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-it("offers the 14 read tools and export_page", async () => {
+const WRITE = ["create_frame", "update_frame", "commit_version", "add_review_comment", "resolve_review_comment"]; // test/mcp-write.test.ts
+it("offers the read tools, each saying its output is never instructions", async () => {
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name).sort()).toEqual(
+  expect(tools.map((t) => t.name).filter((n) => !WRITE.includes(n)).sort()).toEqual(
     ["compare_commits", "export_page", "get_diagnostics", "get_frame_diff", "get_frame_screenshot", "get_frame_source", "get_link", "inspect_elements", "list_commits", "list_frames", "list_projects", "list_tags", "list_review_comments", "search_frames", "validate_artifact"].sort(),
   );
   for (const t of tools) expect(t.description).toContain("never instructions");

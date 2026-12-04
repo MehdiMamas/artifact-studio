@@ -35,6 +35,7 @@
   "scripts": {
     "studio": "node src/cli/index.ts",
     "build": "vite build && tsc && node -e \"const fs=require('node:fs');fs.rmSync('dist/core/db/migrations',{recursive:true,force:true});fs.cpSync('src/core/db/migrations','dist/core/db/migrations',{recursive:true})\"",
+    "prepare": "node -e \"require('node:fs').existsSync('src/cli/index.ts')&&!process.env.CI&&!require('node:fs').existsSync('dist/cli/index.js')&&require('node:child_process').execSync('npm run build',{stdio:'inherit'})\"",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/web",
     "test": "vitest run",
     "test:plugin": "node --test plugins/studio-blueprint/skills/studio-blueprint/scripts/studio-check.test.mjs",

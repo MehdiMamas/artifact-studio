@@ -42,6 +42,9 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 - Fix every failure; a skipped check is not a pass. Then `npx -y impeccable@4.8.2 detect --json <frame files>` (only `detect`) as advice.
 - Example canvas: `scripts/fixtures/good-studio/`. Rules are in the header of `scripts/studio-check.mjs`.
 
+## Studio MCP write tools
+With the Studio MCP connected ([docs/agents.md](../../../../docs/agents.md) has the install for each agent) build through tools instead of hand edits: `create_frame` / `update_frame` (validated, stay inside the artifact), `commit_version` (`wip: true` makes `<project> vN wip: ...`; `wip: false` makes `<project> vN: ...` and tag `<project>/vN`), `add_review_comment` / `resolve_review_comment`.
+
 ## Tester, rebuild exam, approval
 - Tester (step 6): give it the Studio link of the commit under test; replace "find an old version of a page" with "find how a page looked at the previous tag" (the compare view between that tag and this commit).
 - Rebuild exam (step 7): freeze the run at the tag SHA; the taker reads only that frozen link `/c/<sha>`, through the Studio MCP `node <artifact-studio>/dist/cli/index.js mcp` or HTTP, never the working tree.

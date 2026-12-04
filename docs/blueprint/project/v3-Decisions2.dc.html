@@ -55,12 +55,12 @@ li i{font-style:normal;color:var(--muted)}
 
 <article data-decision="d8-mcp" data-status="accepted">
 <span class="st">accepted 2026-11-28</span>
-<h2>8 · Agent access: read-only MCP tools; editing stays in the agent's own tools</h2>
+<h2>8 · Agent access: MCP read tools, opt-out write tools for the local server</h2>
 <p><b>Problem.</b> Any coding agent must be able to see what it made (render, look, measure, validate) before and after committing.</p>
 <h3>Options</h3>
 <ul>
-<li data-option data-chosen><b>An MCP server exposing 13 read and render tools</b>, started as <code>studio mcp</code> over stdio for a local working tree (including uncommitted files) and served over Streamable HTTP by the product in server mode. Built on the official TypeScript SDK. No tool writes to the repository.</li>
-<li data-option data-why-not="Patch and apply tools (issue 6) duplicate what every agent already does with its file and Git tools, and make the server a second writer that must handle conflicts, auth scopes and partial failures.">MCP tools that edit and commit. <i>Duplicate capability; write risk.</i></li>
+<li data-option data-chosen><b>An MCP server exposing 14 read and render tools plus 5 write tools</b>, started as <code>studio mcp</code> over stdio for a local working tree (including uncommitted files) and served over Streamable HTTP by the product in server mode. Built on the official TypeScript SDK. The write tools (create_frame, update_frame, commit_version, add_review_comment, resolve_review_comment) touch only the artifact folder and are on by default for the local stdio server; <code>studio mcp --read-only</code> or <code>STUDIO_MCP_READ_ONLY=1</code> registers none, and the hosted endpoint must always run read-only.</li>
+<li data-option data-why-not="Arbitrary patch and apply tools duplicate what every agent does with its file and Git tools. Kept: only frame-level writes confined to the artifact folder, switchable off, never hosted.">Open-ended MCP tools that edit and commit. <i>Duplicate capability; write risk.</i></li>
 <li data-option data-why-not="A plain HTTP API or CLI alone works but each agent then needs custom instructions; MCP gives discovery and typed schemas for free. The CLI still exists and the MCP tools call the same functions.">CLI or REST only. <i>No discovery; kept as the layer underneath.</i></li>
 </ul>
 <h3>Costs and limits</h3>

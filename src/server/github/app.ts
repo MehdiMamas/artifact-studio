@@ -510,6 +510,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     db.prepare("UPDATE agent_tokens SET lastUsedAt = ? WHERE id = ?").run(now(), t.id);
     return { userId: t.userId, repoIds };
   };
+  // Hosted mode must register the tools with createStudioMcp({ hosted: true, readOnly: true }) (it throws without readOnly): the write tools commit to a local working tree, so they never run behind this endpoint.
   // shortcut: the endpoint authenticates but serves no tools yet; wire the MCP tool set to the repos in `repoIds` before announcing it.
   app.post("/mcp", async (req, reply) => ((await agent(req.headers.authorization)) ? err(reply, "NOT_IMPLEMENTED", "Hosted MCP tools are not wired yet.") : err(reply, "UNAUTHENTICATED", "Send a valid agent token as a Bearer token.")));
 
