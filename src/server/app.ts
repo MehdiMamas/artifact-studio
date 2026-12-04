@@ -328,7 +328,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   );
 
   /** What each frame of a page shows now: a render counts only while its source and every local file it used still have the blobs it was rendered from (the render cache's key). */
-  function renderState(pageId: string, jobs: FrameJob[]): Map<string, RenderInfo> {
+  function renderState(pageId: string, jobs: FrameJob[], withPrev = false): Map<string, RenderInfo> {
     const rows = db
       .prepare(
         `SELECT s.frameId, s.srcBlob, s.state, s.renderKey, r.engine, r.deps, r.png, r.variants, r.snapshot, r.state AS rstate FROM snapshot_frames s LEFT JOIN renders r ON r.renderKey = s.renderKey
@@ -348,7 +348,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       else out.set(j.frame.id, (skipped.has(skipKey(j)) && disk() >= 0.9 ? { status: "queued", reason: "storage_low" } : { status: "queued" }));
     }
     // A frame that is not fresh also carries its last good image, for drawing only.
-    if ([...out.values()].some((i) => i.status !== "ok")) {
+    if (withPrev && [...out.values()].some((i) => i.status !== "ok")) {
       const last = lastGood(pageId);
       for (const [id, i] of out) if (i.status !== "ok" && last.has(id)) out.set(id, { ...i, prev: last.get(id)! });
     }
@@ -541,7 +541,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const page = m.pages.find((p) => p.id === (req.query.page ?? m.art.pages[0]));
       if (!page) return sendError(reply, "PAGE_NOT_FOUND", "No such page.");
       const jobs = plan().jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
-      const state = renderState(page.id, jobs);
+      const state = renderState(page.id, jobs, true);
       const stopped = new Set(plan().blocked.filter((b) => b.artifact === m.art.id && b.page === page.id).map((b) => b.frameId));
       const last = stopped.size ? lastGood(page.id) : undefined;
       const frames: FrameRow[] = page.frames.map((f) => ({
@@ -570,7 +570,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       if (!m || !page || !f || !refOk(req.query.ref)) return sendError(reply, "FRAME_NOT_FOUND", "No such frame.");
       const job = plan().jobs.find((j) => j.artifact === m.art.id && j.pageId === page.id && j.frame.id === f.id);
       const blocked = plan().blocked.find((b) => b.artifact === m.art.id && b.page === page.id && b.frameId === f.id);
-      const { prev: _prev, ...render }: RenderInfo = (job && renderState(page.id, [job]).get(f.id)) || { status: "failed" }; // prev is for drawing only
+      const render: RenderInfo = (job && renderState(page.id, [job]).get(f.id)) || { status: "failed" };
       let diagnostics: FrameDetail["render"]["diagnostics"] = [];
       if (render.png) {
         const row = db.prepare("SELECT diagnostics FROM renders WHERE repoId = ? AND png = ?").get(repoId, `sha256:${render.png}`) as { diagnostics: string } | undefined;
