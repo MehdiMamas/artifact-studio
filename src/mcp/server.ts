@@ -671,7 +671,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       });
       tool("db_query", "Read-only SQL over the app's data: one SELECT (or WITH ... SELECT) on the table docs(collection, id, doc, updated_at, updated_by); doc is JSON text (use json_extract). params fill ? marks. At most 1000 rows. Includes the reserved _storage collection.", { ...appCanvas, app: appName, sql: z.string().min(1).max(10_000), params: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).max(50).optional() }, async (a) => {
         const ref = await dataIn(a);
-        return { data: { rows: await dataOp(() => appData.query(ref, a.sql, a.params)) } };
+        return { data: { rows: await appData.query(ref, a.sql, a.params).catch((e) => { throw e instanceof DataError ? new ToolError(e.code, e.message, e.hint) : e; }) } };
       });
       tool("db_rules_get", "The effective access rules of an app's data (apps/<app>/rules.json; default: viewers read, the owner writes). Agents act as the owner, so rules never stop them.", { ...appCanvas, app: appName }, async (a) => ({ data: await dataOp(async () => appData.rules(await dataIn(a))) }));
       tool("db_usage", "Size of an app's data: documents, database bytes, uploaded files and their bytes, and the limits.", { ...appCanvas, app: appName }, async (a) => ({ data: await dataOp(async () => appData.usage(await dataIn(a))) }));

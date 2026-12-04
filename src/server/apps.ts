@@ -6,7 +6,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { TYPES } from "../core/render/keys.ts";
 import type { HubPlanner } from "../core/render/hub-plan.ts";
-import { type AppData, DataError, OWNER, type Ref, VIEWER, type Who } from "../mcp/appdata.ts";
+import { randomBytes } from "node:crypto";
+import { type AppData, DataError, OWNER, type Ref, viewerOf, type Who } from "../mcp/appdata.ts";
 import { appDir, cleanPath, entryOf, MAX_FILE, readAppFile, readManifest } from "../mcp/apps.ts";
 import { inside } from "../mcp/write.ts";
 import { BRIDGE_JS } from "./bridge.ts";
@@ -42,9 +43,15 @@ export const appHeaders = (network: string[] = []) => ({
 
 const MAX_JSON = 1024 * 1024;
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-/** The owner is a request that came straight from loopback; one forwarded by a proxy (a tailnet host in front) or from another address is a viewer. */
-export const whoOf = (req: FastifyRequest): Who =>
-  LOOPBACK.has(req.raw.socket.remoteAddress ?? "") && !Object.keys(req.headers).some((h) => h === "forwarded" || h === "x-real-ip" || h.startsWith("x-forwarded-") || h.startsWith("tailscale-")) ? OWNER : VIEWER;
+/** The owner is a request that came straight from loopback; one forwarded by a proxy (a tailnet host in front) or from another address is a viewer.
+ * A viewer is told apart by a random id in an HttpOnly cookie on the app origin, minted here when the browser has none (`set` is then the Set-Cookie value). */
+export const whoOf = (req: FastifyRequest): { who: Who; set?: string } => {
+  const direct = LOOPBACK.has(req.raw.socket.remoteAddress ?? "") && !Object.keys(req.headers).some((h) => h === "forwarded" || h === "x-real-ip" || h.startsWith("x-forwarded-") || h.startsWith("tailscale-"));
+  if (direct) return { who: OWNER };
+  const have = /(?:^|;\s*)studio_viewer=([0-9a-f]{32})(?:;|$)/.exec(req.headers.cookie ?? "")?.[1];
+  const id = have ?? randomBytes(16).toString("hex");
+  return { who: viewerOf(id), ...(have ? {} : { set: `studio_viewer=${id}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000` }) };
+};
 
 async function readBody(req: FastifyRequest, cap: number): Promise<Buffer> {
   const big = () => new DataError("TOO_LARGE", `The request body is at most ${cap} bytes.`);
@@ -80,7 +87,7 @@ async function api(data: AppData, ref: Ref, req: FastifyRequest, sub: string): P
     switch (sub) {
       case "db/get": return json(data.get(ref, b.collection, b.id));
       case "db/list": return json(data.list(ref, b.collection, b));
-      case "db/query": return json(data.query(ref, b.sql, b.params));
+      case "db/query": return json(await data.query(ref, b.sql, b.params));
       case "db/write": return json(data.write(ref, b.collection, b.id, b.doc));
       case "db/str-replace": return json(data.strReplace(ref, b.collection, b.id, b.field, b.old, b.new));
       case "db/whoami": return json(data.whoami(ref));
@@ -121,8 +128,9 @@ export function registerApps(app: FastifyInstance, ctx: { planner: HubPlanner; r
       if (req.headers["x-studio-app"] !== "1") return fail("FORBIDDEN", "Missing x-studio-app header.", "Use window.studio from /_studio/bridge.js.");
       if (req.headers.origin !== undefined && req.headers.origin !== `http://${req.headers.host}`) return fail("FORBIDDEN", "Requests from other origins are refused.");
       try {
-        const r = await api(ctx.data, { canvas, app: id, root, who: whoOf(req) }, req, url.slice("/_studio/api/".length));
-        return reply.code(200).headers(appHeaders()).type(r.type).send(r.body);
+        const { who, set } = whoOf(req);
+        const r = await api(ctx.data, { canvas, app: id, root, who }, req, url.slice("/_studio/api/".length));
+        return reply.code(200).headers({ ...appHeaders(), ...(set ? { "Set-Cookie": set } : {}) }).type(r.type).send(r.body);
       } catch (e) {
         if (e instanceof DataError) return fail(e.code, e.message, e.hint);
         if (e instanceof URIError) return fail("INVALID_ARGUMENT", "Bad percent-encoding in the path.");

@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createStudioMcp } from "../src/mcp/server.ts";
-import { checkSelect } from "../src/mcp/appdata.ts";
+import { checkSelect, MAX_VIEWER_BYTES, MAX_VIEWER_KEYS, viewerOf } from "../src/mcp/appdata.ts";
 import { BRIDGE_JS } from "../src/server/bridge.ts";
 
 const tmp = mkdtempSync(join(realpathSync(tmpdir()), "studio-appdata-"));
@@ -17,6 +17,7 @@ const data = join(tmp, "data");
 const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@example.invalid" };
 const git = (...a: string[]) => execFileSync("git", a, { cwd: repo, encoding: "utf8", env: gitEnv }).trim();
 const HOST = "todo--shop.apps.localhost:7420";
+const VIEWER_ID = "a".repeat(32);
 const HDR = { host: HOST, "x-studio-app": "1" };
 type R = { isError?: boolean; structuredContent?: Record<string, any> };
 let mcp: Awaited<ReturnType<typeof createStudioMcp>>;
@@ -41,7 +42,7 @@ const hit = (method: string, url: string, body?: unknown, o: { headers?: Record<
   mcp.studio.app.inject({
     method: method as "GET",
     url,
-    headers: { ...HDR, ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(o.viewer ? { "x-forwarded-for": "100.64.0.9" } : {}), ...o.headers },
+    headers: { ...HDR, ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(o.viewer ? { "x-forwarded-for": "100.64.0.9", cookie: `studio_viewer=${VIEWER_ID}` } : {}), ...o.headers },
     ...(o.payload ? { payload: o.payload } : body !== undefined ? { payload: JSON.stringify(body) } : {}),
   });
 const api = async (verb: string, body?: unknown, viewer = false) => hit("POST", `/_studio/api/${verb}`, body ?? {}, { viewer });
@@ -131,6 +132,20 @@ describe("db routes", () => {
   });
 });
 
+describe("query time limit", () => {
+  it("a recursive query that never returns rows is stopped and the server stays responsive", async () => {
+    const t = Date.now();
+    const slow = api("db/query", { sql: "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT x FROM c WHERE x < 0" });
+    const ping = await api("db/whoami"); // answered while the query runs: the event loop is free
+    expect(ping.statusCode).toBe(200);
+    expect(Date.now() - t).toBeLessThan(1500);
+    const r = await slow;
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error.message).toMatch(/longer than 2 s/);
+    expect(Date.now() - t).toBeLessThan(6000);
+  }, 20_000);
+});
+
 describe("storage routes", () => {
   it("get, set, delete, list: per viewer by default, shared when asked; a viewer and the owner do not see each other's keys", async () => {
     expect((await api("storage/get", { key: "theme" })).json()).toEqual({ value: null });
@@ -157,6 +172,37 @@ describe("storage routes", () => {
   });
 });
 
+describe("viewer identity and quota", () => {
+  const as = (id: string | undefined, verb: string, body: unknown) =>
+    mcp.studio.app.inject({ method: "POST", url: `/_studio/api/${verb}`, headers: { ...HDR, "content-type": "application/json", "x-forwarded-for": "100.64.0.9", ...(id ? { cookie: `studio_viewer=${id}` } : {}) }, payload: JSON.stringify(body) });
+  it("each viewer has its own id from a cookie the server sets; two viewers do not share keys", async () => {
+    const first = await as(undefined, "db/whoami", {});
+    const cookie = String(first.headers["set-cookie"]);
+    expect(cookie).toMatch(/^studio_viewer=[0-9a-f]{32}; Path=\/; HttpOnly; SameSite=Strict/);
+    const id = /studio_viewer=([0-9a-f]{32})/.exec(cookie)![1]!;
+    expect(first.json().viewer).toBe(`v-${id}`);
+    expect(String((await as(id, "db/whoami", {})).headers["set-cookie"] ?? "")).toBe(""); // a known id is not reissued
+    const other = "b".repeat(32);
+    await as(id, "storage/set", { key: "k", value: "mine" });
+    expect((await as(other, "storage/get", { key: "k" })).json()).toEqual({ value: null });
+    expect((await as(id, "storage/get", { key: "k" })).json()).toEqual({ value: "mine" });
+    expect((await as(other, "storage/list", {})).json()).toEqual({ keys: [] });
+  });
+  it("a viewer's own storage is capped in keys and bytes; shared storage is not touched by it", async () => {
+    const id = "c".repeat(32);
+    expect((await as(id, "storage/set", { key: "big", value: "x".repeat(MAX_VIEWER_BYTES) })).statusCode).toBe(413);
+    for (let i = 0; i < 4; i++) expect((await as(id, "storage/set", { key: `b${i}`, value: "y".repeat(256 * 1024 - 20) })).statusCode).toBe(200);
+    const over = await as(id, "storage/set", { key: "b5", value: "y".repeat(1000) });
+    expect(over.statusCode).toBe(413);
+    expect(over.json().error.code).toBe("TOO_LARGE");
+    expect((await as(id, "storage/set", { key: "b0", value: "z" })).statusCode).toBe(200); // replacing a key frees its bytes
+    expect((await as("d".repeat(32), "storage/set", { key: "b5", value: "y" })).statusCode).toBe(200); // another viewer is not affected
+    const many = "e".repeat(32);
+    for (let i = 0; i < MAX_VIEWER_KEYS; i++) mcp.studio.appData.storageSet({ canvas: "shop", app: "todo", root: repo, who: viewerOf(many) }, `k${i}`, 1);
+    expect((await as(many, "storage/set", { key: "one-more", value: 1 })).statusCode).toBe(413);
+  });
+});
+
 describe("files routes", () => {
   it("upload, list, download (bytes intact), delete; bad names and big files refused", async () => {
     const bytes = Buffer.from([0, 1, 2, 250, 255, 10]);
@@ -168,6 +214,7 @@ describe("files routes", () => {
     expect((await api("db/usage")).json()).toMatchObject({ files: 1, fileBytes: 6 });
     expect((await hit("GET", "/_studio/api/files/nope.bin")).statusCode).toBe(404);
     expect((await hit("PUT", "/_studio/api/files/..%2Fx", undefined, { payload: bytes })).statusCode).toBe(400);
+    expect((await hit("PUT", "/_studio/api/files/x.tmp-1", undefined, { payload: bytes })).statusCode).toBe(400); // .tmp- names are hidden from the quota count
     expect((await hit("PUT", "/_studio/api/files/big.bin", undefined, { payload: Buffer.alloc(5 * 1024 * 1024 + 1) })).statusCode).toBe(413);
     expect((await hit("DELETE", "/_studio/api/files/pic.bin")).statusCode).toBe(200);
     expect((await hit("GET", "/_studio/api/files")).json()).toEqual({ files: [] });
@@ -183,7 +230,7 @@ describe("rules", () => {
     expect((await api("db/write", { collection: "todos", id: "v", doc: { text: "x" } })).statusCode).toBe(200); // the owner passes
     rulesFile({ default: { read: "viewer", write: "owner" }, collections: { guestbook: { read: "viewer", write: "viewer" }, secret: { read: "owner", write: "owner" } } });
     expect((await api("db/write", { collection: "guestbook", id: "g", doc: { text: "hi" } }, true)).statusCode).toBe(200);
-    expect((await api("db/get", { collection: "guestbook", id: "g" }, true)).json().updated_by).toBe("viewer");
+    expect((await api("db/get", { collection: "guestbook", id: "g" }, true)).json().updated_by).toBe(`v-${VIEWER_ID}`);
     expect((await api("db/write", { collection: "todos", id: "w", doc: {} }, true)).statusCode).toBe(403);
     await api("db/write", { collection: "secret", id: "s", doc: { k: 1 } });
     expect((await api("db/get", { collection: "secret", id: "s" }, true)).statusCode).toBe(403);

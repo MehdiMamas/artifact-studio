@@ -4,6 +4,7 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Worker } from "node:worker_threads";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { now, openWal, tx } from "../core/db/db.ts";
 import type { ErrorCode } from "../server/errors.ts";
@@ -26,7 +27,8 @@ export type Role = "owner" | "viewer";
 /** Who is asking: the owner (loopback, or an agent over MCP) or a viewer (admitted through a tailnet host). */
 export interface Who { role: Role; id: string }
 export const OWNER: Who = { role: "owner", id: "owner" };
-export const VIEWER: Who = { role: "viewer", id: "viewer" };
+/** A viewer is told apart by the random id the server keeps in its cookie on the app origin (server/apps.ts). */
+export const viewerOf = (id: string): Who => ({ role: "viewer", id: `v-${id}` });
 /** The app a call is about: its canvas id, its app id, the canvas folder (for rules.json) and the asker. */
 export interface Ref { canvas: string; app: string; root: string; who: Who }
 
@@ -36,11 +38,15 @@ export const MAX_DOCS = 100_000;
 export const MAX_ROWS = 1000;
 export const MAX_DATA_FILES = 200;
 export const MAX_DATA_BYTES = MAX_APP_BYTES;
+/** One viewer's own storage keys: at most this many documents and bytes. */
+export const MAX_VIEWER_KEYS = 1000;
+export const MAX_VIEWER_BYTES = 1024 * 1024;
+export const QUERY_MS = 2000;
 const COLL = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/; // no leading underscore: those names are reserved (_storage, _files)
 const ID = /^[A-Za-z0-9_][A-Za-z0-9_.:@+-]{0,127}$/;
 const KEY = /^[A-Za-z0-9_][A-Za-z0-9_.:@+/-]{0,199}$/;
 const FIELD = /^[A-Za-z0-9_]{1,64}$/;
-const NAME = /^[A-Za-z0-9_][A-Za-z0-9._@+-]{0,100}$/;
+const NAME = /^(?!.*\.tmp-)[A-Za-z0-9_][A-Za-z0-9._@+-]{0,100}$/; // ".tmp-" marks a half-written upload, which files() hides, so no file may use it
 const STORAGE = "_storage";
 
 interface Rule { read?: Role; write?: Role }
@@ -97,7 +103,16 @@ export function checkSelect(sql: unknown): string {
   return sql;
 }
 
-interface Conn { w: DatabaseSync; r?: DatabaseSync }
+const QUERY_WORKER = `const { workerData: d, parentPort } = require("node:worker_threads");
+const { DatabaseSync } = require("node:sqlite");
+try {
+  const db = new DatabaseSync(d.file, { readOnly: true, timeout: 5000 });
+  const rows = [];
+  for (const r of db.prepare(d.sql).iterate(...d.params)) { if (rows.length >= d.max) break; rows.push({ ...r }); }
+  parentPort.postMessage({ rows });
+} catch (e) { parentPort.postMessage({ error: e.message }); }`;
+
+interface Conn { w: DatabaseSync }
 interface Raw { id: string; doc: string; updated_at: number; updated_by: string }
 export interface DocRow { id: string; doc: unknown; updated_at: number; updated_by: string }
 const parse = (r: Raw): DocRow => ({ ...r, doc: JSON.parse(r.doc) });
@@ -125,7 +140,6 @@ export class AppData {
   }
   close() {
     for (const c of this.conns.values()) {
-      c.r?.close();
       c.w.close();
     }
     this.conns.clear();
@@ -162,25 +176,19 @@ export class AppData {
     const sql = `SELECT id, doc, updated_at, updated_by FROM docs WHERE collection = ?${conds.map((x) => ` AND ${x}`).join("")} ORDER BY id LIMIT ? OFFSET ?`;
     return (this.conn(a).w.prepare(sql).all(...params, lim as number, off as number) as unknown as Raw[]).map(parse);
   }
-  /** Owner only: a query reads every collection, including each viewer's own storage. Read-only connection, one SELECT, at most MAX_ROWS rows. */
-  query(a: Ref, sql: unknown, params: unknown = []): Record<string, unknown>[] {
+  /** Owner only: a query reads every collection, including each viewer's own storage. It runs on a read-only connection in a worker thread that is stopped after
+   * QUERY_MS, so a runaway recursive query cannot freeze the server. One SELECT, at most MAX_ROWS rows. */
+  async query(a: Ref, sql: unknown, params: unknown = []): Promise<Record<string, unknown>[]> {
     if (a.who.role !== "owner") throw new DataError("FORBIDDEN", "query is for the owner only.", "Viewers use list with where.");
     checkSelect(sql);
     if (!Array.isArray(params) || params.length > 50 || !params.every((p) => p === null || ["string", "number", "boolean"].includes(typeof p))) throw bad("params is an array of at most 50 strings, numbers, booleans or null.");
-    const c = this.conn(a);
-    c.r ??= new DatabaseSync(this.file(a.canvas, a.app), { readOnly: true, timeout: 5000 });
-    try {
-      // shortcut: a slow query blocks the event loop until it ends; add a progress handler or a worker if apps ever need heavy reports.
-      const it = c.r.prepare(sql as string).iterate(...(params as (string | number | null)[]).map((p) => (typeof p === "boolean" ? +p : p)));
-      const out: Record<string, unknown>[] = [];
-      for (const r of it) {
-        if (out.length >= MAX_ROWS) break;
-        out.push({ ...r });
-      }
-      return out;
-    } catch (e) {
-      throw bad(`SQL error: ${(e as Error).message}`);
-    }
+    this.conn(a); // creates the file and the table before the worker opens it read-only
+    const w = new Worker(QUERY_WORKER, { eval: true, workerData: { file: this.file(a.canvas, a.app), sql, params: params.map((p) => (typeof p === "boolean" ? +p : p)), max: MAX_ROWS } });
+    return new Promise((ok, fail) => {
+      const t = setTimeout(() => (fail(bad(`The query ran longer than ${QUERY_MS / 1000} s and was stopped.`, "Narrow it with WHERE or LIMIT.")), void w.terminate()), QUERY_MS);
+      w.once("message", (m: { rows?: Record<string, unknown>[]; error?: string }) => (clearTimeout(t), m.rows ? ok(m.rows) : fail(bad(`SQL error: ${m.error}`)), void w.terminate()));
+      w.once("error", (e: Error) => (clearTimeout(t), fail(bad(`SQL error: ${e.message}`))));
+    });
   }
   /** doc null deletes. */
   write(a: Ref, collection: unknown, id: unknown, doc: unknown): { id: string; deleted?: true } {
@@ -245,8 +253,15 @@ export class AppData {
     const k = this.skey(a, key, shared);
     if (value === undefined) throw bad("value is required (use delete to remove a key).");
     if (shared) allow(a, STORAGE, "write");
+    else if (a.who.role === "viewer") this.viewerQuota(a, k, JSON.stringify({ v: value }));
     this.put(a, STORAGE, k, { v: value });
     return { key: key as string };
+  }
+  /** A viewer's own keys are capped in count and bytes, so one browser cannot fill the app's database. */
+  private viewerQuota(a: Ref, k: string, text: string) {
+    const scope = `${a.who.id}:`;
+    const r = this.conn(a).w.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(length(CAST(doc AS BLOB))), 0) AS b FROM docs WHERE collection = ? AND substr(id, 1, ?) = ? AND id != ?").get(STORAGE, scope.length, scope, k) as { n: number; b: number };
+    if (r.n >= MAX_VIEWER_KEYS || r.b + Buffer.byteLength(text) > MAX_VIEWER_BYTES) throw new DataError("TOO_LARGE", `A viewer's own storage is at most ${MAX_VIEWER_KEYS} keys and ${MAX_VIEWER_BYTES / 1024 / 1024} MiB.`);
   }
   storageDelete(a: Ref, key: unknown, shared?: unknown): { key: string } {
     const k = this.skey(a, key, shared);
