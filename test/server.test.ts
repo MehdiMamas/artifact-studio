@@ -154,13 +154,17 @@ describe("local server", () => {
       png = (await get(`${A}/snapshot`)).json<SnapshotResponse>().frames.find((f) => f.id === "cart")?.render.png;
     }
     expect(png).toMatch(/^[0-9a-f]{64}$/);
-    for (const size of ["thumb", "1x", "2x"]) {
+    for (const size of ["thumb", "0.25x", "0.5x", "1x", "2x"]) {
       const img = await get(`/img/1/${png}?size=${size}`);
       expect(img.statusCode, size).toBe(200);
       expect(img.headers["content-type"]).toBe("image/png");
       expect(img.headers["cache-control"]).toBe("private, max-age=31536000, immutable");
       expect(img.rawPayload.subarray(1, 4).toString()).toBe("PNG");
     }
+    // Levels: 0.5x is half the 1x; 0.25x does not exist for a frame this narrow, so the next larger one (0.5x) answers.
+    const wid = async (size: string) => (await get(`/img/1/${png}?size=${size}`)).rawPayload.readUInt32BE(16);
+    expect(await wid("0.5x")).toBe(Math.round((await wid("1x")) / 2));
+    expect(await wid("0.25x")).toBe(await wid("0.5x"));
     // ?w= is the 2x resized to that width (sharp's Lanczos, so zoomed-out frames stay sharp); wider than the 2x gives the 2x.
     const two = (await get(`/img/1/${png}?size=2x`)).rawPayload;
     const sized = await get(`/img/1/${png}?w=300`);

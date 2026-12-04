@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
 import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import type { FrameRow, RenderInfo } from "../server/types.ts";
-import { bucket, imgUrl, sizedUrl, widthUrl } from "./api.ts";
+import { imgUrl } from "./api.ts";
+import { ImageLoader, levelsOf, levelUrl, pickLevel } from "./levels.ts";
 import { hitNode } from "./inspect-lib.ts";
 import type { Band } from "./stack.ts";
 import type { LinkRow } from "../core/render/links.ts";
@@ -68,12 +69,10 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
   const markColors = useRef<Record<string, string>>({});
   // Thumbnails drawn on the 2D canvas for frames too small for an element; each loads once and redraws when ready.
   const thumbs = useRef(new Map<string, HTMLImageElement>());
-  const [dom, setDom] = useState<{ i: number; url?: string; px?: boolean }[]>([]);
-  // Per frame, the image URL on screen; a new one replaces it only once loaded, so a frame never blanks while it sharpens.
-  const shown = useRef(new Map<string, { url: string; px: number }>());
-  const loaded = useRef(new Set<string>());
-  const loading = useRef(new Set<string>());
-  const still = useRef({ z: 0, timer: 0 });
+  const [dom, setDom] = useState<{ i: number; url?: string }[]>([]);
+  // Per frame, the level URL on screen; a better level replaces it only once it has loaded and decoded, so a frame never blanks while it sharpens.
+  const shown = useRef(new Map<string, string>());
+  const loader = useRef<ImageLoader | undefined>(undefined);
   const zoomLabel = useRef<HTMLButtonElement>(null);
   const [sized, setSized] = useState(false);
   const [drag, setDrag] = useState(false);
@@ -144,44 +143,44 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
         if (!(sx > w || sy > h || sx + f.w * z < 0 || sy + f.h * z < 0)) flat.push(i);
       }
     }
-    // While zooming, a frame keeps its image unless it would be blown up, then takes the stored 1x or 2x (no resize on the server, so it
-    // arrives at once and stays cached). Once still for 100 ms it gets one exactly its width in
-    // device pixels, drawn pixel for pixel: the browser's own filter blurs even a same-size image at a fractional position.
-    const st = still.current;
-    if (z !== st.z) {
-      st.z = z;
-      clearTimeout(st.timer);
-      st.timer = window.setTimeout(() => {
-        st.timer = 0;
-        schedule();
-      }, 100);
-    }
+    // A frame shows the smallest stored level at least as wide as it is on screen (no resize on the server, so zooming between two
+    // levels asks for nothing). It keeps what it shows until the wanted level has loaded and decoded; a frame that just entered starts
+    // from the closest level already loaded, or its thumbnail. Loads go through one queue: 4 at a time, nearest the centre first.
+    const ld = (loader.current ??= new ImageLoader(() => scheduleRef.current()));
+    const wanted = new Map<string, number>();
+    const used: string[] = [];
     const list = near.map((i) => {
       const f = frames[i]!;
       const r = renders.get(f.id);
       if (r?.status !== "ok" || !r.png) return { i };
       const px = f.w * z * dpr;
-      const was = shown.current.get(f.id);
-      const exact = Math.round(px);
-      const want = !st.timer ? { px: exact, url: widthUrl(repoId, r.png, f.w, exact) } : was && was.px >= px * 0.75 ? was : px * 1.3 <= f.w ? { px: f.w, url: imgUrl(repoId, r.png, "1x") } : { px: f.w * 2, url: imgUrl(repoId, r.png, "2x") };
-      if (want.url !== was?.url && !loaded.current.has(want.url) && was?.url.includes(r.png)) {
-        if (!loading.current.has(want.url)) {
-          loading.current.add(want.url);
-          const img = new Image();
-          img.onload = img.onerror = () => {
-            loading.current.delete(want.url);
-            loaded.current.add(want.url);
-            schedule();
-          };
-          img.src = want.url;
+      const want = levelUrl(repoId, r.png, pickLevel(f.w, px));
+      let src = want;
+      let url = ld.ready(want);
+      if (!url) {
+        wanted.set(want, dist(i));
+        const was = shown.current.get(f.id);
+        src = was ?? "";
+        url = was ? ld.ready(was) : undefined;
+        if (!url) {
+          const closest = levelsOf(f.w).filter((l) => ld.ready(levelUrl(repoId, r.png!, l.size))).sort((p, q) => Math.abs(p.px - px) - Math.abs(q.px - px))[0];
+          if (closest) {
+            src = levelUrl(repoId, r.png, closest.size);
+            url = ld.ready(src);
+          } else {
+            src = levelUrl(repoId, r.png, "thumb");
+            wanted.set(src, dist(i) - 1e6); // nothing to show yet: the small one first
+          }
         }
-        return { i, url: was.url };
       }
-      loaded.current.add(want.url);
-      shown.current.set(f.id, want);
-      return { i, url: want.url, px: !st.timer && exact < f.w * 2 };
+      if (url) {
+        shown.current.set(f.id, src);
+        used.push(src);
+      }
+      return { i, url };
     });
-    const domSig = list.map((d) => `${d.i}:${d.url}:${d.px}`).join(",");
+    ld.want(wanted, used);
+    const domSig = list.map((d) => `${d.i}:${d.url}`).join(",");
     if (domSig !== sig.current.dom) {
       sig.current.dom = domSig;
       setDom(list);
@@ -372,6 +371,8 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
   const schedule = () => {
     if (!raf.current) raf.current = requestAnimationFrame(apply);
   };
+  const scheduleRef = useRef(schedule); // the loader outlives renders: it calls the latest closure (current repo)
+  scheduleRef.current = schedule;
   const zoomAt = (px: number, py: number, k: number) => {
     const v = view.current;
     const z = clamp(v.z * k, minZ(), MAX_ZOOM);
@@ -577,14 +578,14 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
             <span>{b.title}<i>frames {b.count}</i>{b.error && <i> · could not load: {b.error}</i>}</span>
           </div>
         ))}
-        {dom.map(({ i, url, px }) => {
+        {dom.map(({ i, url }) => {
           const f = frames[i];
           if (!f) return null;
           const r = renders.get(f.id);
           return (
             <div
               key={f.id}
-              className={`fr${px ? " px" : ""}${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}${marks?.has(f.id) ? ` mk-${marks.get(f.id)}` : ""}`}
+              className={`fr${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}${marks?.has(f.id) ? ` mk-${marks.get(f.id)}` : ""}`}
               data-label={`${f.title} · ${f.w}×${f.h}`}
               style={{ left: f.x, top: f.y, width: f.w, height: f.h, "--w": f.w, backgroundImage: url && `url(${url})` } as CSSProperties}
             />

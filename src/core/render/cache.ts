@@ -18,6 +18,8 @@ interface RenderRow {
   renderKey: string;
   png: string;
   png1x: string;
+  png05x: string | null;
+  png025x: string | null;
   thumb: string;
   snapshot: string;
   deps: string;
@@ -45,7 +47,7 @@ export function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob:
   // shortcut: finds candidates through snapshot_frames by srcBlob without an index (the ER frame has none); add one if M7 measures this slow.
   const rows = db
     .prepare(
-      `SELECT DISTINCT r.renderKey, r.png, r.png1x, r.thumb, r.snapshot, r.deps, r.diagnostics, r.variants FROM renders r JOIN snapshot_frames s ON s.renderKey = r.renderKey
+      `SELECT DISTINCT r.renderKey, r.png, r.png1x, r.png05x, r.png025x, r.thumb, r.snapshot, r.deps, r.diagnostics, r.variants FROM renders r JOIN snapshot_frames s ON s.renderKey = r.renderKey
        WHERE s.srcBlob = ? AND s.w = ? AND s.h = ? AND r.engine = ? AND r.state = 'ok'`,
     )
     .all(srcBlob, w, h, engine) as unknown as RenderRow[];
@@ -83,7 +85,7 @@ export async function renderCached(db: DatabaseSync, cs: ContentStore, renderer:
       db.prepare("UPDATE renders SET openedAt = ? WHERE renderKey = ?").run(now(), hit.renderKey);
       return {
         artifact: job.artifact, page: job.pageId, frameId: job.frame.id, status: "ok", renderKey: hit.renderKey, engine,
-        png: hit.png, png1x: hit.png1x, thumb: hit.thumb, snapshot: hit.snapshot, width: job.frame.w, height: job.frame.h,
+        png: hit.png, png1x: hit.png1x, ...(hit.png05x ? { png05x: hit.png05x } : {}), ...(hit.png025x ? { png025x: hit.png025x } : {}), thumb: hit.thumb, snapshot: hit.snapshot, width: job.frame.w, height: job.frame.h,
         diagnostics: JSON.parse(hit.diagnostics), ...(hit.variants ? { variants: JSON.parse(hit.variants) } : {}), findings: [], cached: true, ms: Math.round(performance.now() - t0),
       };
     }
@@ -96,10 +98,10 @@ export async function renderCached(db: DatabaseSync, cs: ContentStore, renderer:
     const text = (r.snap?.nodes ?? []).map((n) => n.text).filter(Boolean).join("\n");
     tx(db, () => {
       db.prepare(
-        `INSERT INTO renders (renderKey, repoId, engine, w, h, state, png, png1x, thumb, snapshot, deps, diagnostics, variants, ms, openedAt) VALUES (?, ?, ?, ?, ?, 'ok', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (renderKey) DO UPDATE SET state = 'ok', png = excluded.png, png1x = excluded.png1x, thumb = excluded.thumb, snapshot = excluded.snapshot,
+        `INSERT INTO renders (renderKey, repoId, engine, w, h, state, png, png1x, png05x, png025x, thumb, snapshot, deps, diagnostics, variants, ms, openedAt) VALUES (?, ?, ?, ?, ?, 'ok', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (renderKey) DO UPDATE SET state = 'ok', png = excluded.png, png1x = excluded.png1x, png05x = excluded.png05x, png025x = excluded.png025x, thumb = excluded.thumb, snapshot = excluded.snapshot,
            deps = excluded.deps, diagnostics = excluded.diagnostics, variants = excluded.variants, ms = excluded.ms, openedAt = excluded.openedAt`,
-      ).run(res.renderKey!, at.repoId, res.engine, res.width, res.height, res.png!, res.png1x!, res.thumb!, res.snapshot!, JSON.stringify(r.deps), JSON.stringify(res.diagnostics), res.variants ? JSON.stringify(res.variants) : null, res.ms, now());
+      ).run(res.renderKey!, at.repoId, res.engine, res.width, res.height, res.png!, res.png1x!, res.png05x ?? null, res.png025x ?? null, res.thumb!, res.snapshot!, JSON.stringify(r.deps), JSON.stringify(res.diagnostics), res.variants ? JSON.stringify(res.variants) : null, res.ms, now());
       db.prepare("DELETE FROM frame_text WHERE renderKey = ?").run(res.renderKey!);
       db.prepare("INSERT INTO frame_text (renderKey, title, text) VALUES (?, ?, ?)").run(res.renderKey!, job.frame.title, text);
       placeFrame(db, at, job, srcBlob, res.renderKey!, "ok");

@@ -31,19 +31,19 @@ export async function seedStub(dir: string, data: string, only: (i: number) => b
   const { jobs } = planRender(root);
   let n = 0;
   // Images first (async), then one transaction for the rows.
-  const imgs = new Map<number, { thumb: string; png1x: string; png: string }>();
+  const imgs = new Map<number, { thumb: string; png025x: string; png05x: string; png1x: string; png: string }>();
   for (let b = 0; b < jobs.length; b += 20) {
     await Promise.all(
       jobs.slice(b, b + 20).map(async (_, k) => {
         const i = b + k;
         if (!only(i)) return;
         const at = async (w: number) => cs.put(await wire(i + salt, w, Math.round(w * 0.65), tag));
-        imgs.set(i, { thumb: await at(256), png1x: await at(640), png: await at(1280) });
+        imgs.set(i, { thumb: await at(256), png025x: await at(160), png05x: await at(320), png1x: await at(640), png: await at(1280) });
       }),
     );
   }
   tx(db, () => {
-    const ren = db.prepare("INSERT OR REPLACE INTO renders (renderKey, repoId, engine, w, h, state, png, png1x, thumb, snapshot, deps, diagnostics, ms) VALUES (?, 1, ?, ?, ?, 'ok', ?, ?, ?, NULL, '[]', '[]', 0)");
+    const ren = db.prepare("INSERT OR REPLACE INTO renders (renderKey, repoId, engine, w, h, state, png, png1x, thumb, png05x, png025x, snapshot, deps, diagnostics, ms) VALUES (?, 1, ?, ?, ?, 'ok', ?, ?, ?, ?, ?, NULL, '[]', '[]', 0)");
     const sf = db.prepare("INSERT OR REPLACE INTO snapshot_frames (repoId, treeSha, pageId, frameId, renderKey, src, srcBlob, x, y, w, h, title, section, state) VALUES (1, 'WORKTREE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok')");
     jobs.forEach((j, i) => {
       if (!only(i)) return;
@@ -52,7 +52,7 @@ export async function seedStub(dir: string, data: string, only: (i: number) => b
       const engine = `stub:${j.pageId}/${f.id}`; // one render row per frame even when two frames have the same source
       const src = blobSha(readFileSync(join(j.root, "pages", j.pageId, f.src)));
       const key = renderKey(engine, f.w, f.h, src, []); // the server only trusts a render whose key matches its source and dependencies
-      ren.run(key, engine, f.w, f.h, p.png, p.png1x, p.thumb);
+      ren.run(key, engine, f.w, f.h, p.png, p.png1x, p.thumb, p.png05x, p.png025x);
       sf.run(j.pageId, f.id, key, f.src, src, f.x, f.y, f.w, f.h, f.title, f.section ?? null);
       n++;
     });
