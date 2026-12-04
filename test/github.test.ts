@@ -349,12 +349,36 @@ describe("hosted viewer review fixes (PR #31)", () => {
     srv.roles.clear();
   });
 
-  it("asks GitHub with the installation token, and lets the write through (logged) when GitHub cannot say", async () => {
+  it("refuses the write with 503 and Retry-After when GitHub cannot say and nothing is known (fail closed)", async () => {
     srv.roles.clear();
     gh.roleDown = true;
-    const ok = await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
-    expect(ok.statusCode).toBeLessThan(300);
+    const no = await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
+    expect([no.statusCode, no.json<{ error: { code: string } }>().error.code, no.headers["retry-after"]]).toEqual([503, "GITHUB_UNAVAILABLE", "10"]);
     expect(logLines.some((l) => /role check failed/.test(JSON.stringify(l)))).toBe(true);
+    const calls = gh.roleCalls;
+    await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } });
+    expect(gh.roleCalls).toBe(calls); // the failure is cached for 10 s
+    expect((await send("GET", R, { cookie: A.cookie })).statusCode).toBe(200); // reads stay open
+    srv.roles.clear();
+  });
+
+  it("keeps the last answer for 10 minutes when GitHub then fails (stale-if-error), not longer", async () => {
+    srv.roles.clear();
+    gh.viewers = new Set(["alice"]);
+    gh.roleDown = false;
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBe(403);
+    gh.roleDown = true;
+    for (const e of srv.roles.values()) (e.until = 0, e.at -= 120_000); // 2 minutes old: stale but inside the grace
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBe(403); // the old answer (viewer), not open
+    gh.viewers = new Set();
+    gh.roleDown = false;
+    srv.roles.clear();
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBeLessThan(300);
+    gh.roleDown = true;
+    for (const e of srv.roles.values()) (e.until = 0, e.at -= 120_000);
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBeLessThan(300); // allowed within 10 min
+    for (const e of srv.roles.values()) (e.until = 0, e.at -= 600_000);
+    expect((await send("POST", `${R}/shop-blueprint/render`, { cookie: A.cookie, csrf: A.csrf, body: { frames: [] } })).statusCode).toBe(503); // too old
     srv.roles.clear();
   });
 
