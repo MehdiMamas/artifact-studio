@@ -26,6 +26,7 @@ import { guard, registerCompare } from "./compare.ts";
 import { registerReviews } from "./reviews.ts";
 import type { Run } from "../core/git/repo.ts";
 import { registerCanvases } from "./canvases.ts";
+import { AppData } from "../mcp/appdata.ts";
 import { registerApps } from "./apps.ts";
 import { listApps } from "../mcp/apps.ts";
 import { hasOrigin } from "../core/git/repo.ts";
@@ -145,6 +146,8 @@ export interface Studio {
   /** Starts an export of one page for `viewer`; see sendExport. */
   exportFile: (artifact: string, page: string, format: string | undefined, viewer: string, signal?: AbortSignal) => Promise<ExportResult>;
   close: () => Promise<void>;
+  /** Data of the apps (documents and uploaded files), shared by the bridge routes and the MCP db tools. */
+  appData: AppData;
   db: ReturnType<typeof openDb>;
   cs: ContentStore;
   /** The working tree's plan as the routes see it now (the canvases planned so far). */
@@ -461,7 +464,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   // A page on another site must not reach this server by pointing its own name at 127.0.0.1: only loopback names are served.
   const hosts = `(${[LOOPBACK, ...(opts.allowHosts ?? []).map((h) => `${h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(:\\d+)?`)].join("|")})`;
   // Apps (#100): a request for <app>--<canvas>.apps.localhost is answered by this hook alone (before the host check, which would refuse it).
-  registerApps(app, { planner, rootOf: (id) => artifactOf(id)?.root, hosted: !!opts.repo });
+  const appData = new AppData(opts.data);
+  app.addHook("onClose", async () => appData.close());
+  registerApps(app, { planner, rootOf: (id) => artifactOf(id)?.root, hosted: !!opts.repo, data: appData });
   app.addHook("onRequest", async (req, reply) => {
     if (!new RegExp(`^${hosts}$`, "i").test(req.headers.host ?? "")) return sendError(reply, "BAD_HOST", "Open this server at http://127.0.0.1.");
     // A page on another site can post here without reading the answer; a browser says where it came from.
@@ -1055,7 +1060,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   };
   if (opts.background) void planner.ready().then(() => { if (!closed) (emit({ type: "reset" }), void prerender()); });
   else await prerender();
-  return { app, exportFile, close: () => app.close(), db, cs, plan, replan: async (artifactId) => {
+  return { app, exportFile, close: () => app.close(), appData, db, cs, plan, replan: async (artifactId) => {
     // The author just wrote files and asks at once, before the watcher's 150 ms: a one-repository folder is planned again (one canvas); in a hub only the canvas asked for, or new folders.
     const root = artifactId === undefined ? undefined : planner.planOf(artifactId).manifests.find((m) => m.art.id === artifactId)?.root;
     if (isHub && root) planner.invalidate(root);
