@@ -37,7 +37,7 @@ import { linksOf } from "../core/render/links.ts";
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, TYPES, variantHashes } from "../core/render/keys.ts";
+import { blobSha, CSP, depBlob, ENGINE_VERSION, liveDeps, readDep, renderKey, TYPES, variantHashes } from "../core/render/keys.ts";
 import type { Variants } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
@@ -319,7 +319,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const r = rowOf.get(j.frame.id);
       const src = r ? srcBlobOf(j) : "";
       const same = r !== undefined && r.srcBlob === src;
-      const fresh = same && r.rstate === "ok" && r.deps !== null && renderKey(r.engine!, j.frame.w, j.frame.h, src, (JSON.parse(r.deps) as Dep[]).map((d) => (d.local ? { path: d.path, blob: depBlobOf(j.root, d.path) } : d))) === r.renderKey;
+      const fresh = same && r.rstate === "ok" && r.deps !== null && renderKey(r.engine!, j.frame.w, j.frame.h, src, liveDeps(j, JSON.parse(r.deps) as Dep[], (p) => depBlobOf(j.root, p))) === r.renderKey;
       if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey!, ...(r.variants ? { variants: variantHashes(r.variants) } : {}) });
       else if (same && r.state === "failed") out.set(j.frame.id, { status: "failed" });
       else if (same && r.state === "store_full" && disk() >= 0.95) out.set(j.frame.id, { status: "failed", reason: "store_full" });

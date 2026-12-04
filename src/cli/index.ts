@@ -9,14 +9,14 @@ import { backup, openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
 import { writeFixture } from "../core/fixture/generate.ts";
 import { validate } from "../core/format/validate.ts";
-import { planRender } from "../core/render/jobs.ts";
+import { planRender, renderErrors } from "../core/render/jobs.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { buildApp } from "../server/app.ts";
 import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio export <path> --page <id> --format pdf|zip|pptx --out <file> [--artifact <id>] [--data <dir>]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio invite <owner/name-canvas> <login> [--role viewer|commenter|editor] [--force] [--remove]\n       studio people <owner/name-canvas>\n       studio join <owner/name-canvas> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--render] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio export <path> --page <id> --format pdf|zip|pptx --out <file> [--artifact <id>] [--data <dir>]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio invite <owner/name-canvas> <login> [--role viewer|commenter|editor] [--force] [--remove]\n       studio people <owner/name-canvas>\n       studio join <owner/name-canvas> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -316,7 +316,7 @@ if (cmd !== "validate") {
 const { values, positionals } = parseArgs({
   args: rest,
   allowPositionals: true,
-  options: { json: { type: "boolean" }, base: { type: "string" } },
+  options: { json: { type: "boolean" }, base: { type: "string" }, render: { type: "boolean" } },
 });
 const dir = positionals[0] ?? ".";
 if (!existsSync(dir)) {
@@ -332,6 +332,18 @@ try {
   process.exit(2);
 }
 const { findings, artifacts } = result;
+if (values.render && artifacts > 0) {
+  // Render errors fail the run (fonts D006/D017, timeouts D013, crashes D016, any frame that did not render); frames with static errors are blocked and already listed.
+  const { Renderer } = await import("../core/render/render.ts");
+  const r = new Renderer();
+  try {
+    for (const x of await r.renderAll(planRender(dir).jobs)) {
+      findings.push(...renderErrors(x));
+    }
+  } finally {
+    await r.close();
+  }
+}
 const errors = findings.filter((f) => f.severity === "error").length;
 const warnings = findings.length - errors;
 // An empty run is a failure: a typo in the path must not look like a pass.

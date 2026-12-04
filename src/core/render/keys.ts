@@ -54,7 +54,7 @@ export const variantHashes = (json: string | null | undefined): Record<string, s
   json ? Object.fromEntries(Object.entries(JSON.parse(json) as Variants).map(([k, v]) => [k, v.png.replace(/^sha256:/, "")])) : undefined;
 
 /** Bump when anything that changes pixels or snapshots changes (flags, collector, pre-compile). */
-export const ENGINE_VERSION = "2";
+export const ENGINE_VERSION = "4";
 
 export const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
@@ -91,3 +91,16 @@ export const depBlob = (root: string, rel: string) => {
   const d = readDep(root, rel);
   return d.body ? blobSha(d.body) : "";
 };
+
+/** The artifact's font kit is linked into HTML and Markdown frames only. */
+export const usesKit = (src: string) => /\.(html|md)$/i.test(src);
+
+/** A marker dep: the key includes which kit (and blob) a frame was rendered with, so adding, changing and removing the kit all change the key. */
+export const KIT_DEP = "\0fonts-kit:";
+
+/** The deps a stored render would have if rendered now: local blobs re-read, the kit marker rebuilt from the job (`blobOf` reads a path's blob). */
+export function liveDeps(job: { frame: { src: string }; fonts?: string }, stored: Dep[], blobOf: (rel: string) => string): Pick<Dep, "path" | "blob">[] {
+  const now = stored.filter((d) => !d.path.startsWith(KIT_DEP)).map((d) => (d.local ? { path: d.path, blob: blobOf(d.path) } : d));
+  if (job.fonts && usesKit(job.frame.src)) now.push({ path: KIT_DEP + job.fonts, blob: blobOf(job.fonts) });
+  return now;
+}

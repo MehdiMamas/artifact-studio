@@ -109,7 +109,7 @@ describe("diagnostics", () => {
     ["D003", `<div style="width:60px;overflow:hidden;white-space:nowrap">a long line that is cut</div>`],
     ["D004", `<p style="position:absolute;left:10px;top:10px;margin:0">first label</p><p style="position:absolute;left:20px;top:14px;margin:0">second label</p>`],
     ["D005", `<img src="missing.png" alt="gone" width="40" height="40">`],
-    ["D006", `<p style="font-family:'NoSuchFontAnywhere'">text</p>`],
+    ["D017", `<p style="font-family:'NoSuchFontAnywhere'">text</p>`],
     ["D007", `<p style="color:#CCCCCC">pale text</p>`],
     ["D008", `<button></button>`],
     ["D010", `<a href="#a" style="display:inline-block;width:12px;height:12px;font-size:8px">a</a>`],
