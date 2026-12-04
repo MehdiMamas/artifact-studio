@@ -122,7 +122,7 @@ function TileView({ tile: t, A, sha, readOnly, onChange }: { tile: Tile; A: stri
   const approved = !!t.approval && !t.approval.stale;
 
   return (
-    <article className={`tile ${missing ? "missing" : ""} ${t.change ?? ""}`} data-tile={`${t.page}/${t.id}`} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}>
+    <article className={`tile ${missing ? "missing" : ""} ${t.change ?? ""}`} data-tile={`${t.page}/${t.id}`} onMouseEnter={() => { still.current = reduced(); setHover(true); }} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}>
       <div className="tile-view">
         {missing || readOnly || !t.url ? <div className="tile-grey">{readOnly ? "Removed" : "Missing: no built state yet"}</div> : <iframe title={`${t.label} render`} src={t.url} loading="lazy" tabIndex={-1} sandbox="allow-scripts allow-same-origin" />}
         {t.change && t.change !== "same" && <span className={`chip tile-change ${t.change}`}>{t.change}</span>}

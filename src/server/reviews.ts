@@ -150,13 +150,14 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
         if (!(await visible(r.sha))) continue;
         if (req.query.frame && r.frameId !== req.query.frame) continue;
         if (req.query.page && r.pageId !== req.query.page) continue;
+        if (!req.query.page?.startsWith(WALL) && r.pageId.startsWith(WALL)) continue; // wall comments are the wall's: not in the canvas counts
         out.push(r);
       }
       const open = out.filter((r) => r.resolvedAt === null).length;
       const comments = [];
       for (const r of out) {
         if ((state === "open" && r.resolvedAt !== null) || (state === "resolved" && r.resolvedAt === null)) continue;
-        now_ ??= await h.hashesAt(at.sha, req.params.artifact).catch(() => undefined);
+        if (!r.pageId.startsWith(WALL)) now_ ??= await h.hashesAt(at.sha, req.params.artifact).catch(() => undefined);
         const cur = r.pageId.startsWith(WALL) ? await wall.tileHash(req.params.artifact, at.sha, r.pageId.slice(WALL.length), r.frameId) : now_?.hashes.get(`${r.pageId}/${r.frameId}`);
         comments.push({
           id: r.id,
@@ -290,7 +291,7 @@ export function registerReviews(c: Ctx, h: Helpers, emit: (e: ServerEvent) => vo
       if (!c.artifactOf(req.params.artifact)) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
       return {
         artifact: req.params.artifact,
-        comments: commentRows(req.params.artifact).map((r) => ({ id: r.id, sha: r.sha, page: r.pageId, frame: r.frameId, anchor: r.elementPath ? { elementPath: r.elementPath } : { x: r.x, y: r.y }, body: r.body, author: who(r), state: r.resolvedAt === null ? "open" : "resolved", resolvedSha: r.resolvedSha })),
+        comments: commentRows(req.params.artifact).filter((r) => !r.pageId.startsWith(WALL)).map((r) => ({ id: r.id, sha: r.sha, page: r.pageId, frame: r.frameId, anchor: r.elementPath ? { elementPath: r.elementPath } : { x: r.x, y: r.y }, body: r.body, author: who(r), state: r.resolvedAt === null ? "open" : "resolved", resolvedSha: r.resolvedSha })),
         reviews: reviewsOf(req.params.artifact).map((r) => ({
           ...reviewOut(r),
           frames: (db.prepare("SELECT pageId, frameId, png FROM review_frames WHERE reviewId = ?").all(r.id) as unknown as { pageId: string; frameId: string; png: string | null }[]).map((f) => ({ page: f.pageId, frame: f.frameId, png: f.png })),

@@ -59,6 +59,8 @@ export function registerWall(c: Ctx, h: Helpers, me: (req: { headers: Record<str
         if (!page || !Array.isArray(p.scenarios)) throw new Error("no page or scenarios");
         for (const s of p.scenarios as Scenario[]) {
           if (!str(s?.id)) continue;
+          const bad = (["label", "trigger", "given", "when", "then"] as const).find((k) => typeof s[k] !== "string") ?? (s.steps !== undefined && !(Array.isArray(s.steps) && s.steps.every((x) => typeof x?.action === "string" && [x.target, x.value].every((v) => v === undefined || typeof v === "string"))) ? "steps" : undefined);
+          if (bad) { problems.push(`${n}: scenario "${s.id}" has a bad "${bad}"`); continue; }
           const isBuilt = built.has(`${page}--${s.id}`);
           tiles.push({ page, pageTitle: str(p.title) || page, journey: str(p.journey) || str(p.title) || page, scenario: s, built: isBuilt, hash: hashOf(s, isBuilt) });
         }
@@ -144,6 +146,7 @@ export function registerWall(c: Ctx, h: Helpers, me: (req: { headers: Record<str
       const { artifact } = req.params;
       const b = req.body;
       known(artifact);
+      const user = me(req); // before any write, so a withdraw is signed in too (hosted)
       if (!b.approved) {
         db.prepare("DELETE FROM tile_approvals WHERE repoId = ? AND artifactId = ? AND pageId = ? AND scenarioId = ?").run(c.repoId, artifact, b.page, b.scenario);
         return { page: b.page, scenario: b.scenario, approved: false };
@@ -155,7 +158,7 @@ export function registerWall(c: Ctx, h: Helpers, me: (req: { headers: Record<str
       if (!tile.built) throw stop("INVALID_ARGUMENT", "A missing tile has nothing to approve.", { hint: "Build the state first." });
       db.prepare(
         "INSERT INTO tile_approvals (repoId, artifactId, pageId, scenarioId, tileHash, sha, authorId, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (repoId, artifactId, pageId, scenarioId) DO UPDATE SET tileHash = excluded.tileHash, sha = excluded.sha, authorId = excluded.authorId, createdAt = excluded.createdAt",
-      ).run(c.repoId, artifact, b.page, b.scenario, tile.hash, at.sha, me(req), now());
+      ).run(c.repoId, artifact, b.page, b.scenario, tile.hash, at.sha, user, now());
       return { page: b.page, scenario: b.scenario, approved: true, hash: tile.hash, sha: at.sha };
     }),
   );

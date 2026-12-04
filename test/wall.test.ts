@@ -109,5 +109,30 @@ describe("the wall", () => {
     const list = (await send("GET", `${A}/comments?ref=${c2}&page=wall:cart&frame=empty`)).json();
     expect(list.comments).toHaveLength(1);
     expect(list.comments[0]).toMatchObject({ body: "Needs an empty state", frameChangedSince: false });
+    // the canvas's own comment list and reviews.json do not carry wall comments
+    expect((await send("GET", `${A}/comments?ref=${c2}`)).json().comments).toHaveLength(0);
+    expect((await send("GET", `${A}/reviews.json`)).json().comments).toHaveLength(0);
+  });
+
+  it("a scenario with a bad field goes to problems and the rest of the wall still loads", async () => {
+    scenarios("bad", "Broken", [sc("ok"), { ...sc("nolabel"), label: 5 } as never, { ...sc("nosteps"), steps: "click" } as never]);
+    const c3 = commit("c3");
+    const w = (await send("GET", `${A}/wall?ref=${c3}`)).json();
+    expect(w.problems).toHaveLength(2);
+    expect(w.problems.join()).toMatch(/nolabel.*label/);
+    expect(w.problems.join()).toMatch(/nosteps.*steps/);
+    expect(tile(w, "bad", "ok")).toBeDefined();
+    expect(tile(w, "bad", "nolabel")).toBeUndefined();
+  });
+
+  it("hosted: withdrawing an approval needs a signed-in user", async () => {
+    const hosted = await buildApp({ dir: repo, data: join(tmp, "hosted"), repo: { id: 1, owner: "local", name: "shop" } });
+    try {
+      const go = (h: Record<string, string>) => hosted.app.inject({ method: "POST", url: `${A}/wall/approve`, headers: { ...headers, ...h }, payload: { page: "cart", scenario: "add", approved: false } });
+      expect((await go({})).statusCode).toBe(401);
+      expect((await go({ "x-studio-user": JSON.stringify({ githubId: 5, login: "u" }) })).statusCode).toBe(200);
+    } finally {
+      await hosted.close();
+    }
   });
 });
