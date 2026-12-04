@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -16,7 +16,7 @@ import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--render] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio invite <owner/name-canvas> <login> [--role viewer|commenter|editor] [--force] [--remove]\n       studio people <owner/name-canvas>\n       studio join <owner/name-canvas> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--render] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio export <path> --page <id> --format pdf|zip|pptx --out <file> [--artifact <id>] [--data <dir>]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio invite <owner/name-canvas> <login> [--role viewer|commenter|editor] [--force] [--remove]\n       studio people <owner/name-canvas>\n       studio join <owner/name-canvas> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -227,6 +227,47 @@ if (cmd === "serve" || cmd === "mcp") {
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   await new Promise(() => {});
+}
+
+if (cmd === "export") {
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { page: { type: "string" }, format: { type: "string" }, out: { type: "string" }, artifact: { type: "string" }, data: { type: "string" } } });
+  const [{ exportPage }, { FORMATS }] = await Promise.all([import("../core/export/export.ts"), import("../core/export/run.ts")]);
+  const format = values.format as keyof typeof FORMATS;
+  const dir = positionals[0] ?? ".";
+  if (!Object.hasOwn(FORMATS, format) || !values.page || !values.out || !existsSync(dir)) {
+    console.error(`studio: export needs an existing folder, --page, --format pdf|zip|pptx and --out.\n${usage}`);
+    process.exit(2);
+  }
+  const plan = planRender(dir);
+  const ids = [...new Set(plan.manifests.map((m) => m.art.id))];
+  const art = values.artifact ?? (ids.length === 1 ? ids[0] : undefined);
+  if (!art || !ids.includes(art)) {
+    console.error(`studio: ${art ? `no artifact ${art}` : "the folder holds more than one artifact; give --artifact"} (found: ${ids.join(", ") || "none"}).`);
+    process.exit(2);
+  }
+  const jobs = plan.jobs.filter((j) => j.artifact === art && j.pageId === values.page);
+  const stopped = plan.blocked.filter((b) => b.artifact === art && b.page === values.page);
+  if (!jobs.length || stopped.length) {
+    console.error(`studio: ${stopped.length ? `${stopped.length} frame(s) of page ${values.page} fail validation (${stopped.map((b) => b.frameId).join(", ")}); run studio validate` : `no frames on page ${values.page}`}.`);
+    process.exit(1);
+  }
+  const { Renderer } = await import("../core/render/render.ts"); // only export and render load Playwright
+  const r = new Renderer();
+  // A server that gives up on this export sends SIGTERM: close Chromium first, so no browser is left behind.
+  process.once("SIGTERM", () => void r.close().finally(() => process.exit(143)));
+  const db = values.data && existsSync(join(values.data, "studio.db")) ? openDb(join(values.data, "studio.db")) : undefined;
+  try {
+    const bytes = await exportPage({ jobs, format, renderer: r, cache: db && { db, cs: new ContentStore(join(values.data!, "store")) }, onWarn: (m) => console.error(`studio: warning: ${m}`) });
+    writeFileSync(values.out, bytes);
+    console.log(`studio: wrote ${values.out} (${jobs.length} frame(s), ${(bytes.length / 1e3).toFixed(0)} kB)`);
+  } catch (e) {
+    console.error(`studio: ${(e as Error).message.split("\n")[0]}`);
+    process.exit(1);
+  } finally {
+    db?.close();
+    await r.close();
+  }
+  process.exit(0);
 }
 
 if (cmd === "render") {

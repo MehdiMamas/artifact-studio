@@ -1,4 +1,5 @@
 // Job queue in the jobs table (Performance frame): queued -> running -> done, back to queued with backoff on a retry, failed when attempts are used up.
+import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { now, tx } from "./db.ts";
 
@@ -64,6 +65,23 @@ export function claim(db: DatabaseSync, t = now(), maxRenders = MAX_RENDERS): Jo
   });
 }
 
+/**
+ * An export takes one of the render slots (a running 'render' row whose key starts with `export:`), so renders and exports share the cap
+ * and claim() counts it. Undefined when every slot is taken. Release it with releaseExport.
+ */
+export function acquireExport(db: DatabaseSync, maxRenders = MAX_RENDERS): number | undefined {
+  return tx(db, () => {
+    const n = (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = 'running' AND kind = 'render'").get() as { n: number }).n;
+    if (n >= maxRenders) return undefined;
+    const t = now();
+    return Number(db.prepare("INSERT INTO jobs (kind, key, priority, state, attempts, runAfter, createdAt, startedAt) VALUES ('render', ?, 0, 'running', 1, ?, ?, ?)").run(`export:${randomUUID()}`, t, t, t).lastInsertRowid);
+  });
+}
+
+export function releaseExport(db: DatabaseSync, id: number): void {
+  db.prepare("DELETE FROM jobs WHERE id = ? AND key LIKE 'export:%'").run(id);
+}
+
 export function finish(db: DatabaseSync, id: number): void {
   db.prepare("UPDATE jobs SET state = 'done', endedAt = ?, error = NULL WHERE id = ? AND state = 'running'").run(now(), id);
 }
@@ -82,6 +100,7 @@ export function fail(db: DatabaseSync, id: number, error: string): void {
 
 /** At start-up: rows left running by a process that died go back to the queue. The cut-short run still counts, so a job that kills the process every time ends failed. */
 export function recover(db: DatabaseSync): number {
+  db.prepare("DELETE FROM jobs WHERE key LIKE 'export:%'").run(); // an export slot held by a process that died
   return Number(db.prepare("UPDATE jobs SET state = CASE WHEN attempts < ? THEN 'queued' ELSE 'failed' END, endedAt = CASE WHEN attempts < ? THEN NULL ELSE ? END, error = CASE WHEN attempts < ? THEN error ELSE 'the process stopped during every attempt' END, startedAt = NULL WHERE state = 'running'").run(MAX_ATTEMPTS, MAX_ATTEMPTS, now(), MAX_ATTEMPTS).changes);
 }
 

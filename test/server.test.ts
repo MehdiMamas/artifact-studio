@@ -129,6 +129,21 @@ describe("local server", () => {
     expect(res.statusCode).toBe(421);
   });
 
+  it("exports a page: POST only, right headers, 400 on a bad format, 404 on an unknown artifact or page", async () => {
+    const url = `${A}/pages/v2/export?format=zip`;
+    expect((await get(url)).statusCode).toBeGreaterThanOrEqual(400); // GET is no longer an export
+    expect((await srv.app.inject({ method: "POST", url: `${A}/pages/v2/export?format=exe`, headers: host })).statusCode).toBe(400);
+    expect((await srv.app.inject({ method: "POST", url: `${A}/pages/v2/export?format=__proto__`, headers: host })).statusCode).toBe(400);
+    expect((await srv.app.inject({ method: "POST", url: `${A}/pages/nope/export?format=zip`, headers: host })).statusCode).toBe(404);
+    expect((await srv.app.inject({ method: "POST", url: `${R}/artifacts/nope/pages/v2/export?format=zip`, headers: host })).statusCode).toBe(404);
+    expect((await srv.app.inject({ method: "POST", url, headers: { host: "127.0.0.1:7420", origin: "http://evil.example" } })).statusCode).toBe(403);
+    const ok = await srv.app.inject({ method: "POST", url, headers: host });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers["content-type"]).toBe("application/zip");
+    expect(ok.headers["content-disposition"]).toMatch(/attachment; filename=.*\.zip/);
+    expect(Number(ok.headers["content-length"])).toBe(ok.rawPayload.length);
+  }, 120_000);
+
   it("renders the frames asked for, then serves their images immutably at three sizes", async () => {
     const res = await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart"] } });
     expect(res.statusCode).toBe(202);
