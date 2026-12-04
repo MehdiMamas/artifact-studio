@@ -70,6 +70,22 @@ A frame can show its CSS animation at chosen moments. Put `data-anim-times="0,50
 - **Play** (working-tree view only) runs the real animation in a sandboxed iframe with no scripts, served from `/local/a/<artifact>/live/...` under the same CSP as the renderer. Only relative asset paths inside the artifact load there.
 - A bad value (not a whole number, over 60000, more than 8) is reported as D018 and the frame renders without snapshots.
 
+## What frames can use
+
+A frame is rendered in the pinned Chromium (Playwright 1.65.1, Chromium 159) with page JavaScript off and every network request blocked. The fixture `test/fixtures/styling-gallery/` has one frame per feature below, each showing a green swatch when the feature works.
+
+| Feature | Status |
+|---|---|
+| Container queries, `:has()`, CSS nesting, `@layer`, `color-mix()`, `@supports` | Supported |
+| `mask`, `clip-path`, `backdrop-filter`, `prefers-color-scheme` | Supported |
+| `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:visited` | Supported through `data-states` (below) |
+| CSS animations and transitions | Supported through `data-anim-times` (above) |
+| `view-transition-name` | Static only: it parses, but there is no script to start a transition |
+| JavaScript, `<script>`, event handlers | Blocked |
+| Network requests, remote fonts and images, `<iframe>` | Blocked (relative files inside the artifact load) |
+
+**States.** Put `data-states="hover:.btn,focus-visible:#email,scheme:dark"` on `<html>` (at most 8 entries). Each entry is `<state>:<selector>`, with state one of `hover`, `focus`, `focus-visible`, `focus-within`, `active`, `visited`, or `scheme:dark` / `scheme:light` for the colour scheme. The frame is rendered once more per entry with that state forced (Chrome DevTools Protocol `CSS.forcePseudoState`, or `emulateMedia`), stored as the variant `state=<entry>`. The main image is the frame as it is. Variants show up in the Inspect panel (State picker) and in Compare (Variant picker). A bad value, or a selector that matches nothing, is reported as D019. Frames without `data-states` render exactly as before.
+
 ## Layout
 
 - `schema/artifact.v1.json`, `schema/page.v1.json`: JSON Schemas that the validator runs.

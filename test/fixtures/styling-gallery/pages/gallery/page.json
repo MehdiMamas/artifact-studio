@@ -1,0 +1,105 @@
+{
+  "id": "gallery",
+  "title": "Gallery",
+  "frames": [
+    {
+      "id": "container-queries",
+      "title": "container-queries",
+      "src": "frames/container-queries.html",
+      "x": 0,
+      "y": 0,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "has",
+      "title": "has",
+      "src": "frames/has.html",
+      "x": 200,
+      "y": 0,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "backdrop-filter",
+      "title": "backdrop-filter",
+      "src": "frames/backdrop-filter.html",
+      "x": 400,
+      "y": 0,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "mask",
+      "title": "mask",
+      "src": "frames/mask.html",
+      "x": 600,
+      "y": 0,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "clip-path",
+      "title": "clip-path",
+      "src": "frames/clip-path.html",
+      "x": 0,
+      "y": 120,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "color-mix",
+      "title": "color-mix",
+      "src": "frames/color-mix.html",
+      "x": 200,
+      "y": 120,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "layer",
+      "title": "layer",
+      "src": "frames/layer.html",
+      "x": 400,
+      "y": 120,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "nesting",
+      "title": "nesting",
+      "src": "frames/nesting.html",
+      "x": 600,
+      "y": 120,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "view-transition-name",
+      "title": "view-transition-name",
+      "src": "frames/view-transition-name.html",
+      "x": 0,
+      "y": 240,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "states",
+      "title": "states",
+      "src": "frames/states.html",
+      "x": 200,
+      "y": 240,
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": "color-scheme",
+      "title": "color-scheme",
+      "src": "frames/color-scheme.html",
+      "x": 400,
+      "y": 240,
+      "w": 120,
+      "h": 60
+    }
+  ]
+}

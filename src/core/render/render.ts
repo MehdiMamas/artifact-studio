@@ -18,8 +18,8 @@ import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
-import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, parseAnimTimes, readDep, renderKey, sha256, TYPES } from "./keys.ts";
-import type { Dep, ReqStatus, Variants } from "./keys.ts";
+import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, parseAnimTimes, parseStates, readDep, renderKey, sha256, TYPES } from "./keys.ts";
+import type { Dep, ReqStatus, StateSpec, Variants } from "./keys.ts";
 export { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
 export type { Dep } from "./keys.ts";
 
@@ -52,7 +52,7 @@ export interface RenderResult {
   png1x?: string;
   thumb?: string;
   snapshot?: string;
-  /** Animated frames only (`data-anim-times`): "t=<ms>" per declared time and "motion=reduce", each with its images. */
+  /** Frames with `data-anim-times` or `data-states`: "t=<ms>" per time, "motion=reduce", "state=<spec>" per state, each with its images. */
   variants?: Variants;
   width: number;
   height: number;
@@ -247,6 +247,8 @@ export class Renderer {
       const shot = (animations: "disabled" | "allow") => page.screenshot({ clip: { x: 0, y: 0, width: frame.w, height: frame.h }, animations, caret: "hide", type: "png" });
       const anim = await this.animTimes(page);
       const extra: Diagnostic[] = typeof anim === "string" ? [diag("D018", frame.id, `${anim} The frame is rendered without animation.`, undefined, srcRel)] : [];
+      const states = await this.stateSpecs(page);
+      if (typeof states === "string") extra.push(diag("D019", frame.id, `${states} The frame is rendered without states.`, undefined, srcRel));
       const times = typeof anim === "string" ? [] : anim;
       const variants: Record<string, Buffer> = {};
       let png = await shot("disabled");
@@ -280,6 +282,7 @@ export class Renderer {
         png = variants[`t=${times[0]}`]!; // the first time is the main image
         await page.emulateMedia({ reducedMotion: "reduce" });
       } else snap = await collect();
+      if (typeof states !== "string") for (const [k, buf] of await this.stateShots(ctx, page, states, shot, frame.id, srcRel, extra)) variants[k] = buf;
       const nodes = snap.nodes;
       const platformFonts = await this.platformFonts(ctx, page, nodes);
       const stats = await sharp(png, { limitInputPixels: false }).stats();
@@ -289,7 +292,7 @@ export class Renderer {
       return {
         png,
         snap,
-        ...(times.length ? { variants } : {}),
+        ...(Object.keys(variants).length ? { variants } : {}),
         srcBlob,
         deps,
         result: {
@@ -306,6 +309,38 @@ export class Renderer {
   private async animTimes(page: PwPage): Promise<number[] | string> {
     const attr = (await page.evaluate(`document.documentElement.getAttribute("data-anim-times") ?? document.body?.getAttribute("data-anim-times") ?? null`)) as string | null;
     return attr === null ? [] : parseAnimTimes(attr);
+  }
+
+  private async stateSpecs(page: PwPage): Promise<StateSpec[] | string> {
+    const attr = (await page.evaluate(`document.documentElement.getAttribute("data-states") ?? document.body?.getAttribute("data-states") ?? null`)) as string | null;
+    return attr === null ? [] : parseStates(attr);
+  }
+
+  /** One image per `data-states` entry: CDP forces the pseudo-class (page JavaScript stays off), emulateMedia switches the colour scheme. */
+  private async stateShots(ctx: BrowserContext, page: PwPage, states: StateSpec[], shot: (a: "disabled") => Promise<Buffer>, frameId: string, file: string, extra: Diagnostic[]) {
+    const out = new Map<string, Buffer>();
+    if (!states.length) return out;
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+    for (const s of states) {
+      if (s.scheme) {
+        await page.emulateMedia({ colorScheme: s.scheme });
+        out.set(s.key, await shot("disabled"));
+        await page.emulateMedia({ colorScheme: "light" });
+        continue;
+      }
+      const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: s.selector! }).catch(() => ({ nodeId: 0 }));
+      if (!nodeId) {
+        extra.push(diag("D019", frameId, `data-states "${s.pseudo}:${s.selector}" matches no element, so that state is not rendered.`, undefined, file));
+        continue;
+      }
+      await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [s.pseudo!] });
+      out.set(s.key, await shot("disabled"));
+      await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+    }
+    return out;
   }
 
   private async settle(page: PwPage, url: string) {
