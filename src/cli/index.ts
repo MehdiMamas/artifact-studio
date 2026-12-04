@@ -16,7 +16,7 @@ import { diskUsed } from "../server/disk.ts";
 import { stderr } from "../server/log.ts";
 import { createStudioMcp } from "../mcp/server.ts";
 
-const usage = "usage: studio validate [path] [--json] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
+const usage = "usage: studio validate [path] [--json] [--render] [--base <git-rev>]\n       studio render [path] [--out <dir>] [--json]\n       studio fixture --frames <N> [out-dir]\n       studio gc [--data <dir>] [--json]\n       studio serve [path] [--port <N>] [--data <dir>] [--allow-host <name>]...\n       studio new <name> [--hub <dir>]\n       studio migrate [--hub <old-hub>] [--owner <login>] [--apply]\n       studio mcp [path] [--port <N>] [--data <dir>]\n       studio server [--port <N>] [--host <addr>] [--data <dir>]";
 const [cmd, ...rest] = process.argv.slice(2);
 
 if (cmd === "fixture") {
@@ -245,7 +245,7 @@ if (cmd !== "validate") {
 const { values, positionals } = parseArgs({
   args: rest,
   allowPositionals: true,
-  options: { json: { type: "boolean" }, base: { type: "string" } },
+  options: { json: { type: "boolean" }, base: { type: "string" }, render: { type: "boolean" } },
 });
 const dir = positionals[0] ?? ".";
 if (!existsSync(dir)) {
@@ -261,6 +261,17 @@ try {
   process.exit(2);
 }
 const { findings, artifacts } = result;
+if (values.render && artifacts > 0) {
+  // Fonts that did not load (D006) or fell back silently (D017) fail the run; frames with static errors are blocked and already listed.
+  const { Renderer } = await import("../core/render/render.ts");
+  const r = new Renderer();
+  try {
+    for (const x of await r.renderAll(planRender(dir).jobs))
+      for (const d of x.diagnostics) if (d.code === "D006" || d.code === "D017") findings.push({ code: d.code, severity: "error", file: `${x.page}/${x.frameId}`, ...(d.line ? { line: d.line } : {}), frameId: x.frameId, message: d.message });
+  } finally {
+    await r.close();
+  }
+}
 const errors = findings.filter((f) => f.severity === "error").length;
 const warnings = findings.length - errors;
 // An empty run is a failure: a typo in the path must not look like a pass.

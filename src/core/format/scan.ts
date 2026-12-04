@@ -1,4 +1,4 @@
-// Source-only checks on one frame file: V012, V013, V014, V016, V017.
+// Source-only checks on one frame file: V012, V013, V014, V016, V017, V022.
 // HTML and SVG are parsed with parse5 (WHATWG parser), so the scan sees the same tree and decoded attributes a browser does.
 import { readFileSync, realpathSync, type Stats, statSync } from "node:fs";
 import { dirname, extname, relative, resolve, sep } from "node:path";
@@ -79,6 +79,15 @@ const lineOf = (text: string, idx: number) => {
   return lo + 1;
 };
 
+/** V022: a font-family value with a typographic quote; Chromium keeps it in the family name, so the font never matches and a fallback shows. */
+export const curlyFonts = (text: string): Hit[] =>
+  [...text.matchAll(/font-family\s*:\s*([^;{}\n]*[‘’“”″′«»][^;{}\n]*)/gi)].map((m) => {
+    const v = m[1]!.trim();
+    const was = v.endsWith('"') && (v.split('"').length - 1) % 2 ? v.slice(0, -1) : v; // a closing style="" quote is not part of the value
+    const fixed = was.replace(/[‘’′]/g, "'").replace(/[“”″«»]/g, '"');
+    return { code: "V022", line: lineOf(text, m.index), message: `font-family "${was}" uses a typographic quote, so the font name never matches; write "${fixed}" with straight quotes.` };
+  });
+
 const cssRefs = (text: string): Ref[] => {
   const out: Ref[] = [];
   // Each url( ends at the next ")"; that position is reused while still ahead, so many unclosed url( stay linear.
@@ -154,7 +163,7 @@ export function endScanRun(top: string): void {
 }
 
 // shortcut: never trimmed (one small entry per CSS file seen, compare checkouts included); add a gen sweep like parsedCache if checkouts pile up.
-const cssCache = new Map<string, { mtimeMs: number; size: number; refs: Ref[] }>();
+const cssCache = new Map<string, { mtimeMs: number; size: number; refs: Ref[]; fonts: Hit[] }>();
 
 function parseFrame(file: string): Parsed {
   const st = statOf(file) ?? statSync(file);
@@ -185,7 +194,10 @@ function fill(file: string, out: Parsed): void {
     return;
   }
   let refs: Ref[] = [];
-  if (ext === ".html" || ext === ".svg") refs = [...htmlScan(text, out.hits), ...cssRefs(text)];
+  if (ext === ".html" || ext === ".svg") {
+    refs = [...htmlScan(text, out.hits), ...cssRefs(text)];
+    out.hits.push(...curlyFonts(text));
+  }
   else if (ext === ".md") refs = mdScan(text);
   else if (ext === ".puml") {
     for (const m of text.matchAll(/^\s*!include\w*/gim))
@@ -249,8 +261,9 @@ export function scanFrame(opts: {
       seenCss.add(target);
       // Shared CSS is used by most frames: read and scan it once per version, not once per frame.
       let c = cssCache.get(target);
-      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) cssCache.set(target, (c = { mtimeMs: st.mtimeMs, size: st.size, refs: cssRefs(readFileSync(target, "utf8")) }));
+      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) cssCache.set(target, (c = ((t) => ({ mtimeMs: st.mtimeMs, size: st.size, refs: cssRefs(t), fonts: curlyFonts(t) }))(readFileSync(target, "utf8"))));
       for (const ref of c.refs) handle(ref, target, "", true);
+      for (const h of c.fonts) hits.push({ ...h, line: undefined, message: `${h.message} (in ${relative(root, target).split(sep).join("/")} line ${h.line})` });
     }
   };
 

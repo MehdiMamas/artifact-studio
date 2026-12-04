@@ -46,3 +46,6 @@ export const depBlob = (root: string, rel: string) => {
   const d = readDep(root, rel);
   return d.body ? blobSha(d.body) : "";
 };
+
+/** The artifact's font kit is linked into HTML and Markdown frames only. */
+export const usesKit = (src: string) => /\.(html|md)$/i.test(src);

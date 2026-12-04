@@ -452,11 +452,26 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       return { data: { sha: s.sha, page: s.page!.id, frames, diagnostics } };
     });
 
-    tool("validate_artifact", "Checks the manifest, pages and files against the format; lists every finding.", { ...where, ref: at.ref }, async (a) => {
+    tool("validate_artifact", "Checks the manifest, pages and files against the format; lists every finding.", { ...where, ref: at.ref, render: z.boolean().default(true).describe("Also render the frames and fail on fonts that did not load (D006) or fell back silently (D017).") }, async (a) => {
       const s = await side(a, true);
       const root = s.m?.root ?? s.root;
       const r = validate(root);
       const findings = r.findings.map((f: Finding) => ({ code: f.code, severity: f.severity, file: f.file, line: f.line ?? null, frameId: f.frameId ?? null, message: f.message }));
+      // Frames with static errors are blocked from rendering; their findings are already listed.
+      if (a.render && s.m) {
+        for (const p of s.m.pages) {
+          const sp: Side = { ...s, page: p };
+          const ids = p.frames.map((f) => f.id);
+          const { st } = await ensure(sp, ids, 60_000);
+          for (const f of p.frames) {
+            const x = st.get(f.id);
+            const row = x?.status === "ok" && x.png ? rowOf(x.png) : undefined;
+            const ds = row?.diagnostics ? (JSON.parse(row.diagnostics) as Diagnostic[]) : [];
+            const nodes = ds.some((d) => d.node !== undefined) ? snapOf(row!).nodes : undefined;
+            for (const d of ds) if (d.code === "D006" || d.code === "D017") findings.push({ code: d.code, severity: "error", file: fwd(relative(s.m.root, resolve(s.m.root, "pages", p.id, f.src))), line: d.line ?? null, frameId: f.id, message: d.node !== undefined && nodes?.[d.node] && d.code === "D006" ? `${d.message} (${nodes[d.node]!.path})` : d.message });
+          }
+        }
+      }
       return { data: { sha: s.sha, valid: !findings.some((f) => f.severity === "error"), findings } };
     });
 

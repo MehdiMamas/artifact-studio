@@ -55,12 +55,22 @@ npm test                                   # all tests (vitest)
 npm run studio -- validate <path>          # path defaults to .; finds every artifact.json below it
 npm run studio -- validate <path> --json   # machine-readable findings
 npm run studio -- validate <path> --base HEAD~1   # also run V018 (probable renames) against that git revision
+npm run studio -- validate <path> --render # also render the frames and fail on fonts that did not load (D006) or fell back silently (D017)
 npm run studio -- gc --data <dir>          # weekly clean-up of <dir>/studio.db and <dir>/store
 ```
 
 Exit code: 0 when there are no errors (warnings alone pass), 1 on any error or when no `artifact.json` is found.
 
 To use it as a plain `studio` command: `npm run build`, then `node dist/cli/index.js validate <path>` (or `npm link`).
+
+## Fonts
+
+A font that silently falls back is an error, not a look.
+
+- `V022` (static): a `font-family` in `<style>`, a `style=""` attribute or linked CSS uses a typographic quote (`‘ ’ “ ” ″ ′ « »`); the browser keeps it in the name and renders the next family. The message gives the fixed value.
+- `D017` (render): the first declared family is not the one used. The message names the frame, the node and "declared X, used Y". `D006` is left for an `@font-face` whose file failed to load.
+- `validate_artifact` (MCP, `render: true` by default) and `studio validate --render` add D006 and D017 as error findings.
+- `artifact.json` takes an optional `"fonts": "shared/fonts.css"` (a CSS file inside the artifact). It is linked into every HTML and Markdown frame, so frames need no font link of their own. It is part of the render key.
 
 ## Layout
 

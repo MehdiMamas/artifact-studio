@@ -36,6 +36,7 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 - Content checks are the same as `blueprint-check.mjs` has for a Studio canvas; a dir without `artifact.json` fails.
 - `--previous-ref` fails (use `--base`). `--base` fails when any page or frame of that tag is gone.
 - It runs the Studio validator first: env `STUDIO_CLI`, else this repo's `dist/cli/index.js`, else `~/Projects/artifact-studio/dist/cli/index.js`.
+- Fonts: put the `@font-face` rules in one CSS file and set `"fonts": "shared/fonts.css"` in `artifact.json` (linked into every frame). `validate_artifact` renders and fails on a font that did not load (D006) or fell back silently (D017), and on curly quotes in a font name (V022).
 - Fix every failure; a skipped check is not a pass. Then `npx -y impeccable@4.8.2 detect --json <frame files>` (only `detect`) as advice.
 - Example canvas: `scripts/fixtures/good-studio/`. Rules are in the header of `scripts/studio-check.mjs`.
 

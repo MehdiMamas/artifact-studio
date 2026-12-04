@@ -1,4 +1,4 @@
-// D001-D016 computed in Node from a snapshot (and the PNG for D012). Objective = wrong whatever the intent; heuristic = "check".
+// D001-D017 computed in Node from a snapshot (and the PNG for D012). Objective = wrong whatever the intent; heuristic = "check".
 import type { SnapNode, Snapshot } from "./snapshot.ts";
 
 export type Kind = "objective" | "heuristic";
@@ -18,7 +18,7 @@ export interface Diagnostic {
 export const KIND: Record<string, Kind> = {
   D001: "objective", D002: "objective", D003: "objective", D004: "heuristic", D005: "objective", D006: "objective",
   D007: "objective", D008: "objective", D009: "heuristic", D010: "heuristic", D011: "heuristic", D012: "heuristic",
-  D013: "objective", D014: "objective", D015: "heuristic", D016: "objective",
+  D013: "objective", D014: "objective", D015: "heuristic", D016: "objective", D017: "objective",
 };
 
 export function diag(code: string, frameId: string, message: string, n?: SnapNode, file?: string): Diagnostic {
@@ -96,7 +96,7 @@ export function diagnose({ frameId, snapshot: s, blank, platformFonts }: Diagnos
   for (const r of s.requests)
     if (r.status !== "ok") d("D005", `Asset ${r.path} was ${r.status === "blocked" ? "blocked (outside the artifact or not http://frame.invalid)" : r.status === "too-large" ? "over a limit (10 MB per asset, 200 assets)" : "not found"}.`);
 
-  // D006: a web font that failed, or a named family the browser replaced with another.
+  // D006: a web font that failed to load. D017: a named family with no web font that the browser replaced with another.
   const faces = new Map(s.fonts.map((f) => [f.family.toLowerCase(), f.status]));
   const reported = new Set<string>();
   for (const n of nodes) {
@@ -106,10 +106,12 @@ export function diagnose({ frameId, snapshot: s, blank, platformFonts }: Diagnos
     if (GENERIC.has(key) || reported.has(key)) continue;
     const face = faces.get(key);
     const used = platformFonts.get(fam);
-    const fellBack = face === "error" || (face === undefined && used !== undefined && !used.some((u) => u.toLowerCase() === key));
-    if (fellBack) {
+    if (face === "error") {
       reported.add(key);
       d("D006", `Font "${fam}" did not load; text uses ${used?.join(", ") || "a fallback"}.`, n);
+    } else if (face === undefined && used !== undefined && !used.some((u) => u.toLowerCase() === key)) {
+      reported.add(key);
+      d("D017", `Unresolved font at ${n.path}: declared ${fam}, used ${used.join(", ") || "a fallback"}. Add an @font-face for it (or the artifact "fonts" kit), or fix the name.`, n);
     }
   }
 
