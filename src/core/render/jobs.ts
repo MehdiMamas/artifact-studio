@@ -45,8 +45,8 @@ export function planRender(dir: string): Plan {
     const rel = fwd(relative(top, root));
     const under = (f: Finding) => rel === "" || f.file === rel || f.file.startsWith(`${rel}/`);
     const mine = errors.filter(under);
-    // An error with no page (bad manifest, nested root) means nothing in this artifact can be trusted.
-    const valid = !mine.some((f) => !f.page);
+    // An error with no page (bad manifest, nested root) means nothing in this artifact can be trusted. A V022 in shared CSS has no page either, but it only mis-sets a font: it must not stop the artifact.
+    const valid = !mine.some((f) => !f.page && f.code !== "V022");
     let art: Artifact;
     try {
       art = json<Artifact>(manifest);
@@ -70,8 +70,17 @@ export function planRender(dir: string): Plan {
         const stop = mine.filter((x) => x.page === p.id && (x.frameId === f.id || !x.frameId));
         if (stop.length)
           blocked.push({ artifact: art.id, page: p.id, frameId: f.id, status: "failed", engine: "", width: f.w, height: f.h, diagnostics: [], findings: stop, cached: false, ms: 0 });
-        else jobs.push({ root, artifact: art.id, pageId: p.id, frame: (f.scripts ?? art.scripts) ? { ...f, scripts: true } : f, frameIndex }); // a frame without the opt-in stays the very object it was
+        else jobs.push({ root, artifact: art.id, pageId: p.id, frame: (f.scripts ?? art.scripts) ? { ...f, scripts: true } : f, frameIndex, ...(art.fonts ? { fonts: art.fonts } : {}) }); // a frame without the opt-in stays the very object it was
       }
   }
   return { jobs, blocked, findings, artifacts, manifests };
+}
+
+const RENDER_CODES = ["D006", "D013", "D016", "D017"];
+/** The errors one render result adds to `validate --render`: font and crash diagnostics, and RENDER_FAILED for a frame that did not render with none of those reported. */
+export function renderErrors(x: RenderResult): Finding[] {
+  const file = `${x.page}/${x.frameId}`;
+  const out: Finding[] = x.diagnostics.filter((d) => RENDER_CODES.includes(d.code)).map((d) => ({ code: d.code, severity: "error", file, ...(d.line ? { line: d.line } : {}), frameId: x.frameId, message: d.message }));
+  if (x.status !== "ok" && !out.length) out.push({ code: "RENDER_FAILED", severity: "error", file, frameId: x.frameId, message: `Frame ${x.frameId} did not render.` });
+  return out;
 }

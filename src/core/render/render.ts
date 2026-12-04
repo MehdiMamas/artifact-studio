@@ -18,7 +18,7 @@ import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
-import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, parseAnimTimes, parseStates, readDep, renderKey, scriptCsp, scriptSuffix, sha256, TYPES } from "./keys.ts";
+import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, KIT_DEP, parseAnimTimes, parseStates, readDep, renderKey, scriptCsp, scriptSuffix, sha256, TYPES, usesKit } from "./keys.ts";
 import type { Dep, ReqStatus, StateSpec, Variants } from "./keys.ts";
 export { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
 export type { Dep } from "./keys.ts";
@@ -44,6 +44,8 @@ export interface FrameJob {
   frame: Frame;
   /** Artifact-relative path ("pages/v2/frames/cart.html") -> "v2/cart", for snapshot links. */
   frameIndex?: Map<string, string>;
+  /** The artifact's font kit (artifact-relative CSS path), linked into HTML and Markdown frames. */
+  fonts?: string;
 }
 
 export interface RenderResult {
@@ -104,12 +106,16 @@ interface Prepared {
 async function prepare(job: FrameJob, srcRel: string, bytes: Buffer): Promise<Prepared | Finding> {
   const ext = extname(srcRel).toLowerCase();
   const noLines = () => undefined;
+  const kit = job.fonts && usesKit(srcRel) ? `<link rel="stylesheet" href="/${job.fonts.split("/").map(encodeURIComponent).join("/")}">` : "";
   if (ext === ".html") {
-    return { mainPath: srcRel, main: bytes, virtual: new Map(), byPath: htmlLines(bytes.toString("utf8")), lines: (n, m) => m.get(n.path) };
+    // Before </head>; without one, after the doctype so the page keeps standards mode.
+    const text = bytes.toString("utf8");
+    const main = !kit ? bytes : /<\/head\s*>/i.test(text) ? Buffer.from(text.replace(/<\/head\s*>/i, (m) => kit + m)) : Buffer.from(text.replace(/^(\s*<!doctype[^>]*>)?/i, (m) => m + kit));
+    return { mainPath: srcRel, main, virtual: new Map(), byPath: htmlLines(bytes.toString("utf8")), lines: (n, m) => m.get(n.path) };
   }
   if (ext === ".md") {
     const css = existsSync(join(job.root, "shared", "markdown.css")) ? `<link rel="stylesheet" href="/shared/markdown.css">` : `<style>${MD_CSS}</style>`;
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(job.frame.title)}</title>${css}</head><body><main>${md.render(bytes.toString("utf8"))}</main></body></html>`;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(job.frame.title)}</title>${css}${kit}</head><body><main>${md.render(bytes.toString("utf8"))}</main></body></html>`;
     // Nearest block with a data-src-line gives the .md line.
     return { mainPath: srcRel, main: Buffer.from(html), virtual: new Map(), byPath: new Map(), lines: (n) => n.facts.srcLine };
   }
@@ -249,6 +255,7 @@ export class Renderer {
       const deps: Dep[] = [];
       // The markdown wrapper looks for shared/markdown.css before any request, so its absence is an input too.
       if (extname(srcRel).toLowerCase() === ".md" && !existsSync(join(root, "shared", "markdown.css"))) deps.push({ path: "shared/markdown.css", blob: "", local: true });
+      if (job.fonts && usesKit(srcRel)) deps.push({ path: KIT_DEP + job.fonts, blob: depBlob(root, job.fonts), local: false });
       const nav = { done: false };
       await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, deps, nav, frame));
       // A script frame runs on a paused fake clock with a seeded Math.random, so two renders see the same page.

@@ -1,10 +1,10 @@
-// Validator V001-V020; V021 (PlantUML syntax) is raised by the renderer, src/core/render/plantuml.ts.
+// Validator V001-V020; V021 (PlantUML syntax) is raised by the renderer, src/core/render/plantuml.ts; V022 (typographic quote in font-family) by scan.ts and for the font kit here.
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { childEnv } from "../child-env.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
-import { endScanRun, realInside, realMemo, realRoots, scanFrame, statOf } from "./scan.ts";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { curlyFonts, endScanRun, realInside, realMemo, realRoots, scanFrame, statOf } from "./scan.ts";
 import type { Artifact, Finding, Frame, Page, Severity } from "./types.ts";
 
 const SCHEMA_DIR = resolve(import.meta.dirname, "../../../schema");
@@ -151,6 +151,14 @@ function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: 
 
   const framesOf = new Map<Loaded, Set<string>>();
   for (const a of loaded) {
+    if (a.data.fonts !== undefined) {
+      const kit = resolve(a.root, a.data.fonts);
+      const r = relative(a.root, kit);
+      if (r === ".." || r.startsWith(`..${sep}`) || isAbsolute(a.data.fonts)) add("V014", "error", a.manifest, `fonts "${a.data.fonts}" resolves outside the artifact root; keep it inside.`);
+      else if (!statOf(kit)?.isFile()) add("V016", "error", a.manifest, `fonts "${a.data.fonts}" points to a file that does not exist; add the file or fix the path.`);
+      else if (!realInside(a.root, kit)) add("V014", "error", a.manifest, `fonts "${a.data.fonts}" resolves outside the artifact root through a link; keep it inside.`);
+      else for (const h of curlyFonts(readFileSync(kit, "utf8"))) add(h.code, "error", kit, h.message, { line: h.line });
+    }
     const seenPages = new Set<string>();
     for (const pid of a.data.pages) {
       if (seenPages.has(pid)) {
@@ -252,7 +260,11 @@ function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: 
         err("V017", `Frame source is over 2 MB; split it or shrink it.`);
         continue;
       }
-      for (const h of scanFrame({ root: a.root, file, frameFiles: linkable, scripts: f.scripts ?? a.data.scripts })) err(h.code, h.message, h.line);
+      for (const h of scanFrame({ root: a.root, file, frameFiles: linkable, scripts: f.scripts ?? a.data.scripts })) {
+        if (!h.file) err(h.code, h.message, h.line);
+        // A hit in shared CSS is the same finding for every frame that links it: reported once, at the CSS file.
+        else if (!findings.some((x) => x.code === h.code && x.file === rel(h.file!) && x.line === h.line)) add(h.code, "error", h.file, h.message, { line: h.line });
+      }
     }
 
     // V008: file under frames/ that no frame references.

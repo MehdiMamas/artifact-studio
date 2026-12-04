@@ -42,4 +42,6 @@ export interface Artifact {
   pages: string[];
   /** Opt-in for every frame of the artifact; a frame's own `scripts` wins. */
   scripts?: boolean;
+  /** Font kit: CSS file inside the artifact root, linked into every HTML and Markdown frame. */
+  fonts?: string;
 }
