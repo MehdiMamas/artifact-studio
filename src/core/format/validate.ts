@@ -252,7 +252,7 @@ function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: 
         err("V017", `Frame source is over 2 MB; split it or shrink it.`);
         continue;
       }
-      for (const h of scanFrame({ root: a.root, file, frameFiles: linkable })) err(h.code, h.message, h.line);
+      for (const h of scanFrame({ root: a.root, file, frameFiles: linkable, scripts: f.scripts ?? a.data.scripts })) err(h.code, h.message, h.line);
     }
 
     // V008: file under frames/ that no frame references.

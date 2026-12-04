@@ -6,6 +6,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
+import { randomBytes } from "node:crypto";
 import fastifyStatic from "@fastify/static";
 import { subscribe as watchDir } from "@parcel/watcher";
 import Fastify from "fastify";
@@ -37,7 +38,7 @@ import { linksOf } from "../core/render/links.ts";
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, TYPES, variantHashes } from "../core/render/keys.ts";
+import { blobSha, CSP, depBlob, ENGINE_VERSION, engineFits, readDep, scriptCsp, renderKey, TYPES, variantHashes } from "../core/render/keys.ts";
 import type { Variants } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
@@ -319,7 +320,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const r = rowOf.get(j.frame.id);
       const src = r ? srcBlobOf(j) : "";
       const same = r !== undefined && r.srcBlob === src;
-      const fresh = same && r.rstate === "ok" && r.deps !== null && renderKey(r.engine!, j.frame.w, j.frame.h, src, (JSON.parse(r.deps) as Dep[]).map((d) => (d.local ? { path: d.path, blob: depBlobOf(j.root, d.path) } : d))) === r.renderKey;
+      const fresh = same && r.rstate === "ok" && r.deps !== null && engineFits(r.engine!, j.frame) && renderKey(r.engine!, j.frame.w, j.frame.h, src, (JSON.parse(r.deps) as Dep[]).map((d) => (d.local ? { path: d.path, blob: depBlobOf(j.root, d.path) } : d))) === r.renderKey;
       if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey!, ...(r.variants ? { variants: variantHashes(r.variants) } : {}) });
       else if (same && r.state === "failed") out.set(j.frame.id, { status: "failed" });
       else if (same && r.state === "store_full" && disk() >= 0.95) out.set(j.frame.id, { status: "failed", reason: "store_full" });
@@ -507,6 +508,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const stopped = new Set(plan().blocked.filter((b) => b.artifact === m.art.id && b.page === page.id).map((b) => b.frameId));
       const frames: FrameRow[] = page.frames.map((f) => ({
         id: f.id, title: f.title, kind: kindOf(f.src), src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, section: f.section,
+        ...(jobs.find((j) => j.frame.id === f.id)?.frame.scripts ? { scripts: true } : {}),
         render: stopped.has(f.id) ? { status: "failed" } : (state.get(f.id) ?? { status: "queued" }),
       }));
       return {
@@ -802,7 +804,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   );
 
   const variantSeen = new Map<string, number>();
-  const LIVE_CSP =`default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; ${CSP}`;
+  const LIVE_CSP_BASE = "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:;";
+  const LIVE_CSP = `${LIVE_CSP_BASE} ${CSP}`;
   // Live view of an animated frame: the artifact's own files with the render's CSP (no scripts), shown by the viewer in a sandbox="" iframe.
   // Paths are confined to the artifact root like the renderer's file server; shortcut: absolute-path asset URLs in a frame do not resolve here.
   app.get<{ Params: { artifact: string; "*": string } }>("/local/a/:artifact/live/*", async (req, reply) => {
@@ -824,6 +827,44 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       .type(type)
       .send(body);
   });
+
+  // Script frames (#92) are served from a second loopback port: another origin than the viewer, so a frame cannot reach the app's cookies or /api even if the sandbox were lifted.
+  // The path starts with a random token that only /api/local tells the viewer, so a page on another site cannot read artifact files from that port.
+  // Hosted mode does not start it: script frames show their PNG there (shortcut: hosted frames.<host> is a later phase).
+  const framesToken = randomBytes(16).toString("hex");
+  const startFrames = async () => {
+    const fs = Fastify({ logger: false });
+    const port = () => (fs.server.address() as { port: number }).port;
+    fs.addHook("onRequest", async (req, reply) => {
+      if (!new RegExp(`^(127\\.0\\.0\\.1|localhost|\\[::1\\]):${port()}$`, "i").test(req.headers.host ?? "")) return reply.code(400).send("Bad host");
+    });
+    fs.get<{ Params: { token: string; artifact: string; "*": string } }>("/:token/:artifact/*", async (req, reply) => {
+      const root = req.params.token === framesToken ? artifactOf(req.params.artifact)?.root : undefined;
+      if (!root) return reply.code(404).send("Not found");
+      let rel: string;
+      try {
+        rel = decodeURIComponent(req.params["*"]);
+      } catch {
+        return reply.code(404).send("Not found");
+      }
+      const d = rel.includes("\0") ? { body: undefined } : readDep(root, rel);
+      if (!d.body) return reply.code(404).send("Not found");
+      const type = TYPES[extname(rel).toLowerCase()] ?? "application/octet-stream";
+      const abs = resolve(root, ...rel.split("/"));
+      const job = plan().jobs.find((j) => j.artifact === req.params.artifact && j.frame.scripts && resolve(j.root, "pages", j.pageId, j.frame.src) === abs);
+      const csp = job ? `${LIVE_CSP_BASE} ${scriptCsp(job.frame)}; sandbox allow-scripts` : `${LIVE_CSP_BASE} ${CSP}`;
+      // A frame's module scripts and fonts ask with Origin: null (an opaque origin); the files are only reachable through the token.
+      return reply
+        .headers({ "content-security-policy": csp, "cache-control": "no-store", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" })
+        .type(type)
+        .send(d.body);
+    });
+    app.addHook("onClose", async () => { await fs.close(); });
+    await fs.listen({ host: "127.0.0.1", port: 0 });
+    return { framesPort: port(), framesToken };
+  };
+  let frames: ReturnType<typeof startFrames> | undefined;
+  const framesOrigin = () => (opts.repo ? Promise.resolve({}) : (frames ??= startFrames()));
 
   // Permanent links (the IA frame's routes with /local for /p/:owner/:repo) open the viewer, which keeps its state in the query.
   // …/c/:sha opens the canvas as it was at that commit (a short sha of 7+ characters is made whole here); …/compare/:a...:b opens the compare screen.
@@ -876,7 +917,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   if (gc0) void planner.ready().then(() => { if (!closed) gcTick(); });
 
   // The viewer does not know the folder name it was served from.
-  app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub }));
+  app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub, ...(await framesOrigin()) }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {
     const stop = evlog.attach(reply, req.headers["last-event-id"] as string | undefined, toWire({ type: "progress", done, total }, TREE, failed));

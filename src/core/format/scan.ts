@@ -13,6 +13,8 @@ export interface Hit {
   code: string;
   line?: number;
   message: string;
+  /** A <script> or event handler: allowed in a frame that opted in to scripts. */
+  script?: true;
 }
 
 interface Ref {
@@ -100,8 +102,8 @@ const URL_ATTRS = new Set(["href", "src", "poster", "action", "formaction", "dat
 
 function htmlScan(text: string, hits: Hit[]): Ref[] {
   const refs: Ref[] = [];
-  const bad = (idx: number, what: string) =>
-    hits.push({ code: "V012", line: lineOf(text, idx), message: `${what} is not allowed in a frame; remove it.` });
+  const bad = (idx: number, what: string, script?: true) =>
+    hits.push({ code: "V012", line: lineOf(text, idx), message: `${what} is not allowed in a frame; remove it${script ? ', or set "scripts": true on the frame' : ""}.`, ...(script ? { script } : {}) });
   // Iterative walk (no recursion limit on deep nesting) over the whole tree, <template> content included.
   const stack: PNode[] = [parse(text, { sourceCodeLocationInfo: true })];
   while (stack.length) {
@@ -112,10 +114,11 @@ function htmlScan(text: string, hits: Hit[]): Ref[] {
     const idx = n.sourceCodeLocation?.startOffset ?? 0;
     // Local name: SVG/MathML elements may carry a prefix, e.g. <x:script>.
     const tag = n.tagName.slice(n.tagName.lastIndexOf(":") + 1).toLowerCase();
-    if (tag === "script" || tag === "iframe" || tag === "object" || tag === "embed") bad(idx, `<${tag}>`);
+    if (tag === "script") bad(idx, `<${tag}>`, true);
+    else if (tag === "iframe" || tag === "object" || tag === "embed") bad(idx, `<${tag}>`);
     const attrs = n.attrs.map((a) => ({ name: (a.prefix ? `${a.prefix}:${a.name}` : a.name).toLowerCase(), value: a.value }));
     for (const a of attrs) {
-      if (a.name.startsWith("on")) bad(idx, `Event handler attribute ${a.name}`);
+      if (a.name.startsWith("on")) bad(idx, `Event handler attribute ${a.name}`, true);
       if (URL_ATTRS.has(a.name)) refs.push({ url: a.value, idx, link: tag === "a" && a.name === "href" });
       if (a.name === "srcset")
         for (const c of a.value.split(",")) refs.push({ url: c.trim().split(/\s+/)[0] ?? "", idx, link: false });
@@ -198,12 +201,13 @@ export function scanFrame(opts: {
   root: string; // artifact root
   file: string; // absolute frame file
   frameFiles: Set<string>; // absolute paths of every frame of the artifact (links may cross pages)
+  scripts?: boolean; // the frame opted in: <script> and event handlers are fine
 }): Hit[] {
   const { root, file, frameFiles } = opts;
   if (!realInside(root, file)) return [{ code: "V014", message: "Frame file resolves outside the artifact root through a link; keep it inside." }];
   const parsed = parseFrame(file);
   if (parsed.early) return parsed.early;
-  const hits: Hit[] = [...parsed.hits];
+  const hits: Hit[] = parsed.hits.filter((h) => !(opts.scripts && h.script));
 
   const assets = new Set<string>();
   const seenCss = new Set<string>();

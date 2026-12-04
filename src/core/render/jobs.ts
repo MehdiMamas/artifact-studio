@@ -70,7 +70,7 @@ export function planRender(dir: string): Plan {
         const stop = mine.filter((x) => x.page === p.id && (x.frameId === f.id || !x.frameId));
         if (stop.length)
           blocked.push({ artifact: art.id, page: p.id, frameId: f.id, status: "failed", engine: "", width: f.w, height: f.h, diagnostics: [], findings: stop, cached: false, ms: 0 });
-        else jobs.push({ root, artifact: art.id, pageId: p.id, frame: f, frameIndex });
+        else jobs.push({ root, artifact: art.id, pageId: p.id, frame: (f.scripts ?? art.scripts) ? { ...f, scripts: true } : f, frameIndex }); // a frame without the opt-in stays the very object it was
       }
   }
   return { jobs, blocked, findings, artifacts, manifests };

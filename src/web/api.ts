@@ -23,6 +23,9 @@ export interface Local {
   repoId: number;
   /** `studio serve`: the folder is a hub of canvas repositories (#59). */
   hub?: boolean;
+  /** Local mode: the loopback port script frames are served from, and the token their URLs start with (#92). */
+  framesPort?: number;
+  framesToken?: string;
 }
 
 /** `commit` reads the canvas as it was at that commit (read-only); without it, the working tree. */

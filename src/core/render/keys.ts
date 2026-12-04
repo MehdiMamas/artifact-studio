@@ -8,12 +8,24 @@ import type { Snapshot } from "./snapshot.ts";
 
 export const ASSET_MAX = 10 * 1024 * 1024;
 
+type ScriptFrame = { scripts?: boolean; network?: string[] };
+
+/** CSP for a frame that opted in to scripts: its own files and inline scripts run; fetch only to declared origins (none: blocked). */
+export const scriptCsp = (f: ScriptFrame) =>
+  `script-src 'self' 'unsafe-inline'; connect-src ${f.network?.length ? [...new Set(f.network)].sort().join(" ") : "'none'"}; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'`;
+
+/** Appended to the engine id of a script frame only, so its renderKey and cache rows never meet those of a frame without the opt-in (whose keys stay as they were). */
+export const scriptSuffix = (f: ScriptFrame) => (f.scripts ? `+js[${[...new Set(f.network ?? [])].sort().join(",")}]` : "");
+
+/** True when a stored render's engine id was made for this frame's script setting. */
+export const engineFits = (engine: string, f: ScriptFrame) => (f.scripts ? engine.endsWith(scriptSuffix(f)) : !engine.includes("+js["));
+
 export const CSP = "script-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
 
 export const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
-  ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".json": "application/json",
+  ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".json": "application/json",
 };
 
 /** `data-anim-times="0,300,1200"`: at most 8 whole milliseconds, each 0 to 60000. Returns the list, or a message saying what is wrong. */

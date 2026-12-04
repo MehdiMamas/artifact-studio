@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { realInside } from "../format/scan.ts";
 import { now, tx } from "../db/db.ts";
 import type { ContentStore } from "../store/store.ts";
-import { blobSha, depBlob, renderKey } from "./keys.ts";
+import { blobSha, depBlob, renderKey, scriptSuffix } from "./keys.ts";
 import type { Dep, FrameJob, Renderer, RenderResult } from "./render.ts";
 
 export interface Where {
@@ -76,7 +76,7 @@ export async function renderCached(db: DatabaseSync, cs: ContentStore, renderer:
   // Outside the root or unreadable: the renderer reports the finding; nothing is cached.
   if (!realInside(job.root, srcAbs)) return (await renderer.renderFrame(job)).result;
   const srcBlob = blobSha(readFileSync(srcAbs));
-  const engine = await renderer.engineId();
+  const engine = (await renderer.engineId()) + scriptSuffix(job.frame);
   return locked(`${engine}|${job.frame.w}x${job.frame.h}|${srcBlob}`, async () => {
     const hit = lookup(db, job, engine, srcBlob);
     if (hit) {

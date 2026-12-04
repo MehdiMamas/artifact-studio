@@ -1,7 +1,41 @@
 // Player for a frame that declares data-anim-times or data-states: the stored images per time (scrub) and per state, and the real animation in a script-less sandboxed iframe (Play).
 import { useEffect, useRef, useState } from "react";
 import type { FrameRow } from "../server/types.ts";
-import { imgUrl } from "./api.ts";
+import { getLocal, imgUrl } from "./api.ts";
+
+/** A script frame (#92): the PNG stays the view; Play runs the real page from the frames origin in a sandbox without allow-same-origin. */
+export function ScriptPlayer({ artifact, page, frame, live }: { artifact: string; page: string; frame: FrameRow; live: boolean }) {
+  const [play, setPlay] = useState(false);
+  const [at, setAt] = useState<{ port: number; token: string } | null>(null);
+  const [w, setW] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!play || at) return;
+    void getLocal().then((l) => l.framesPort && l.framesToken && setAt({ port: l.framesPort, token: l.framesToken }), () => {});
+  }, [play, at]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [play, at]);
+  if (!live) return null; // a commit view, or hosted: the files are not served, the PNG is the view
+  const src = at && `http://${location.hostname}:${at.port}/${at.token}/${encodeURIComponent(artifact)}/${["pages", page, ...frame.src.split("/")].map(encodeURIComponent).join("/")}`;
+  return (
+    <div className="anim" aria-label="Script frame">
+      {play && src && (
+        <div className="anim-stage" ref={box} style={{ aspectRatio: `${frame.w} / ${frame.h}` }}>
+          <iframe title="Live script frame" sandbox="allow-scripts" src={src} width={frame.w} height={frame.h} style={{ transform: `scale(${w ? w / frame.w : 1})`, transformOrigin: "0 0" }} />
+        </div>
+      )}
+      <div className="anim-bar">
+        <button className="btn" aria-pressed={play} onClick={() => setPlay(!play)}>{play ? "Stop" : "Play"}</button>
+        <span className="small muted">Runs this frame's scripts in a sandbox</span>
+      </div>
+    </div>
+  );
+}
 
 const times = (v: Record<string, string>) => Object.keys(v).filter((k) => /^t=\d+$/.test(k));
 const states = (v: Record<string, string>) => Object.keys(v).filter((k) => k.startsWith("state="));
