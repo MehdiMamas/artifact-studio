@@ -58,6 +58,8 @@ export function App({ repo }: { repo?: Local }) {
   const [q, setQ] = useState(q0.get("q") ?? "");
   const [hits, setHits] = useState<SearchResponse>();
   const [help, setHelp] = useState(false);
+  const [exporting, setExporting] = useState<string>();
+  const [exportError, setExportError] = useState<string>();
   // ?commit= opens the canvas as it was at that commit: read-only, no comments.
   const commit = q0.get("commit") ?? undefined;
   const client = useMemo(() => local && api(local, commit), [local]);
@@ -154,6 +156,23 @@ export function App({ repo }: { repo?: Local }) {
   }, [client, artifact, page]);
 
   const isAll = snap?.page.id === ALL && bands.length > 0;
+  /** Exports the page on screen: buttons stay off while it runs, the server's message shows on a refusal, then the file is saved. */
+  const runExport = async (f: "pdf" | "zip" | "pptx") => {
+    if (!client || !snap || exporting) return;
+    setExporting(f);
+    setExportError(undefined);
+    try {
+      const { blob, name } = await client.exportPage(snap.artifact.id, snap.page.id, f);
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement("a"), { href: url, download: name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : "The export failed.");
+    } finally {
+      setExporting(undefined);
+    }
+  };
   // The (page, frame id) pair the server knows a frame by; in All pages the id carries the page.
   const loc = (id: string): [string, string] => (isAll ? splitId(id) : [snap!.page.id, id]);
   // The renders of every page on screen, keyed like the frames.
@@ -391,6 +410,16 @@ export function App({ repo }: { repo?: Local }) {
         <button className="btn" aria-pressed={arrowsOn} title="Show link arrows between frames" onClick={() => { setArrowsOn(!arrowsOn); try { localStorage.setItem("studio.arrows", arrowsOn ? "off" : "on"); } catch { /* storage blocked */ } }}>Link arrows</button>
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
         <button className="btn" disabled={!selected} title={selected ? "Play from the selected frame (P)" : "Select a frame to play"} onClick={() => selected && open(selected, "play")}>Play</button>
+        {snap && !isAll && !commit && client && (
+          <span className="exp" role="group" aria-label="Export this page">
+            {(["pdf", "zip", "pptx"] as const).map((f) => (
+              <button key={f} className="btn" disabled={!!exporting} aria-busy={exporting === f} title={`Download this page as ${f === "zip" ? "a zip of PNGs" : f.toUpperCase()}. Takes a few seconds.`} onClick={() => void runExport(f)}>
+                {exporting === f ? "Exporting…" : f.toUpperCase()}
+              </button>
+            ))}
+            {exportError && <span className="chip err" role="alert" title="Click to dismiss" onClick={() => setExportError(undefined)}>{exportError}</span>}
+          </span>
+        )}
         <button className="btn p" disabled={!snap || isAll} title={isAll ? "Compare works on one page. Pick a page in the page select." : undefined} onClick={() => { setSelected(null); setCmp(true); }}>Compare</button>
       </header>
 

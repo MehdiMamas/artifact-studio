@@ -40,7 +40,7 @@ async function locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /** A cached render whose dependencies still have the same blobs in this checkout. */
-function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob: string): RenderRow | undefined {
+export function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob: string): RenderRow | undefined {
   const { w, h } = job.frame;
   // shortcut: finds candidates through snapshot_frames by srcBlob without an index (the ER frame has none); add one if M7 measures this slow.
   const rows = db

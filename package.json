@@ -68,6 +68,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "2.11.1",
     "@fastify/static": "11.0.0",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@fontsource/ibm-plex-sans": "5.3.0",
@@ -75,10 +76,12 @@
     "@parcel/watcher": "^2.6.0",
     "ajv": "^8.20.0",
     "fastify": "5.12.8",
+    "fflate": "0.8.3",
     "markdown-it": "15.0.3",
     "parse5": "^8.1.1",
     "pixelmatch": "8.0.0",
     "playwright": "1.65.1",
+    "pptxgenjs": "4.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.6",
