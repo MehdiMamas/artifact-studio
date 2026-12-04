@@ -29,7 +29,8 @@ const scan = (top: string): string[] => {
   }
 };
 
-export function planRender(dir: string): Plan {
+/** `noScripts` (hosted mode): a frame's `scripts` opt-in is ignored, so author JavaScript never runs on the server and the frame renders as it did before the opt-in. */
+export function planRender(dir: string, o: { noScripts?: boolean } = {}): Plan {
   const top = resolve(dir);
   const { findings, artifacts } = validate(top);
   const errors = findings.filter((f) => f.severity === "error");
@@ -70,7 +71,7 @@ export function planRender(dir: string): Plan {
         const stop = mine.filter((x) => x.page === p.id && (x.frameId === f.id || !x.frameId));
         if (stop.length)
           blocked.push({ artifact: art.id, page: p.id, frameId: f.id, status: "failed", engine: "", width: f.w, height: f.h, diagnostics: [], findings: stop, cached: false, ms: 0 });
-        else jobs.push({ root, artifact: art.id, pageId: p.id, frame: f, frameIndex, ...(art.fonts ? { fonts: art.fonts } : {}) });
+        else jobs.push({ root, artifact: art.id, pageId: p.id, frame: o.noScripts ? (f.scripts || f.network ? { ...f, scripts: undefined, network: undefined } : f) : (f.scripts ?? art.scripts) ? { ...f, scripts: true } : f, frameIndex, ...(art.fonts ? { fonts: art.fonts } : {}) }); // a frame without the opt-in stays the very object it was
       }
   }
   return { jobs, blocked, findings, artifacts, manifests };

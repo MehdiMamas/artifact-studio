@@ -2,9 +2,9 @@
 import { parentPort } from "node:worker_threads";
 import { planRender } from "./jobs.ts";
 
-parentPort!.on("message", (m: { id: number; dir: string; prefix: string }) => {
+parentPort!.on("message", (m: { id: number; dir: string; prefix: string; noScripts?: boolean }) => {
   try {
-    const plan = planRender(m.dir);
+    const plan = planRender(m.dir, { noScripts: m.noScripts });
     // Findings name files relative to the planned folder; the hub's callers read them relative to the hub. The blocked frames share these objects.
     if (m.prefix) for (const f of plan.findings) f.file = m.prefix + f.file;
     parentPort!.postMessage({ id: m.id, plan });

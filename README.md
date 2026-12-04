@@ -93,7 +93,7 @@ A frame can show its CSS animation at chosen moments. Put `data-anim-times="0,50
 
 ## What frames can use
 
-A frame is rendered in the pinned Chromium (Playwright 1.65.1, Chromium 159) with page JavaScript off and every network request blocked. The fixture `test/fixtures/styling-gallery/` has one frame per feature below, each showing a green swatch when the feature works.
+A frame is rendered in the pinned Chromium (Playwright 1.65.1, Chromium 159) with page JavaScript off (unless a frame opts in, below) and every network request blocked. The fixture `test/fixtures/styling-gallery/` has one frame per feature below, each showing a green swatch when the feature works.
 
 | Feature | Status |
 |---|---|
@@ -102,10 +102,18 @@ A frame is rendered in the pinned Chromium (Playwright 1.65.1, Chromium 159) wit
 | `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:visited` | Supported through `data-states` (below) |
 | CSS animations and transitions | Supported through `data-anim-times` (above) |
 | `view-transition-name` | Static only: it parses, but there is no script to start a transition |
-| JavaScript, `<script>`, event handlers | Blocked |
+| JavaScript, `<script>`, event handlers | Blocked unless the frame sets `"scripts": true` (below) |
 | Network requests, remote fonts and images, `<iframe>` | Blocked (relative files inside the artifact load) |
 
 **States.** Put `data-states="hover:.btn,focus-visible:#email,scheme:dark"` on `<html>` (at most 8 entries). Each entry is `<state>:<selector>`, with state one of `hover`, `focus`, `focus-visible`, `focus-within`, `active`, `visited`, or `scheme:dark` / `scheme:light` for the colour scheme. The frame is rendered once more per entry with that state forced (Chrome DevTools Protocol `CSS.forcePseudoState`, or `emulateMedia`), stored as the variant `state=<entry>`. The main image is the frame as it is. Variants show up in the Inspect panel (State picker) and in Compare (Variant picker). A bad value, or a selector that matches nothing, is reported as D019. Frames without `data-states` render exactly as before.
+
+**Scripts (opt-in).**
+
+- `"scripts": true` on the frame (page.json) or on the whole artifact (artifact.json). Without it, `<script>` is the static error V012 and the frame renders exactly as before (same CSP, same render key).
+- `"network": ["https://api.example"]` on a frame lists the origins its scripts may fetch. `network` takes public https hosts only (a dotted name; localhost, IP literals and `.local`/`.internal` names fail validation). Without it, `connect-src` is `'none'`. A blocked request is reported as D020 on that frame. In the renderer even a declared origin is aborted, so the PNG never shows fetched data; only Play can fetch.
+- Snapshots are deterministic: the clock is paused at 2026-01-01 and run in steps (to the `data-anim-times` moments, else one second), and `Math.random` is seeded, so the same frame gives the same PNG. `crypto.getRandomValues` is not seeded.
+- **Play** on a script frame (working-tree view, local mode) loads the live page in `<iframe sandbox="allow-scripts">`, never `allow-same-origin`, from a second loopback port with its own origin, so the frame cannot read the viewer, its cookies or `/api`. The PNG stays the default view. Each artifact has its own URL token (so artifact A's token cannot read B's files), and Play shows only when the viewer itself is on loopback (127.0.0.1, localhost, ::1); otherwise the PNG stays. Hosted mode ignores `scripts`: the frame is planned and rendered with JavaScript off, PNG only. "No network" means fetch, XHR and WebSocket (`connect-src`); the sandbox does not stop a frame navigating itself (`location = ...`).
+- Not yet: the `studio.*` postMessage bridge (phase 2).
 
 ## Layout
 

@@ -42,6 +42,8 @@ export interface PlannerOptions {
   /** Called with the folder name after each canvas finishes planning. */
   onPlanned?: (name: string) => void;
   onError?: (name: string, message: string) => void;
+  /** Hosted mode: plan every frame with its `scripts` opt-in ignored. */
+  noScripts?: boolean;
 }
 
 export class HubPlanner {
@@ -324,7 +326,7 @@ export class HubPlanner {
     const id = ++this.seq;
     this.busy = { id, name, gen: u.gen, unit: u };
     this.timer = setTimeout(() => this.crash(w, id, "the plan took too long"), this.opts.timeoutMs ?? 120_000);
-    w.postMessage({ id, dir: join(this.dir, name), prefix: name ? `${name}/` : "" });
+    w.postMessage({ id, dir: join(this.dir, name), prefix: name ? `${name}/` : "", noScripts: !!this.opts.noScripts });
   }
 
   /** Drops this worker first (the next canvas goes to a new one), then fails the plan it was on. */

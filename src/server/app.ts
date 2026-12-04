@@ -6,6 +6,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
+import { createHmac, randomBytes } from "node:crypto";
 import fastifyStatic from "@fastify/static";
 import { subscribe as watchDir } from "@parcel/watcher";
 import Fastify from "fastify";
@@ -37,7 +38,7 @@ import { linksOf } from "../core/render/links.ts";
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { Plan } from "../core/render/jobs.ts";
-import { blobSha, CSP, depBlob, ENGINE_VERSION, liveDeps, readDep, renderKey, TYPES, variantHashes } from "../core/render/keys.ts";
+import { blobSha, CSP, depBlob, ENGINE_VERSION, engineFits, liveDeps, readDep, scriptCsp, renderKey, SCRIPT_TYPES, TYPES, variantHashes } from "../core/render/keys.ts";
 import type { Variants } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
@@ -67,6 +68,8 @@ export interface ServeOptions {
   log?: Sink;
   /** Extra host names served besides loopback, e.g. a Tailscale Serve name that proxies to this server. */
   allowHosts?: string[];
+  /** Port of the script-frames origin (default: any free one); a test sets one that is taken to see the failure path. */
+  framesPort?: number;
   /** false: read-only beside a serve of the same folder (an MCP client); no job worker, no gc, so it never claims or resets that serve's jobs. */
   worker?: boolean;
   /** Queue every frame in the background at start (`studio serve`), so a page is rendered before it is opened. */
@@ -157,7 +160,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   // Each canvas folder is planned on its own in a worker thread and cached (HubPlanner); a file change plans that canvas again, so the main thread never plans the whole folder (#74).
   // A hub is a folder of canvas repositories (no repository of its own, no canvas at its root); `studio serve ~/proj` and the old one-repository hub are not, and behave as before.
   const isHub = !!opts.requireOrigin && !existsSync(join(dir, ".git")) && !existsSync(join(dir, "artifact.json")) && hubFolders(dir);
-  const planner = new HubPlanner(dir, { hidden: isHub ? (root) => existsSync(join(root, ".git")) && !hasOrigin(root) : undefined });
+  const planner = new HubPlanner(dir, { noScripts: !!opts.repo, hidden: isHub ? (root) => existsSync(join(root, ".git")) && !hasOrigin(root) : undefined });
   const watching = !opts.repo && opts.worker !== false;
   // A watching server plans only what a file event or a path names (and picks up new folders); one without a watcher (a read-only MCP process, hosted) plans every canvas again.
   // With a path only that canvas is waited for. With none, a watching server just looks for new and removed folders and answers with the plan so far; a server with no watcher plans everything and waits.
@@ -319,7 +322,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const r = rowOf.get(j.frame.id);
       const src = r ? srcBlobOf(j) : "";
       const same = r !== undefined && r.srcBlob === src;
-      const fresh = same && r.rstate === "ok" && r.deps !== null && renderKey(r.engine!, j.frame.w, j.frame.h, src, liveDeps(j, JSON.parse(r.deps) as Dep[], (p) => depBlobOf(j.root, p))) === r.renderKey;
+      const fresh = same && r.rstate === "ok" && r.deps !== null && engineFits(r.engine!, j.frame) && renderKey(r.engine!, j.frame.w, j.frame.h, src, liveDeps(j, JSON.parse(r.deps) as Dep[], (p) => depBlobOf(j.root, p))) === r.renderKey;
       if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey!, ...(r.variants ? { variants: variantHashes(r.variants) } : {}) });
       else if (same && r.state === "failed") out.set(j.frame.id, { status: "failed" });
       else if (same && r.state === "store_full" && disk() >= 0.95) out.set(j.frame.id, { status: "failed", reason: "store_full" });
@@ -507,6 +510,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const stopped = new Set(plan().blocked.filter((b) => b.artifact === m.art.id && b.page === page.id).map((b) => b.frameId));
       const frames: FrameRow[] = page.frames.map((f) => ({
         id: f.id, title: f.title, kind: kindOf(f.src), src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, section: f.section,
+        ...(jobs.find((j) => j.frame.id === f.id)?.frame.scripts ? { scripts: true } : {}),
         render: stopped.has(f.id) ? { status: "failed" } : (state.get(f.id) ?? { status: "queued" }),
       }));
       return {
@@ -802,7 +806,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   );
 
   const variantSeen = new Map<string, number>();
-  const LIVE_CSP =`default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; ${CSP}`;
+  const LIVE_CSP_BASE = "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:;";
+  const LIVE_CSP = `${LIVE_CSP_BASE} ${CSP}`;
   // Live view of an animated frame: the artifact's own files with the render's CSP (no scripts), shown by the viewer in a sandbox="" iframe.
   // Paths are confined to the artifact root like the renderer's file server; shortcut: absolute-path asset URLs in a frame do not resolve here.
   app.get<{ Params: { artifact: string; "*": string } }>("/local/a/:artifact/live/*", async (req, reply) => {
@@ -824,6 +829,64 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       .type(type)
       .send(body);
   });
+
+  // Script frames (#92) are served from a second loopback port: another origin than the viewer, so a frame cannot reach the app's cookies or /api even if the sandbox were lifted.
+  // The path starts with a token that only /api/local tells the viewer, one per artifact (HMAC of its id), so a page on another site, or a frame of artifact A, cannot read the files of artifact B.
+  // Hosted mode does not start it: script frames are not run there, they show their PNG (shortcut: hosted frames.<host> is a later phase).
+  // The sandbox does not stop a frame navigating itself (location = ...): "no network" means fetch, XHR and WebSocket (connect-src), not navigation.
+  const framesSecret = randomBytes(32);
+  const framesToken = (artifact: string) => createHmac("sha256", framesSecret).update(artifact).digest("hex").slice(0, 32);
+  let framesServer: { close: () => Promise<unknown> } | undefined;
+  app.addHook("onClose", async () => { await framesServer?.close(); }); // registered now: a hook cannot be added once the app listens
+  const startFrames = async () => {
+    const fs = Fastify({ logger: false });
+    const port = () => (fs.server.address() as { port: number }).port;
+    fs.addHook("onRequest", async (req, reply) => {
+      if (!new RegExp(`^(127\\.0\\.0\\.1|localhost|\\[::1\\]):${port()}$`, "i").test(req.headers.host ?? "")) return reply.code(400).send("Bad host");
+    });
+    fs.get<{ Params: { token: string; artifact: string; "*": string } }>("/:token/:artifact/*", async (req, reply) => {
+      const root = req.params.token === framesToken(req.params.artifact) ? artifactOf(req.params.artifact)?.root : undefined;
+      if (!root) return reply.code(404).send("Not found");
+      let rel: string;
+      try {
+        rel = decodeURIComponent(req.params["*"]);
+      } catch {
+        return reply.code(404).send("Not found");
+      }
+      const d = rel.includes("\0") ? { body: undefined } : readDep(root, rel);
+      if (!d.body) return reply.code(404).send("Not found");
+      const type = SCRIPT_TYPES[extname(rel).toLowerCase()] ?? "application/octet-stream";
+      const abs = resolve(root, ...rel.split("/"));
+      const job = plan().jobs.find((j) => j.artifact === req.params.artifact && j.frame.scripts && resolve(j.root, "pages", j.pageId, j.frame.src) === abs);
+      const csp = job ? `${LIVE_CSP_BASE} ${scriptCsp(job.frame)}; sandbox allow-scripts` : `${LIVE_CSP_BASE} ${CSP}`;
+      // A sandboxed frame's module scripts and fonts ask with Origin: null (an opaque origin), so only that origin is answered; a page on another site gets no CORS header.
+      return reply
+        .headers({ "content-security-policy": csp, "cache-control": "no-store", "x-content-type-options": "nosniff", vary: "Origin", ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) })
+        .type(type)
+        .send(d.body);
+    });
+    try {
+      await fs.listen({ host: "127.0.0.1", port: opts.framesPort ?? 0 });
+    } catch (e) {
+      await fs.close().catch(() => {});
+      throw e;
+    }
+    framesServer = fs;
+    return { framesPort: port() };
+  };
+  let frames: ReturnType<typeof startFrames> | undefined;
+  /** Started on the first request that has a script frame to show; a failed start is not kept, so the next request tries again, and /api/local answers without frames info meanwhile. */
+  const framesOrigin = async (): Promise<{ framesPort?: number; framesTokens?: Record<string, string> }> => {
+    const ids = new Set(plan().jobs.filter((j) => j.frame.scripts && j.artifact).map((j) => j.artifact!));
+    if (opts.repo || !ids.size) return {};
+    try {
+      return { ...(await (frames ??= startFrames())), framesTokens: Object.fromEntries([...ids].map((id) => [id, framesToken(id)])) };
+    } catch (e) {
+      frames = undefined;
+      log({ level: "warn", message: "frames origin did not start", error: (e as Error).message.slice(0, 200) });
+      return {};
+    }
+  };
 
   // Permanent links (the IA frame's routes with /local for /p/:owner/:repo) open the viewer, which keeps its state in the query.
   // …/c/:sha opens the canvas as it was at that commit (a short sha of 7+ characters is made whole here); …/compare/:a...:b opens the compare screen.
@@ -876,7 +939,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   if (gc0) void planner.ready().then(() => { if (!closed) gcTick(); });
 
   // The viewer does not know the folder name it was served from.
-  app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub }));
+  app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub, ...(await framesOrigin()) }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {
     const stop = evlog.attach(reply, req.headers["last-event-id"] as string | undefined, toWire({ type: "progress", done, total }, TREE, failed));

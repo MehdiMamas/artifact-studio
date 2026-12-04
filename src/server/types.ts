@@ -24,6 +24,8 @@ export interface FrameRow {
   w: number;
   h: number;
   section?: string;
+  /** The frame opted in to scripts; Play runs it from the frames origin. */
+  scripts?: boolean;
   render: RenderInfo;
 }
 

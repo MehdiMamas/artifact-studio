@@ -8,7 +8,7 @@ import { zipSync } from "fflate";
 import PptxGenJSModule from "pptxgenjs";
 import { realInside } from "../format/scan.ts";
 import { lookup } from "../render/cache.ts";
-import { blobSha } from "../render/keys.ts";
+import { blobSha, scriptSuffix } from "../render/keys.ts";
 import type { FrameJob, Renderer } from "../render/render.ts";
 import type { ContentStore } from "../store/store.ts";
 
@@ -41,7 +41,7 @@ function budget() {
 async function pngOf(job: FrameJob, o: ExportOptions): Promise<Buffer> {
   const src = resolve(job.root, "pages", job.pageId, job.frame.src);
   if (o.cache && realInside(job.root, src)) {
-    const hit = lookup(o.cache.db, job, await o.renderer.engineId(), blobSha(readFileSync(src)));
+    const hit = lookup(o.cache.db, job, (await o.renderer.engineId()) + scriptSuffix(job.frame), blobSha(readFileSync(src)));
     if (hit && o.cache.cs.has(hit.png)) return readFileSync(o.cache.cs.path(hit.png));
   }
   const r = await o.renderer.renderFrame(job);

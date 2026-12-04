@@ -18,12 +18,17 @@ import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
-import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, KIT_DEP, parseAnimTimes, parseStates, readDep, renderKey, sha256, TYPES, usesKit } from "./keys.ts";
+import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, KIT_DEP, parseAnimTimes, parseStates, readDep, renderKey, scriptCsp, scriptSuffix, sha256, SCRIPT_TYPES, TYPES, usesKit } from "./keys.ts";
 import type { Dep, ReqStatus, StateSpec, Variants } from "./keys.ts";
 export { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
 export type { Dep } from "./keys.ts";
 
 export const ORIGIN = "http://frame.invalid";
+const CLOCK_START = Date.UTC(2026, 0, 1);
+const IDLE_MS = 1000;
+/** Runs in every script frame before its own code: a fixed Math.random sequence, and the CSP blocks the page ran into. */
+const SCRIPT_INIT = `(() => { let a = 0x9e3779b9; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  window.__studioCsp = []; document.addEventListener("securitypolicyviolation", (e) => { if (e.violatedDirective.startsWith("connect-src")) window.__studioCsp.push(e.blockedURI); }); })();`;
 const SETTLE_MS = 10_000;
 const HARD_KILL_MS = 30_000;
 const ASSETS_MAX = 200;
@@ -140,7 +145,7 @@ const sandboxContext = (frame: Frame) => ({
   timezoneId: "UTC",
   colorScheme: "light" as const,
   reducedMotion: "reduce" as const,
-  javaScriptEnabled: false,
+  javaScriptEnabled: !!frame.scripts,
   permissions: [],
   serviceWorkers: "block" as const,
   acceptDownloads: false,
@@ -242,6 +247,7 @@ export class Renderer {
     if ("code" in prep) return { result: this.failed(job, t0, [], [prep]) };
 
     const browser = await this.open();
+    const engine = this.engine + scriptSuffix(frame);
     this.launched++;
     const ctx = await browser.newContext(sandboxContext(frame));
     try {
@@ -251,7 +257,13 @@ export class Renderer {
       if (extname(srcRel).toLowerCase() === ".md" && !existsSync(join(root, "shared", "markdown.css"))) deps.push({ path: "shared/markdown.css", blob: "", local: true });
       if (job.fonts && usesKit(srcRel)) deps.push({ path: KIT_DEP + job.fonts, blob: depBlob(root, job.fonts), local: false });
       const nav = { done: false };
-      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, deps, nav));
+      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, deps, nav, frame));
+      // A script frame runs on a paused fake clock with a seeded Math.random, so two renders see the same page.
+      if (frame.scripts) {
+        await ctx.addInitScript(SCRIPT_INIT);
+        await ctx.clock.install({ time: CLOCK_START });
+        await ctx.clock.pauseAt(CLOCK_START + 1);
+      }
       const page = await ctx.newPage();
       await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
       const shot = (animations: "disabled" | "allow") => page.screenshot({ clip: { x: 0, y: 0, width: frame.w, height: frame.h }, animations, caret: "hide", type: "png" });
@@ -260,6 +272,12 @@ export class Renderer {
       const states = await this.stateSpecs(page);
       if (typeof states === "string") extra.push(diag("D019", frame.id, `${states} The frame is rendered without states.`, undefined, srcRel));
       const times = typeof anim === "string" ? [] : anim;
+      let at = 0; // virtual ms the page's timers have run to
+      const runTo = async (t: number) => {
+        if (frame.scripts && t > at) await ctx.clock.runFor(t - at);
+        at = Math.max(at, t);
+      };
+      if (frame.scripts && !times.length) await runTo(IDLE_MS); // no times asked for: run the page's timers to idle, then shoot
       const variants: Record<string, Buffer> = {};
       let png = await shot("disabled");
       if (times.length) variants["motion=reduce"] = png; // the context asks for reduced motion, so @media (prefers-reduced-motion) rules apply
@@ -282,7 +300,7 @@ export class Renderer {
       if (times.length) {
         // Page JavaScript is off, so the seek runs in Playwright's own world and the page's timers never move it.
         await page.emulateMedia({ reducedMotion: "no-preference" });
-        const seek = (t: number) => page.evaluate(`(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${t}; } })()`);
+        const seek = async (t: number) => { await runTo(t); return page.evaluate(`(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${t}; } })()`); };
         await seek(times[0]!);
         snap = await collect(); // Inspect and diagnostics describe the main image, so they are read at the first time
         for (const t of times) {
@@ -297,6 +315,10 @@ export class Renderer {
       const platformFonts = await this.platformFonts(ctx, page, nodes);
       const stats = await sharp(png, { limitInputPixels: false }).stats();
       const blank = stats.channels.every((c) => c.min === c.max);
+      if (frame.scripts) {
+        const blocked = (await page.evaluate(`window.__studioCsp || []`)) as string[];
+        for (const u of [...new Set(blocked)].slice(0, 5)) extra.push(diag("D020", frame.id, `The script asked for ${u}, which the frame does not declare. Add its origin to "network" on the frame, or remove the request.`, undefined, srcRel));
+      }
       const diagnostics = [...diagnose({ frameId: frame.id, snapshot: snap, blank, platformFonts }), ...extra];
       const srcBlob = blobSha(srcBytes);
       return {
@@ -306,7 +328,7 @@ export class Renderer {
         srcBlob,
         deps,
         result: {
-          artifact: job.artifact, page: job.pageId, frameId: frame.id, status: "ok", renderKey: renderKey(this.engine, frame.w, frame.h, srcBlob, deps), engine: this.engine, png: `sha256:${sha256(png)}`,
+          artifact: job.artifact, page: job.pageId, frameId: frame.id, status: "ok", renderKey: renderKey(engine, frame.w, frame.h, srcBlob, deps), engine, png: `sha256:${sha256(png)}`,
           width: frame.w, height: frame.h, diagnostics, findings: [], cached: false, ms: Math.round(performance.now() - t0),
         },
       };
@@ -366,7 +388,7 @@ export class Renderer {
   }
 
   /** Answers http://frame.invalid/<path> from the artifact (or derived files) with the CSP; aborts everything else. */
-  private async serve(route: Route, root: string, prep: Prepared, log: Snapshot["requests"], deps: Dep[], nav: { done: boolean }) {
+  private async serve(route: Route, root: string, prep: Prepared, log: Snapshot["requests"], deps: Dep[], nav: { done: boolean }, frame: Frame) {
     const req = route.request();
     const url = new URL(req.url());
     const deny = (status: ReqStatus, path: string, local = false) => {
@@ -391,8 +413,8 @@ export class Renderer {
     } catch {
       return deny("blocked", url.pathname.slice(0, 200)); // a malformed %-escape would otherwise throw inside Playwright's route handler
     }
-    const headers = { "content-security-policy": CSP, "cache-control": "no-store", "x-content-type-options": "nosniff" };
-    const type = TYPES[extname(rel).toLowerCase()] ?? "application/octet-stream";
+    const headers = { "content-security-policy": frame.scripts ? scriptCsp(frame) : CSP, "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    const type = (frame.scripts ? SCRIPT_TYPES : TYPES)[extname(rel).toLowerCase()] ?? "application/octet-stream";
     if (rel === prep.mainPath) return route.fulfill({ status: 200, body: prep.main, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
     const v = prep.virtual.get(rel);
     if (v) return route.fulfill({ status: 200, body: v, headers: { ...headers, "content-type": type } });
@@ -487,9 +509,16 @@ export class Renderer {
     const ctx = await (await this.open()).newContext(sandboxContext(frame));
     try {
       const requests: Snapshot["requests"] = [];
-      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, [], { done: false }));
+      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, [], { done: false }, frame));
+      // The same deterministic setup as the PNG: seeded Math.random, a paused fake clock, then the page's timers run to idle.
+      if (frame.scripts) {
+        await ctx.addInitScript(SCRIPT_INIT);
+        await ctx.clock.install({ time: CLOCK_START });
+        await ctx.clock.pauseAt(CLOCK_START + 1);
+      }
       const page = await ctx.newPage();
       await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
+      if (frame.scripts) await ctx.clock.runFor(IDLE_MS);
       await page.emulateMedia({ media: "screen" });
       const pdf = await page.pdf({ width: `${frame.w}px`, height: `${frame.h}px`, printBackground: true, pageRanges: "1", margin: { top: "0", right: "0", bottom: "0", left: "0" } });
       return { pdf, blocked: requests.filter((r) => r.status !== "ok").map((r) => `${r.path} (${r.status})`) };

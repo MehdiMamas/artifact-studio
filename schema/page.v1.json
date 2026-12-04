@@ -34,7 +34,9 @@
         "h": { "type": "integer", "minimum": 16, "maximum": 8192 },
         "section": { "$ref": "#/$defs/slug" },
         "state": { "type": "string", "minLength": 1, "maxLength": 40 },
-        "note": { "type": "string", "maxLength": 500 }
+        "note": { "type": "string", "maxLength": 500 },
+        "scripts": { "type": "boolean" },
+        "network": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 200, "pattern": "^https://(?!localhost)(?!.*\\.(localhost|local|internal|lan|home|test)(:|$))([a-z0-9-]+\\.)+[a-z][a-z0-9-]*(:[0-9]{1,5})?$" } }
       }
     }
   }
