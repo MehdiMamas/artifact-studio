@@ -34,6 +34,8 @@ export const api = (l: Local, commit?: string) => {
   return {
     /** The artifact's API root; the review screens build their own URLs from it. */
     A,
+    /** Download link of one page as pdf, zip or pptx (the working tree only). */
+    exportUrl: (a: string, page: string, format: "pdf" | "zip" | "pptx") => `${A(a)}/pages/${encodeURIComponent(page)}/export?format=${format}`,
     artifacts: () => json<{ artifacts: ArtifactRow[] }>(`${R}/artifacts`),
     snapshot: (a: string, page?: string) => json<SnapshotResponse>(`${A(a)}/snapshot?${new URLSearchParams({ ...(page ? { page } : {}), ...(commit ? { ref: commit } : {}) })}`),
     frame: (a: string, page: string, id: string) => live(() => json<FrameDetail>(`${A(a)}/frames/${encodeURIComponent(id)}?page=${encodeURIComponent(page)}`)),

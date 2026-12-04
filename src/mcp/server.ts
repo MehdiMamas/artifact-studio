@@ -1,7 +1,9 @@
 // The MCP read tools (contract: docs/blueprint/project/v2-Mcp.dc.html). One studio app serves them, so the viewer, the
 // render queue and the cache are the same ones `studio serve` uses; most tools ask the app's own routes in-process.
 import { randomUUID } from "node:crypto";
-import { readFileSync, statSync, existsSync } from "node:fs";
+import { readFileSync, statSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { ExportBusy, runExport } from "../core/export/run.ts";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -542,6 +544,24 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const q = new URLSearchParams({ ...(a.page ? { page: a.page } : {}), ...(a.comment ? { comment: a.comment } : {}) }).toString();
       if (q) url += `?${q}`;
       return { data: { sha: s.sha, url } };
+    });
+
+    tool("export_page", "Exports one page of the working tree as a PDF (one PDF page per frame), a zip of the frames' PNGs, or a .pptx (one slide per frame). Saves the file in a temporary folder and returns its path.", { ...where, page: z.string().min(1).max(200), format: z.enum(["pdf", "zip", "pptx"]) }, async (a) => {
+      const s = await side(a);
+      const frames = s.page!.frames.length;
+      if (!frames) throw new ToolError("INVALID_ARGUMENT", `Page ${s.page!.id} has no frames.`, undefined, { path: ["page"] });
+      let bytes: Buffer;
+      try {
+        bytes = await runExport({ folder: s.m!.root, artifact: s.m!.art.id, page: s.page!.id, format: a.format, data: opts.data });
+      } catch (e) {
+        if (e instanceof ExportBusy) throw new ToolError("RATE_LIMITED", e.message, "Try again in a moment.");
+        throw new ToolError("RENDER_FAILED", e instanceof Error ? e.message : String(e));
+      }
+      const out = join(tmpdir(), "artifact-studio-exports");
+      mkdirSync(out, { recursive: true });
+      const path = join(out, `${s.m!.art.id}-${s.page!.id}-${Date.now()}.${a.format}`.replace(/[^\w.-]/g, "_"));
+      writeFileSync(path, bytes);
+      return { data: { path, bytes: bytes.length, frames, format: a.format } };
     });
 
     return server;

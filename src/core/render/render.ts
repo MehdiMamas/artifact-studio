@@ -129,6 +129,20 @@ async function prepare(job: FrameJob, srcRel: string, bytes: Buffer): Promise<Pr
   };
 }
 
+/** The sandbox every frame is rendered in: JavaScript off, no permissions, no service workers, UTC, light, reduced motion. */
+const sandboxContext = (frame: Frame) => ({
+  viewport: { width: frame.w, height: frame.h },
+  deviceScaleFactor: 2,
+  locale: "en-US",
+  timezoneId: "UTC",
+  colorScheme: "light" as const,
+  reducedMotion: "reduce" as const,
+  javaScriptEnabled: false,
+  permissions: [],
+  serviceWorkers: "block" as const,
+  acceptDownloads: false,
+});
+
 class ProcessExit extends Error {}
 class SettleTimeout extends Error {}
 
@@ -226,18 +240,7 @@ export class Renderer {
 
     const browser = await this.open();
     this.launched++;
-    const ctx = await browser.newContext({
-      viewport: { width: frame.w, height: frame.h },
-      deviceScaleFactor: 2,
-      locale: "en-US",
-      timezoneId: "UTC",
-      colorScheme: "light",
-      reducedMotion: "reduce",
-      javaScriptEnabled: false,
-      permissions: [],
-      serviceWorkers: "block",
-      acceptDownloads: false,
-    });
+    const ctx = await browser.newContext(sandboxContext(frame));
     try {
       const requests: Snapshot["requests"] = [];
       const deps: Dep[] = [];
@@ -384,6 +387,26 @@ export class Renderer {
       await cdp.detach().catch(() => {});
     }
     return out;
+  }
+
+  /** One frame as a one-page PDF of the frame's size (text stays text), in the same sandbox as the PNG render. */
+  async pdfFrame(job: FrameJob): Promise<Buffer> {
+    const { root, frame } = job;
+    const srcAbs = resolve(root, "pages", job.pageId, frame.src);
+    const srcRel = relative(root, srcAbs).split(sep).join("/");
+    if (!realInside(root, srcAbs)) throw new Error(`${frame.id}: the frame source resolves outside the artifact root`);
+    const prep = await prepare(job, srcRel, readFileSync(srcAbs));
+    if ("code" in prep) throw new Error(`${frame.id}: ${prep.message}`);
+    const ctx = await (await this.open()).newContext(sandboxContext(frame));
+    try {
+      await ctx.route("**/*", (route) => this.serve(route, root, prep, [], [], { done: false }));
+      const page = await ctx.newPage();
+      await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
+      await page.emulateMedia({ media: "screen" });
+      return await page.pdf({ width: `${frame.w}px`, height: `${frame.h}px`, printBackground: true, pageRanges: "1", margin: { top: "0", right: "0", bottom: "0", left: "0" } });
+    } finally {
+      await ctx.close().catch(() => {});
+    }
   }
 
   /** Makes the 1x PNG, 256 px thumbnail and gzipped snapshot; fills their SHA-256 into the result and writes all four to the content store and/or outDir. */

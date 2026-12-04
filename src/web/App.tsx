@@ -389,6 +389,11 @@ export function App({ repo }: { repo?: Local }) {
         <button className="btn" aria-pressed={arrowsOn} title="Show link arrows between frames" onClick={() => { setArrowsOn(!arrowsOn); try { localStorage.setItem("studio.arrows", arrowsOn ? "off" : "on"); } catch { /* storage blocked */ } }}>Link arrows</button>
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
         <button className="btn" disabled={!selected} title={selected ? "Play from the selected frame (P)" : "Select a frame to play"} onClick={() => selected && open(selected, "play")}>Play</button>
+        {snap && !isAll && !commit && client && (
+          <span className="exp" role="group" aria-label="Export this page">
+            {(["pdf", "zip", "pptx"] as const).map((f) => <a key={f} className="btn" download href={client.exportUrl(snap.artifact.id, snap.page.id, f)} title={`Download this page as ${f === "zip" ? "a zip of PNGs" : f.toUpperCase()}. Takes a few seconds.`}>{f.toUpperCase()}</a>)}
+          </span>
+        )}
         <button className="btn p" disabled={!snap || isAll} title={isAll ? "Compare works on one page. Pick a page in the page select." : undefined} onClick={() => { setSelected(null); setCmp(true); }}>Compare</button>
       </header>
 

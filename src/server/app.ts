@@ -16,6 +16,7 @@ import { EventLog, toWire } from "./events.ts";
 import { logger, logRequests } from "./log.ts";
 import type { Sink } from "./log.ts";
 import { closePool } from "../core/compare/compare.ts";
+import { ExportBusy, FORMATS, runExport } from "../core/export/run.ts";
 import { resolveCommit } from "../core/compare/git.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, registerCompare } from "./compare.ts";
@@ -642,6 +643,28 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         for (const r of rows) links.push(...r);
       }
       return { links };
+    },
+  );
+
+  // Download one page as pdf, zip or pptx; the work runs in a child process (#84).
+  app.get<{ Params: { artifact: string; page: string }; Querystring: { format?: string } }>(
+    `${A}/pages/:page/export`,
+    { schema: { params: params({ artifact: str(), page: str() }), querystring: { type: "object", properties: { format: str(10) } } } },
+    async (req, reply) => {
+      const m = artifactOf(req.params.artifact);
+      const page = m?.pages.find((p) => p.id === req.params.page);
+      if (!m || !page) return sendError(reply, "PAGE_NOT_FOUND", "No such artifact or page.");
+      const format = req.query.format;
+      if (format !== "pdf" && format !== "zip" && format !== "pptx") return sendError(reply, "INVALID_ARGUMENT", "format must be pdf, zip or pptx.");
+      if (!page.frames.length) return sendError(reply, "INVALID_ARGUMENT", "This page has no frames.");
+      try {
+        const bytes = await runExport({ folder: m.root, artifact: m.art.id, page: page.id, format, data: opts.data });
+        const name = `${m.art.id}-${page.id}`.replace(/[^\w.-]/g, "_");
+        return reply.header("content-type", FORMATS[format]).header("content-disposition", `attachment; filename="${name}.${format}"`).send(bytes);
+      } catch (e) {
+        if (e instanceof ExportBusy) return sendError(reply, "RATE_LIMITED", e.message, { hint: "Try again in a moment." });
+        return sendError(reply, "INTERNAL", `Export failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
     },
   );
 
