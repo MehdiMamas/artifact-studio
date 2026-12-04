@@ -1,5 +1,5 @@
 // One SQLite file (data/studio.db), WAL mode, foreign keys on; numbered SQL files in ./migrations applied at start-up, one transaction each.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -20,10 +20,9 @@ export function tx<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
-/** With `version`, an existing database is first copied to studio.db.pre-v<version> when migrations are pending or the version changed (see copyBeforeUpgrade). `dir` is for tests. */
-export function openDb(file: string, version?: string, dir = MIGRATIONS): DatabaseSync {
+/** Opens a SQLite file in WAL mode with a 5 s busy timeout, foreign keys on and no migrations (creates its folder). */
+export function openWal(file: string): DatabaseSync {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
-  const existed = file !== ":memory:" && existsSync(file);
   const db = new DatabaseSync(file, { timeout: 5000 });
   // Switching a fresh file to WAL needs an exclusive lock, and SQLite does not run the busy timeout for that switch when other
   // connections are opening the same file (it fails at once with "database is locked"), so wait for it here.
@@ -40,6 +39,13 @@ export function openDb(file: string, version?: string, dir = MIGRATIONS): Databa
     }
   }
   db.exec("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL");
+  return db;
+}
+
+/** With `version`, an existing database is first copied to studio.db.pre-v<version> when migrations are pending or the version changed (see copyBeforeUpgrade). `dir` is for tests. */
+export function openDb(file: string, version?: string, dir = MIGRATIONS): DatabaseSync {
+  const existed = file !== ":memory:" && existsSync(file);
+  const db = openWal(file);
   const keep = version && existed && file !== ":memory:";
   try {
     if (keep) copyBeforeUpgrade(db, file, version, dir);
@@ -53,10 +59,24 @@ export function openDb(file: string, version?: string, dir = MIGRATIONS): Databa
   return db;
 }
 
+/** SQLite reports the live file with symlinks resolved (/var -> /private/var on macOS), so resolve the target too; a target that does not exist yet is resolved by its folder. */
+const real = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    try {
+      return join(realpathSync(dirname(resolve(p))), basename(p));
+    } catch {
+      return resolve(p);
+    }
+  }
+};
+
 /** A consistent copy of a running database at `to`. It is written under a temporary name and renamed, so a failed copy keeps the old backup. */
 export function backup(db: DatabaseSync, to: string): void {
   const live = (db.prepare("PRAGMA database_list").all() as { name: string; file: string }[]).find((d) => d.name === "main")?.file;
-  if (live && resolve(live) === resolve(to)) throw new Error("backup target is the live database");
+  // real(live) is defensive: SQLite already reports the file with symlinks resolved on macOS and Linux; real(to) is what the test guards.
+  if (live && real(live) === real(to)) throw new Error("backup target is the live database");
   const tmp = `${to}.tmp-${process.pid}`;
   rmSync(tmp, { force: true });
   try {
