@@ -72,3 +72,12 @@ test('a small canvas split over several pages fails: 12 frames or fewer is one p
   assert.equal(r.status, 1);
   assert.match(r.stdout, /frames are split over 6 pages/);
 });
+
+test('c16 takes a localhost Studio link and refuses a look-alike host', () => {
+  const { dir, stub } = setup();
+  const id = JSON.parse(readFileSync(join(dir, 'artifact.json'), 'utf8')).id;
+  const ok = run(dir, stub, '--issue', 'o/r#1', '--url', `http://127.0.0.1:7420/local/a/${id}/c/abc1234`);
+  assert.doesNotMatch(ok.stdout, /c16 .*a Studio canvas links/);
+  const bad = run(dir, stub, '--issue', 'o/r#1', '--url', `http://127.0.0.1.evil.com/local/a/${id}/c/abc1234`);
+  assert.match(bad.stdout, /a Studio canvas links http:\/\/127\.0\.0\.1:7420/);
+});

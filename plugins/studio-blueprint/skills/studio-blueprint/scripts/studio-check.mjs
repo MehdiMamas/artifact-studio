@@ -5,7 +5,7 @@
 //  - Artifact Studio: the dir holds artifact.json, pages/<id>/page.json and pages/<id>/frames/*.html. One page per section
 //    (cover, plan, flow, screens, architecture, design, decisions, research; only what the kind needs), the cover first, its
 //    cover frame data-status="in-progress|checked" (checked + data-checked date). No versions: history is git, and
-//    --base <git ref> fails when a page or frame of that ref is gone. --url is https://<host>/local/a/<artifact id>/c/<sha>.
+//    --base <git ref> fails when a page or frame of that ref is gone. --url is http://127.0.0.1:7420/local/a/<artifact id>/c/<sha> (or an https host).
 //    The Studio validator runs first (env STUDIO_CLI, else this repo's dist/cli/index.js, else ~/Projects/artifact-studio/dist/cli/index.js). A same-page link
 //    is <a href>, a cross-page or external one <a data-href>; .dc.html and #page-/#artboard- links are errors.
 //  - claude.ai Design (used when there is no artifact.json): project/canvas.json and one project/<Name>.dc.html per artboard,
@@ -50,7 +50,7 @@ const PAGE_SECTIONS = { cover: ['cover'], screens: ['screens'], architecture: ['
 // Mehdi 2026-11-30: a small canvas is one page; section pages only past this many frames (extra clicks need a reason).
 const ONE_PAGE_MAX_FRAMES = 12;
 const STUDIO_STATUSES = ['current', 'in-progress', 'checked', 'na'];
-const STUDIO_URL = /^https:\/\/([^/\s?#]+)\/local\/a\/([a-z0-9][a-z0-9-]*)\/c\/([0-9a-f]{7,64})(?:[/?#]\S*)?$/;
+const STUDIO_URL = /^(?:https:\/\/([^/\s?#]+)|http:\/\/((?:127\.0\.0\.1|localhost)(?::\d+)?))\/local\/a\/([a-z0-9][a-z0-9-]*)\/c\/([0-9a-f]{7,64})(?:[/?#]\S*)?$/;
 const NA_ALLOWED = ['architecture', 'screens', 'design', 'deploy'];
 const STATUSES = ['current', 'in-progress', 'superseded', 'na'];
 const DIAGRAMS = ['flow', 'state', 'sequence', 'er', 'c4', 'usecase', 'class', 'component', 'deployment'];
@@ -237,13 +237,13 @@ function loadStudio(rootDir, fail, opts) {
   return { canvasText, pageDefs, pageIds, boards, listed: new Set(boards.map((b) => b.path)), order: boards.map((b) => b.path), boardKeys: boards.map((b) => b.path), boardByPath: new Map(boards.map((b) => [b.path, b])), pageById: (id) => pageDefs.find((p) => p.id === id), cur, artifactId: art.id, frameIds, skipped };
 }
 
-const studioUrlOk = (url, id) => { const m = STUDIO_URL.exec(url); return !!m && m[1] !== 'claude.ai' && m[2] === id; };
+const studioUrlOk = (url, id) => { const m = STUDIO_URL.exec(url); return !!m && m[1] !== 'claude.ai' && m[3] === id; };
 
 // Inside a git repo the linked commit must exist there; outside one it cannot be checked.
 function studioShaOk(rootDir, url, gitRunner) {
   const git = gitRunner || ((args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
   try { git(['-C', String(rootDir), 'rev-parse', '--show-prefix']); } catch { return true; }
-  try { git(['-C', String(rootDir), 'cat-file', '-e', `${STUDIO_URL.exec(url)[3]}^{commit}`]); return true; } catch { return false; }
+  try { git(['-C', String(rootDir), 'cat-file', '-e', `${STUDIO_URL.exec(url)[4]}^{commit}`]); return true; } catch { return false; }
 }
 
 // ---------- the gate ----------
@@ -853,8 +853,8 @@ export function check(rootDir, opts = {}) {
 
   // c16 issue link
   if (!opts.issue && !opts.url) skipped.push('c16 skipped (no --issue/--url)');
-  else if (!opts.issue || !opts.url) fail('c16', 'args', `give both --issue owner/repo#N and --url ${studio ? 'https://<host>/local/a/<id>/c/<sha>' : 'https://claude.ai/artifact/<id>'}.`);
-  else if (studio && !studioUrlOk(opts.url, M.artifactId)) fail('c16', opts.url, `a Studio canvas links https://<host>/local/a/${M.artifactId}/c/<sha> (the tagged commit), never a claude.ai link or another artifact.`);
+  else if (!opts.issue || !opts.url) fail('c16', 'args', `give both --issue owner/repo#N and --url ${studio ? 'http://127.0.0.1:7420/local/a/<id>/c/<sha>' : 'https://claude.ai/artifact/<id>'}.`);
+  else if (studio && !studioUrlOk(opts.url, M.artifactId)) fail('c16', opts.url, `a Studio canvas links http://127.0.0.1:7420/local/a/${M.artifactId}/c/<sha> (the tagged commit), never a claude.ai link or another artifact.`);
   else if (studio && !studioShaOk(rootDir, opts.url, opts.gitRunner)) fail('c16', opts.url, 'the commit in this Studio link is not in the canvas repo. Commit first, then take the link with get_link for that commit.');
   else if (!studio && !/^https:\/\/claude\.ai\/artifact\/[A-Za-z0-9]+/.test(opts.url)) fail('c16', opts.url, 'url must match https://claude.ai/artifact/<id>.');
   else {

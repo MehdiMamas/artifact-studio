@@ -10,7 +10,7 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 ## 0. Host
 - Read `~/.claude/CLAUDE.md`: a line saying canvases go to Artifact Studio means this skill applies. Never move anyone unasked.
 - When a member asks to use Studio, set it up on their machine (repo MehdiMamas/artifact-studio, follow its README: build, run, hub at `~/studio-hub`), check it runs, then add that opt-in line to their personal rules.
-- Studio is local to the owner's tailnet today; hosting it for everyone is a later goal, so do not promise outside readers a link.
+- Studio is a localhost app (http://127.0.0.1:7420); the tailnet is not part of it. Give a tailnet link only when the owner asks to see it on a phone. Hosting it for everyone is a later goal, so do not promise outside readers a link.
 
 ## Canvas shape
 - A small canvas is ONE page (Mehdi 2026-11-30: extra steps are extra steps): with 12 frames or fewer (a research note, a decision, a short plan) put every frame on one page, cover frame first, sections side by side; the gate fails a canvas of 12 frames or fewer split over several pages. Split into section pages only past 12 frames.
@@ -27,7 +27,7 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 
 ## As-is, To-be, issues (replaces steps 3 and 4 of the plan)
 - To-be is the next version of the same canvas, not a new page: commits `<project> v2 wip: ...`, then `<project> v2: ...` and tag `<project>/v2`. As-is stays reachable as tag `<project>/v1`; no page is marked superseded, no `vN` page names, no cover links to old versions. History is `git log`, the tags and Studio's compare links.
-- Each issue links the Studio link at the To-be tag SHA with the page of that change: `https://<host>/local/a/<id>/c/<sha>?page=<page>` (from Studio's `get_link`).
+- Each issue links the Studio link at the To-be tag SHA with the page of that change: `http://127.0.0.1:7420/local/a/<id>/c/<sha>?page=<page>` (from Studio's `get_link`).
 
 ## Build and finish (replaces publish)
 - No publish. Write frames into the hub and commit as you build, `<project> vN wip: <what>`, at least every 10 minutes, with the cover `data-status="in-progress"` (progress, current work and blockers on the cover).
