@@ -68,7 +68,7 @@ A frame can show its CSS animation at chosen moments. Put `data-anim-times="0,50
 
 - The Inspect panel gets a time slider and a Reduced motion switch. Compare shows a changed image per time (a "variant"), so a timing change is a visible change.
 - **Play** (working-tree view only) runs the real animation in a sandboxed iframe with no scripts, served from `/local/a/<artifact>/live/...` under the same CSP as the renderer. Only relative asset paths inside the artifact load there.
-- A bad value (not a whole number, over 60000, more than 8) is reported as D017 and the frame renders without snapshots.
+- A bad value (not a whole number, over 60000, more than 8) is reported as D018 and the frame renders without snapshots.
 
 ## Layout
 

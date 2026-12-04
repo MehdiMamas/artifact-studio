@@ -695,6 +695,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       if (!row?.h || !cs.has(row.h)) return sendError(reply, "FRAME_NOT_FOUND", "This image is not rendered.");
       // "Last opened" for gc: at most once an hour per image, so a busy canvas does not write on every request.
       db.prepare("UPDATE renders SET openedAt = ? WHERE repoId = ? AND png = ? AND openedAt < ?").run(now(), Number(req.params.repoId), `sha256:${req.params.hash}`, now() - 3600);
+      db.prepare("UPDATE renders SET openedAt = ? WHERE repoId = ? AND variants LIKE ? AND openedAt < ?").run(now(), Number(req.params.repoId), `%"sha256:${req.params.hash}"%`, now() - 3600);
       let hit: Buffer | undefined;
       if (w) {
         const key = `${row.h}:${w}`;
@@ -742,6 +743,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     },
   );
 
+  const LIVE_CSP = `default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; ${CSP}`;
   // Live view of an animated frame: the artifact's own files with the render's CSP (no scripts), shown by the viewer in a sandbox="" iframe.
   // Paths are confined to the artifact root like the renderer's file server; shortcut: absolute-path asset URLs in a frame do not resolve here.
   app.get<{ Params: { artifact: string; "*": string } }>("/local/a/:artifact/live/*", async (req, reply) => {
@@ -755,10 +757,13 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     }
     const d = rel.includes("\0") ? { status: "blocked" as const, body: undefined } : readDep(root, rel);
     if (!d.body) return sendError(reply, "NOT_FOUND", "No such file in this canvas.");
+    const type = TYPES[extname(rel).toLowerCase()] ?? "application/octet-stream";
+    // A meta refresh would navigate the iframe away (CSP does not govern navigation), so it is cut from pages here.
+    const body = type.startsWith("text/html") ? Buffer.from(d.body.toString("utf8").replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh[^>]*>/gi, "")) : d.body;
     return reply
-      .headers({ "content-security-policy": CSP, "cache-control": "no-store", "x-content-type-options": "nosniff" })
-      .type(TYPES[extname(rel).toLowerCase()] ?? "application/octet-stream")
-      .send(d.body);
+      .headers({ "content-security-policy": LIVE_CSP, "cache-control": "no-store", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" })
+      .type(type)
+      .send(body);
   });
 
   // Permanent links (the IA frame's routes with /local for /p/:owner/:repo) open the viewer, which keeps its state in the query.

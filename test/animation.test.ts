@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { classify, compare } from "../src/core/compare/compare.ts";
 import type { SideFrame } from "../src/core/compare/compare.ts";
-import { sha256 } from "../src/core/render/keys.ts";
+import { blobSha, parseAnimTimes, renderKey, sha256 } from "../src/core/render/keys.ts";
 import { Renderer } from "../src/core/render/render.ts";
 import type { FrameJob } from "../src/core/render/render.ts";
 
@@ -44,16 +44,37 @@ describe("animation snapshots (data-anim-times)", () => {
     expect(a.variants!["motion=reduce"]!.equals(t1000!)).toBe(false);
   });
 
-  it("a frame without the attribute has no variants and no D017", async () => {
+  it("a frame without the attribute has no variants and no D018", async () => {
     const x = await render("");
     expect(x.variants).toBeUndefined();
-    expect(codes(x)).not.toContain("D017");
+    expect(codes(x)).not.toContain("D018");
   });
 
-  it.each(["1,x", "-1", "60001", "0,1,2,3,4,5,6,7,8"])("rejects data-anim-times=%s with D017 and renders statically", async (bad) => {
+  it("sorts the times ascending, so the first time is the earliest", () => {
+    expect(parseAnimTimes("1000, 0,500,500")).toEqual([0, 500, 1000]);
+  });
+
+  it("a frame without the attribute renders and keys exactly as before the feature", async () => {
+    const html = animPage("");
+    const x = await r.renderFrame(job(art(html)));
+    const bad = await render(` data-anim-times="x"`); // takes the static path too
+    expect(x.png.equals(bad.png)).toBe(true);
+    expect(x.result.renderKey).toBe(renderKey(x.result.engine, 400, 200, blobSha(Buffer.from(html)), x.deps ?? []));
+  });
+
+  it("reads Inspect and diagnostics at the first time, also with no reduced-motion rule", async () => {
+    // No @media rule: the old "disabled" state would have jumped to the end (left: 200px) before the snapshot was read.
+    const html = `<!doctype html><html lang="en" data-anim-times="500,0"><head><meta charset="utf-8"><title>t</title><style>@keyframes s{from{left:0}to{left:200px}}.b{width:100px;height:100px;background:#c00;position:relative;animation:s 1s linear forwards}</style></head><body style="margin:0"><div class="b"></div></body></html>`;
+    const x = await r.renderFrame(job(art(html)));
+    expect(Object.keys(x.variants!)).toEqual(["motion=reduce", "t=0", "t=500"]);
+    expect(x.snap!.nodes.find((n) => n.path.includes("div"))!.box[0]).toBe(0);
+    expect(x.png.equals(x.variants!["t=0"]!)).toBe(true);
+  });
+
+  it.each(["1,x", "-1", "60001", "0,1,2,3,4,5,6,7,8"])("rejects data-anim-times=%s with D018 and renders statically", async (bad) => {
     const x = await render(` data-anim-times="${bad}"`);
     expect(x.variants).toBeUndefined();
-    expect(codes(x)).toContain("D017");
+    expect(codes(x)).toContain("D018");
   });
 });
 

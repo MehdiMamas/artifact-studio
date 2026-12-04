@@ -246,33 +246,41 @@ export class Renderer {
       await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
       const shot = (animations: "disabled" | "allow") => page.screenshot({ clip: { x: 0, y: 0, width: frame.w, height: frame.h }, animations, caret: "hide", type: "png" });
       const anim = await this.animTimes(page);
-      const extra: Diagnostic[] = typeof anim === "string" ? [diag("D017", frame.id, `${anim} The frame is rendered without animation.`, undefined, srcRel)] : [];
+      const extra: Diagnostic[] = typeof anim === "string" ? [diag("D018", frame.id, `${anim} The frame is rendered without animation.`, undefined, srcRel)] : [];
       const times = typeof anim === "string" ? [] : anim;
       const variants: Record<string, Buffer> = {};
       let png = await shot("disabled");
       if (times.length) variants["motion=reduce"] = png; // the context asks for reduced motion, so @media (prefers-reduced-motion) rules apply
-      const raw = (await page.evaluate(COLLECT)) as Omit<Snapshot, "v" | "frame" | "requests" | "links"> & { frame: { scrollW: number; scrollH: number } };
-      const nodes = raw.nodes.map((n) => this.withSource(n, raw.nodes, srcRel, prep));
-      const snap: Snapshot = {
-        v: 1,
-        frame: { w: frame.w, h: frame.h, ...raw.frame },
-        lang: raw.lang,
-        nodes,
-        links: this.links(nodes, prep.mainPath, job.frameIndex),
-        requests,
-        fonts: raw.fonts,
-        truncated: raw.truncated,
+      const collect = async () => {
+        const raw = (await page.evaluate(COLLECT)) as Omit<Snapshot, "v" | "frame" | "requests" | "links"> & { frame: { scrollW: number; scrollH: number } };
+        const nodes = raw.nodes.map((n) => this.withSource(n, raw.nodes, srcRel, prep));
+        const snap: Snapshot = {
+          v: 1,
+          frame: { w: frame.w, h: frame.h, ...raw.frame },
+          lang: raw.lang,
+          nodes,
+          links: this.links(nodes, prep.mainPath, job.frameIndex),
+          requests,
+          fonts: raw.fonts,
+          truncated: raw.truncated,
+        };
+        return snap;
       };
+      let snap: Snapshot;
       if (times.length) {
         // Page JavaScript is off, so the seek runs in Playwright's own world and the page's timers never move it.
         await page.emulateMedia({ reducedMotion: "no-preference" });
+        const seek = (t: number) => page.evaluate(`(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${t}; } })()`);
+        await seek(times[0]!);
+        snap = await collect(); // Inspect and diagnostics describe the main image, so they are read at the first time
         for (const t of times) {
-          await page.evaluate(`(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${t}; } })()`);
+          await seek(t);
           variants[`t=${t}`] = await shot("allow");
         }
         png = variants[`t=${times[0]}`]!; // the first time is the main image
         await page.emulateMedia({ reducedMotion: "reduce" });
-      }
+      } else snap = await collect();
+      const nodes = snap.nodes;
       const platformFonts = await this.platformFonts(ctx, page, nodes);
       const stats = await sharp(png, { limitInputPixels: false }).stats();
       const blank = stats.channels.every((c) => c.min === c.max);

@@ -39,7 +39,15 @@ describe("local server", () => {
   it("the live route serves an artifact file with the render CSP, and refuses paths outside the artifact", async () => {
     const ok = await get("/local/a/shop-blueprint/live/pages/v2/frames/cart.html");
     expect(ok.statusCode).toBe(200);
-    expect(ok.headers["content-security-policy"]).toContain("script-src 'none'");
+    const csp = String(ok.headers["content-security-policy"]);
+    expect(csp).toContain("script-src 'none'");
+    // A remote image, font, stylesheet or beacon is refused by the browser: nothing but the canvas's own files and data: loads.
+    for (const d of ["default-src 'none'", "img-src 'self' data:", "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "media-src 'self' data:"]) expect(csp).toContain(d);
+    expect(csp).not.toMatch(/https?:/);
+    writeFileSync(join(dir, "pages/v2/frames/refresh.html"), `<html><head><META http-equiv="refresh" content="0;url=https://example.com"></head><body><img src="https://example.com/x.png"></body></html>`);
+    const ref = await get("/local/a/shop-blueprint/live/pages/v2/frames/refresh.html");
+    expect(ref.body).not.toMatch(/refresh/i); // the iframe cannot be navigated away
+    expect(ref.body).toContain("<img");
     expect(ok.headers["content-type"]).toContain("text/html");
     for (const bad of ["/local/a/shop-blueprint/live/..%2f..%2fpackage.json", "/local/a/shop-blueprint/live/%2e%2e/%2e%2e/package.json", "/local/a/shop-blueprint/live/pages/v2/frames/none.html", "/local/a/other/live/pages/v2/frames/cart.html"]) {
       const r = await get(bad);

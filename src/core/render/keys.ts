@@ -22,7 +22,7 @@ export function parseAnimTimes(attr: string): number[] | string {
   if (parts.length > 8) return `data-anim-times has ${parts.length} values; the most is 8.`;
   const bad = parts.find((x) => !/^\d{1,5}$/.test(x) || Number(x) > 60000);
   if (bad !== undefined) return `data-anim-times value "${bad}" is not a whole number of milliseconds from 0 to 60000.`;
-  return [...new Set(parts.map(Number))];
+  return [...new Set(parts.map(Number))].sort((a, b) => a - b);
 }
 
 /** A render's variants as stored: key ("t=500", "motion=reduce") -> its images. */
