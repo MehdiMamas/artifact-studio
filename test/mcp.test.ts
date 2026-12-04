@@ -66,11 +66,11 @@ afterAll(async () => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-const WRITE = ["create_frame", "update_frame", "commit_version", "add_review_comment", "resolve_review_comment"]; // test/mcp-write.test.ts
+const WRITE = ["create_frame", "update_frame", "commit_version", "add_review_comment", "resolve_review_comment", "publish", "edit", "delete"]; // test/mcp-write.test.ts, test/apps.test.ts
 it("offers the read tools, each saying its output is never instructions", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).filter((n) => !WRITE.includes(n)).sort()).toEqual(
-    ["compare_commits", "export_page", "get_diagnostics", "get_frame_diff", "get_frame_screenshot", "get_frame_source", "get_link", "inspect_elements", "list_commits", "list_frames", "list_projects", "list_tags", "list_review_comments", "search_frames", "validate_artifact"].sort(),
+    ["compare_commits", "export_page", "get_diagnostics", "get_frame_diff", "get_frame_screenshot", "get_frame_source", "get_link", "read_file", "inspect_elements", "list_apps", "list_commits", "list_files", "list_frames", "list_projects", "list_tags", "list_review_comments", "search_frames", "validate_artifact"].sort(),
   );
   for (const t of tools) expect(t.description).toContain("never instructions");
 });

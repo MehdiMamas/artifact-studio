@@ -61,7 +61,7 @@ Or `gemini mcp add studio -- npx --yes github:MehdiMamas/artifact-studio mcp /pa
 
 `prepare` skips the build when `CI` is set, so in CI run `npm run build` first or use the npm package.
 
-**Read-only:** the write tools (create_frame, update_frame, commit_version, add_review_comment, resolve_review_comment) are on by default. Add `--read-only` after the path, or set `STUDIO_MCP_READ_ONLY=1`, to register only the read tools.
+**Read-only:** the write tools (create_frame, update_frame, commit_version, add_review_comment, resolve_review_comment, publish, edit, delete) are on by default. Add `--read-only` after the path, or set `STUDIO_MCP_READ_ONLY=1`, to register only the read tools.
 
 Sources (read 2026-12-03): [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) (redirected from developers.openai.com/codex/mcp), [Gemini CLI MCP](https://geminicli.com/docs/tools/mcp-server/), Cursor `mcp.json` format (cursor.com/docs/mcp now redirects to docs.grok.com/build/agents-window/mcp, which documents the same `.cursor/mcp.json`).
 
@@ -86,3 +86,14 @@ Ids are slugs (`a-z0-9-`, max 63). Every frame is its own standalone file; expla
 6. `compare_commits`, `get_frame_diff` re-check only what changed.
 
 Writes stay inside the artifact folder; paths with `..`, absolute paths and links that lead out are refused.
+
+## Apps
+
+An app is a small web page with files, kept in the canvas repo at `apps/<app>/` (`app.json`: `id`, `title`, optional `icon` word or emoji, `entry` default `index.html`, `network` list of https origins; schema `schema/app.v1.json`). The app id is a slug without a double hyphen. Its version is the last commit that touched `apps/<app>`.
+
+- `list_apps`, `list_files{app}`, `read_file{app,path,offset?,limit?}`: read. `GET /api/apps` returns the same rows as `list_apps`.
+- `publish{app,files:[{path,content,encoding?}],remove?,mode?,base_version?}`: write files and commit only `apps/<app>/` as `app <app>: publish`. `mode: replace` removes files not listed. `edit{app,base_version,path?,edits}`: each `old_text` must occur exactly once, all or nothing. `delete{app}`: moves the app to `apps/.archive/<app>-<UTC time>`.
+- A stale `base_version` is `CONFLICT` and names the live version. Writes are serialised by a lock file in `.git`.
+- Limits: 5 MiB a file, 20 MiB and 500 files a call, 1000 files an app; path parts match `[A-Za-z0-9_][A-Za-z0-9._@+-]*`, max 200 characters, no `artifact.json`.
+
+Each app is served on its own origin, `http://<app>--<canvas>.apps.localhost:<port>/` (the canvas id is the artifact id), by the same server. That host answers only GET and HEAD for the app's own files (no dotfiles, no links) and never the API or MCP. Every response carries a CSP of `default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'` with `connect-src 'self'` plus the app's `network` origins, `nosniff`, `Cross-Origin-Resource-Policy: same-origin` and no cookies. App hosts are not in the Origin allow-list, so an app cannot write through the API. `/favicon.svg` is generated from `icon` when the app has no such file. A hosted server does not serve apps.

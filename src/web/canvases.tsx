@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Check } from "../core/git/repo.ts";
 import type { CanvasRow, CanvasesResponse } from "../server/canvases.ts";
+import type { AppRow } from "../server/types.ts";
 import { json } from "./api.ts";
 import { Invitations, People } from "./people.tsx";
 
@@ -87,6 +88,29 @@ function Row({ c, me, onOpen, onRelink, onSync, onPin, onPeople, busy, syncing }
         </span>
       )}
     </li>
+  );
+}
+
+/** Apps published into your canvases (#100): each opens on its own origin in a new tab. Nothing shows when there are none. */
+function Apps() {
+  const [apps, setApps] = useState<AppRow[]>([]);
+  useEffect(() => void json<{ apps: AppRow[] }>("/api/apps").then((r) => setApps(r.apps), () => {}), []);
+  if (!apps.length) return null;
+  return (
+    <section aria-label="Apps">
+      <h2>Apps</h2>
+      <ul className="list">
+        {apps.map((a) => (
+          <li key={a.canvas + a.id}>
+            <div>
+              <div><span aria-hidden="true">{a.icon || "▣"}</span> {a.title}</div>
+              <div className="muted">{a.canvas}</div>
+            </div>
+            <a className="btn" href={a.url} target="_blank" rel="noreferrer">Open</a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -260,6 +284,7 @@ export function MyCanvases() {
           </p>
           <Invitations onAccepted={() => void load(true)} onError={setErr} />
           {peopleOf && <People repo={peopleOf} onClose={() => setPeopleOf("")} />}
+          <Apps />
           <Space onDone={() => void load()} onError={setErr} />
           {rows.length === 0 ? <p className="muted">No canvases here.</p> : (
             <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} syncing={syncing === c.folder} onSync={sync} onPin={pin} onPeople={(x) => setPeopleOf(x.repo)} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>

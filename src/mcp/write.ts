@@ -11,7 +11,7 @@ import { validate, walk } from "../core/format/validate.ts";
 
 const run = promisify(execFile);
 
-export type WriteCode = "INVALID_ARGUMENT" | "FRAME_NOT_FOUND" | "PAGE_NOT_FOUND" | "MANIFEST_INVALID" | "CONFLICT" | "REF_NOT_FOUND";
+export type WriteCode = "INVALID_ARGUMENT" | "FRAME_NOT_FOUND" | "PAGE_NOT_FOUND" | "MANIFEST_INVALID" | "CONFLICT" | "REF_NOT_FOUND" | "NOT_FOUND";
 export class WriteError extends Error {
   code: WriteCode;
   hint?: string;
@@ -164,7 +164,7 @@ export function updateFrame(root: string, a: FrameFields & { page: string; frame
   return { page: a.page, frame: a.frame, row, findings: check(root) };
 }
 
-const git = async (cwd: string, args: string[]) => {
+export const git = async (cwd: string, args: string[]) => {
   try {
     return (await run("git", args, { cwd, env: childEnv({ GIT_TERMINAL_PROMPT: "0" }), encoding: "utf8" })).stdout.trim();
   } catch (e) {
