@@ -43,6 +43,8 @@ const inside = (nodes: SnapNode[], child: SnapNode, anc: SnapNode) => {
   return false;
 };
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "emoji", "math", "fangsong"]);
+// The browser's own defaults and the web-safe names fontconfig maps to metric-compatible fonts (Liberation); a different machine must not turn them into findings.
+const ALIASED = new Set(["times new roman", "times", "arial", "helvetica", "courier new", "courier"]);
 const firstFamily = (ff: string) => ff.split(",")[0]!.trim().replace(/^["']|["']$/g, "");
 
 export interface DiagnoseInput {
@@ -103,7 +105,7 @@ export function diagnose({ frameId, snapshot: s, blank, platformFonts }: Diagnos
     if (!n.text) continue;
     const fam = firstFamily(n.style.fontFamily);
     const key = fam.toLowerCase();
-    if (GENERIC.has(key) || reported.has(key)) continue;
+    if (GENERIC.has(key) || ALIASED.has(key) || reported.has(key)) continue;
     const face = faces.get(key);
     const used = platformFonts.get(fam);
     if (face === "error") {
