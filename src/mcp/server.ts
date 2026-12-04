@@ -696,7 +696,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       });
 
       // --- App write tools (#100): one commit of apps/<app>/ per call; see apps.ts for the limits and the lock. ---
-      tool("publish", "Creates an app (title required then) or writes a new version of it: files are {path, content, encoding utf8|base64}. mode patch (default) keeps the other files; replace removes every file not listed. remove lists paths to delete. With base_version, refused (CONFLICT) if the app changed since. Commits only apps/<app>/ as 'app <app>: publish'. Limits: 5 MiB a file, 20 MiB and 500 files a call, 1000 files an app; paths are relative with no .. or dot parts; no artifact.json. Returns the version and the url.", {
+      tool("publish", "Creates an app (title required then) or writes a new version of it: files are {path, content, encoding utf8|base64}. mode patch (default) keeps the other files; replace removes every file not listed. remove lists paths to delete. An app that already exists needs base_version (its live version from list_apps), else CONFLICT; a stale one is CONFLICT too. Commits only apps/<app>/ as 'app <app>: publish'. Limits: 5 MiB a file, 20 MiB and 500 files a call, 1000 files and 200 MiB an app; paths are relative with no .. or dot parts; no artifact.json. Returns the version and the url.", {
         ...appCanvas, app: appName, title: z.string().min(1).max(120).optional(), icon: z.string().min(1).max(24).optional(),
         files: z.array(z.object({ path: z.string().max(200), content: z.string(), encoding: z.enum(["utf8", "base64"]).optional() }).strict()).max(500),
         remove: z.array(z.string().max(200)).max(500).optional(), mode: z.enum(["patch", "replace"]).optional(), base_version: z.string().regex(/^([0-9a-f]{40})?$/).optional(), label: z.string().min(1).max(100).regex(/^[^\r\n]+$/).optional(),
@@ -717,9 +717,9 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
         return { data: { canvas: id, app: a.app, version: r.version } };
       });
 
-      tool("delete", "Archives an app: its folder moves to apps/.archive/<app>-<UTC time> in one commit. It leaves list_apps and stops being served; git keeps everything.", { ...appCanvas, app: appName }, async (a) => {
+      tool("delete", "Archives an app: its folder moves to apps/.archive/<app>-<UTC time> in one commit. It leaves list_apps and stops being served; git keeps everything. With base_version, refused (CONFLICT) if the app changed since.", { ...appCanvas, app: appName, base_version: z.string().regex(/^([0-9a-f]{40})?$/).optional() }, async (a) => {
         const { id, root } = await appIn(a);
-        const r = await writingApp(() => deleteApp(root, { app: a.app }));
+        const r = await writingApp(() => deleteApp(root, { app: a.app, base_version: a.base_version }));
         return { data: { canvas: id, app: a.app, archived: r.archived, version: r.version } };
       });
     }

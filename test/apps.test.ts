@@ -1,10 +1,11 @@
 // Apps and publishing (#100 phase 1): the MCP tools, the isolated origin they are served from, and the race between two writers.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
+import lockfile from "proper-lockfile";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createStudioMcp } from "../src/mcp/server.ts";
 
@@ -19,7 +20,15 @@ const URL_NOTES = "http://notes--shop.apps.localhost:7420/";
 let mcp: Awaited<ReturnType<typeof createStudioMcp>>;
 let client: Client;
 type R = { isError?: boolean; structuredContent?: Record<string, any> };
-const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as R;
+const raw = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as R;
+// A publish to an app that exists must carry its live version; the tests that do not care get it filled in here (the base_version tests use raw).
+const call = async (name: string, args: Record<string, unknown>) => {
+  if (name === "publish" && !("base_version" in args)) {
+    const row = ((await raw("list_apps", {})).structuredContent?.apps ?? []).find((x: any) => x.id === args.app);
+    if (row) args = { ...args, base_version: row.version };
+  }
+  return raw(name, args);
+};
 const ok = async (name: string, args: Record<string, unknown>) => {
   const r = await call(name, args);
   expect(r.isError, JSON.stringify(r.structuredContent)).toBeFalsy();
@@ -164,9 +173,13 @@ describe("tools", () => {
     await bad("read_file", { app: "notes", path: "link.txt" }, "NOT_FOUND");
     expect((await ok("list_files", { app: "notes" })).files.map((f: any) => f.path)).not.toContain("link.txt");
     expect((await get("/link.txt")).statusCode).toBe(404);
-    await bad("publish", { app: "notes", files: [{ path: "link.txt", content: "overwritten" }] }, "INVALID_ARGUMENT");
+    await bad("publish", { app: "notes", files: [{ path: "link.txt", content: "overwritten" }] }, "CONFLICT"); // an untracked link is a dirty app
+    git("add", "-A", "--", "design/apps/notes");
+    git("commit", "-q", "-m", "link");
+    await bad("publish", { app: "notes", files: [{ path: "link.txt", content: "overwritten" }] }, "INVALID_ARGUMENT"); // a committed one is refused, never written through
     expect(readFileSync(join(outside, "secret.txt"), "utf8")).toBe("secret");
-    rmSync(join(art, "apps/notes/link.txt"));
+    git("rm", "-q", "-f", "--", "design/apps/notes/link.txt");
+    git("commit", "-q", "-m", "unlink");
   });
 
   it("keeps validate_artifact clean with an apps folder present", async () => {
@@ -313,6 +326,152 @@ describe("race", () => {
     expect(await live()).toBe(res.find((r) => r.ok)!.version);
     expect(status()).toBe("");
   }, 60_000);
+});
+
+// Review round: data-loss gaps (lock, partial writes, delete, create-vs-update, letter case, caps).
+describe("hardening", () => {
+  const hook = join(repo, ".git/hooks/pre-commit");
+  const failCommits = (on: boolean) => {
+    if (on) {
+      writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+      chmodSync(hook, 0o755);
+    } else rmSync(hook, { force: true });
+  };
+  const ver = async (app: string) => (await ok("list_apps", {})).apps.find((a: any) => a.id === app).version as string;
+  const fresh = async (app: string) => {
+    await ok("publish", { app, title: app, files: [{ path: "index.html", content: "<p>v1</p>" }, { path: "keep.txt", content: "keep" }] });
+    return ver(app);
+  };
+  const commitAll = (app: string, msg: string) => {
+    git("add", "-A", "--", `design/apps/${app}`);
+    git("commit", "-q", "-m", msg);
+  };
+
+  it("a lock held by a live process is not stolen, and the contender's failure leaves it held", async () => {
+    const v = await fresh("locked");
+    const lockPath = join(git("rev-parse", "--absolute-git-dir"), "studio-apps");
+    const release = await lockfile.lock(lockPath, { realpath: false, stale: 10_000, update: 2_000 });
+    try {
+      await bad("edit", { app: "locked", base_version: v, edits: [{ old_text: "v1", new_text: "stolen" }] }, "CONFLICT");
+      expect(readFileSync(join(art, "apps/locked/index.html"), "utf8")).toBe("<p>v1</p>");
+      expect(await lockfile.check(lockPath, { realpath: false, stale: 10_000 })).toBe(true);
+    } finally {
+      await release();
+    }
+    await ok("edit", { app: "locked", base_version: v, edits: [{ old_text: "v1", new_text: "v2" }] });
+  }, 40_000);
+
+  it("a commit that fails after the writes rolls the app back: nothing stays live or untracked", async () => {
+    const v = await fresh("roll");
+    failCommits(true);
+    try {
+      await bad("publish", { app: "roll", base_version: v, files: [{ path: "index.html", content: "<p>changed</p>" }, { path: "new/deep.txt", content: "n" }], remove: ["keep.txt"] });
+      await bad("edit", { app: "roll", base_version: v, edits: [{ old_text: "v1", new_text: "changed" }] });
+      await bad("publish", { app: "never", title: "Never", files: [{ path: "index.html", content: "x" }] });
+    } finally {
+      failCommits(false);
+    }
+    expect(status()).toBe("");
+    expect(readFileSync(join(art, "apps/roll/index.html"), "utf8")).toBe("<p>v1</p>");
+    expect(existsSync(join(art, "apps/roll/keep.txt"))).toBe(true);
+    expect(existsSync(join(art, "apps/roll/new"))).toBe(false);
+    expect(existsSync(join(art, "apps/never"))).toBe(false);
+    await ok("edit", { app: "roll", base_version: v, edits: [{ old_text: "v1", new_text: "v2" }] });
+  });
+
+  it("an app with uncommitted changes is refused, naming the paths", async () => {
+    const v = await fresh("dirty");
+    writeFileSync(join(art, "apps/dirty/stray.txt"), "someone's work");
+    const e = await bad("publish", { app: "dirty", base_version: v, files: [{ path: "a.txt", content: "a" }] }, "CONFLICT");
+    expect(e.message).toContain("apps/dirty/stray.txt");
+    await bad("edit", { app: "dirty", base_version: v, edits: [{ old_text: "v1", new_text: "x" }] }, "CONFLICT");
+    expect(readFileSync(join(art, "apps/dirty/stray.txt"), "utf8")).toBe("someone's work");
+    rmSync(join(art, "apps/dirty/stray.txt"));
+  });
+
+  it("a file where a folder is needed (or the reverse) is refused before anything is written", async () => {
+    const v = await fresh("clash");
+    await bad("publish", { app: "clash", base_version: v, files: [{ path: "new.txt", content: "n" }, { path: "keep.txt/inner.txt", content: "x" }] }, "INVALID_ARGUMENT");
+    await bad("publish", { app: "clash", base_version: v, files: [{ path: "d/a.txt", content: "a" }, { path: "d", content: "x" }] }, "INVALID_ARGUMENT");
+    expect(existsSync(join(art, "apps/clash/new.txt"))).toBe(false);
+    expect(existsSync(join(art, "apps/clash/d"))).toBe(false);
+    expect(status()).toBe("");
+  });
+
+  it("delete refuses staged work and a stale base_version before moving anything, and moves back when the commit fails", async () => {
+    const v = await fresh("del");
+    await bad("delete", { app: "del", base_version: "0".repeat(40) }, "CONFLICT");
+    expect(existsSync(join(art, "apps/del/index.html"))).toBe(true);
+    writeFileSync(join(art, "apps/del/staged.txt"), "s");
+    git("add", "--", "design/apps/del/staged.txt");
+    await bad("delete", { app: "del", base_version: v }, "CONFLICT");
+    expect(existsSync(join(art, "apps/del/index.html"))).toBe(true);
+    git("reset", "-q", "--", "design/apps/del/staged.txt");
+    rmSync(join(art, "apps/del/staged.txt"));
+    failCommits(true);
+    try {
+      await bad("delete", { app: "del", base_version: v });
+    } finally {
+      failCommits(false);
+    }
+    expect(existsSync(join(art, "apps/del/index.html"))).toBe(true);
+    expect(status()).toBe("");
+    await ok("delete", { app: "del", base_version: v });
+    expect(existsSync(join(art, "apps/del"))).toBe(false);
+  });
+
+  it("publish without base_version creates only; on an app that exists it is a CONFLICT naming the live version", async () => {
+    const v = await fresh("once");
+    const r = await raw("publish", { app: "once", files: [{ path: "x.txt", content: "x" }] });
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent?.code).toBe("CONFLICT");
+    expect(r.structuredContent?.message).toContain(v);
+    expect(existsSync(join(art, "apps/once/x.txt"))).toBe(false);
+  });
+
+  it("names that differ only by letter case are refused, and so are App.json and Artifact.JSON", async () => {
+    const v = await fresh("case");
+    await bad("publish", { app: "case", base_version: v, files: [{ path: "Img.png", content: "a" }, { path: "img.png", content: "b" }] }, "INVALID_ARGUMENT");
+    for (const path of ["Artifact.JSON", "sub/ARTIFACT.json", "App.json", "APP.JSON"]) await bad("publish", { app: "case", base_version: v, files: [{ path, content: "{}" }] }, "INVALID_ARGUMENT");
+    expect(status()).toBe("");
+  });
+
+  it("a path through a link is refused before any folder is created", async () => {
+    await fresh("vialink");
+    symlinkSync(outside, join(art, "apps/vialink/lnk"));
+    commitAll("vialink", "link dir");
+    await bad("publish", { app: "vialink", base_version: await ver("vialink"), files: [{ path: "lnk/deep/new.txt", content: "x" }] }, "INVALID_ARGUMENT");
+    expect(existsSync(join(outside, "deep"))).toBe(false);
+  });
+
+  it("read_file over the size cap says too large; an entry that does not exist is refused; edit keeps the file mode", async () => {
+    await fresh("caps");
+    writeFileSync(join(art, "apps/caps/big.bin"), Buffer.alloc(6 * 1024 * 1024, 65));
+    commitAll("caps", "big");
+    const e = await bad("read_file", { app: "caps", path: "big.bin" }, "INVALID_ARGUMENT");
+    expect(e.message).toContain("too large");
+    await bad("publish", { app: "caps", base_version: await ver("caps"), files: [{ path: "app.json", content: JSON.stringify({ title: "caps", entry: "nope.html" }) }] }, "INVALID_ARGUMENT");
+    chmodSync(join(art, "apps/caps/index.html"), 0o755);
+    commitAll("caps", "mode");
+    await ok("edit", { app: "caps", base_version: await ver("caps"), edits: [{ old_text: "v1", new_text: "v2" }] });
+    expect(statSync(join(art, "apps/caps/index.html")).mode & 0o777).toBe(0o755);
+  });
+
+  it("an app may not grow past 200 MiB", async () => {
+    await fresh("huge");
+    const chunk = "B".repeat(5 * 1024 * 1024);
+    for (let i = 0; i < 12; i++) {
+      const batch = Array.from({ length: 4 }, (_, k) => ({ path: `f${i * 4 + k}.txt`, content: chunk }));
+      const r = await raw("publish", { app: "huge", base_version: await ver("huge"), files: batch });
+      if (r.isError) {
+        expect(r.structuredContent?.code).toBe("INVALID_ARGUMENT");
+        expect(r.structuredContent?.message).toContain("200 MiB");
+        expect(i).toBeGreaterThanOrEqual(9);
+        return;
+      }
+    }
+    throw new Error("the 200 MiB cap never fired");
+  }, 180_000);
 });
 
 it("keeps the app.json network pattern the same as a frame's", () => {
