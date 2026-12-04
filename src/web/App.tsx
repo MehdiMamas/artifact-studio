@@ -211,15 +211,17 @@ export function App({ repo }: { repo?: Local }) {
     };
   }, [client, snap]);
 
-  // The page's links are read again when the page changes and when a render run ends (new snapshots hold new links).
+  // The page's links are read when the page changes and again when a render run ends (new snapshots hold new links);
+  // not only when idle, or a page that is always rendering never shows arrows.
+  const busy = progress.total > 0;
   useEffect(() => {
-    if (!client || !snap || progress.total > 0) return;
+    if (!client || !snap) return;
     let live = true;
     // All pages: every page's links, with the source frame named as the canvas names it (`page/frameId`).
     const pages = isAll ? snap.page.sections.map((x) => x.id) : [snap.page.id];
     void Promise.all(pages.map((p) => client.links(snap.artifact.id, p).then((r) => (isAll ? r.links.map((l) => ({ ...l, from: allId(p, l.from) })) : r.links), (): LinkRow[] => []))).then((r) => live && setLinks(r.flat()));
     return () => { live = false; };
-  }, [client, snap, progress.total, isAll]);
+  }, [client, snap, busy, isAll]);
 
   // A commit's frames still rendering: ask again until they are in (the render events name the working tree's frames only).
   useEffect(() => {
