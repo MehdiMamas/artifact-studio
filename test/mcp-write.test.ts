@@ -36,6 +36,8 @@ beforeAll(async () => {
   mkdirSync(outside);
   writeFileSync(join(art, "artifact.json"), `${JSON.stringify({ schemaVersion: 1, id: "shop", title: "Shop", pages: ["p1"] })}\n`);
   git("init", "-q", "-b", "main");
+  git("config", "user.name", "T"); // the server's own git calls read the repository config
+  git("config", "user.email", "t@example.invalid");
   mcp = await createStudioMcp({ dir: art, data: join(tmp, "data"), origin: () => "http://127.0.0.1:7420" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await mcp.make().connect(a);
