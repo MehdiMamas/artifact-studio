@@ -38,6 +38,9 @@ export async function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(),
           .all() as { h: string | null }[]
       ).map((r) => r.h),
     );
+    // Animation variants keep their images inside one JSON column.
+    for (const { v } of db.prepare("SELECT variants AS v FROM renders WHERE variants IS NOT NULL").all() as { v: string }[])
+      for (const x of Object.values(JSON.parse(v) as Record<string, Record<string, string>>)) for (const h of Object.values(x)) live.add(h);
     let n = 0;
     let bytes = 0;
     let i = 0;

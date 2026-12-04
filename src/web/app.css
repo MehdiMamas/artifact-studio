@@ -299,3 +299,10 @@ mark { background: var(--accent-bg); color: var(--accent); border-radius: 2px; }
 .nf .hbar { margin-top: 12px; }
 .nf.side { grid-column: 2; }
 .cmp .top { overflow-x: auto; } /* the topic chip and Topics button widen the compare toolbar: scroll it, not the page */
+
+.anim { margin: 8px 0 12px; }
+.anim-stage { position: relative; width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.anim-stage img { display: block; width: 100%; height: 100%; }
+.anim-stage iframe { border: 0; position: absolute; top: 0; left: 0; background: #fff; }
+.anim-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
+.anim-bar input[type="range"] { flex: 1; min-width: 0; }
