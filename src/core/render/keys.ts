@@ -8,6 +8,30 @@ import type { Snapshot } from "./snapshot.ts";
 
 export const ASSET_MAX = 10 * 1024 * 1024;
 
+export const CSP = "script-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
+
+export const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
+  ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".json": "application/json",
+};
+
+/** `data-anim-times="0,300,1200"`: at most 8 whole milliseconds, each 0 to 60000. Returns the list, or a message saying what is wrong. */
+export function parseAnimTimes(attr: string): number[] | string {
+  const parts = attr.split(",").map((x) => x.trim());
+  if (parts.length > 8) return `data-anim-times has ${parts.length} values; the most is 8.`;
+  const bad = parts.find((x) => !/^\d{1,5}$/.test(x) || Number(x) > 60000);
+  if (bad !== undefined) return `data-anim-times value "${bad}" is not a whole number of milliseconds from 0 to 60000.`;
+  return [...new Set(parts.map(Number))];
+}
+
+/** A render's variants as stored: key ("t=500", "motion=reduce") -> its images. */
+export type Variants = Record<string, { png: string; png1x: string; thumb: string }>;
+
+/** Variant key -> PNG hash without the "sha256:" prefix, from the renders.variants column. */
+export const variantHashes = (json: string | null | undefined): Record<string, string> | undefined =>
+  json ? Object.fromEntries(Object.entries(JSON.parse(json) as Variants).map(([k, v]) => [k, v.png.replace(/^sha256:/, "")])) : undefined;
+
 /** Bump when anything that changes pixels or snapshots changes (flags, collector, pre-compile). */
 export const ENGINE_VERSION = "2";
 

@@ -476,7 +476,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
         await sleep(300);
       }
     }
-    const frameRow = (f: CompareFrame) => ({ id: f.id, class: f.class, moved: f.moved, sizes: { a: f.a ? { w: f.a.w, h: f.a.h } : null, b: f.b ? { w: f.b.w, h: f.b.h } : null }, pixels: f.pixels ? { ratio: f.pixels.ratio } : null, regions: f.pixels?.regions ?? [] });
+    const frameRow = (f: CompareFrame) => ({ id: f.id, class: f.class, moved: f.moved, sizes: { a: f.a ? { w: f.a.w, h: f.a.h } : null, b: f.b ? { w: f.b.w, h: f.b.h } : null }, pixels: f.pixels ? { ratio: f.pixels.ratio } : null, regions: f.pixels?.regions ?? [], ...(f.variants ? { variants: Object.fromEntries(Object.entries(f.variants).map(([k, v]) => [k, v.pixels ? { ratio: v.pixels.ratio, regions: v.pixels.regions } : { onlyOn: v.a ? "base" : "head" }])) } : {}) });
 
     tool("compare_commits", "What changed on a page between two refs: every frame classed added, removed, modified, resized, moved, source-only, failed or unchanged. Waits up to 60 s, else answers status pending.", { ...where, page: at.page, base: z.string().regex(REF).default("HEAD"), head: z.string().regex(REF).default(WORKTREE), include: z.enum(["changed", "all"]).default("changed") }, async (a) => {
       const { base, head, r } = await comparison(a, 60_000);
@@ -507,7 +507,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       return {
         data: {
           sha: head.sha, base, head, frame: a.frame, status: r.status, class: f.class, before: f.a ? field("a") : null, after: f.b ? field("b") : null,
-          diff: d.body.diff ?? "", deps: (d.body.deps ?? []).map((x) => ({ path: x.path, add: x.add, del: x.del, diff: x.diff })), regions: f.pixels?.regions ?? [],
+          diff: d.body.diff ?? "", deps: (d.body.deps ?? []).map((x) => ({ path: x.path, add: x.add, del: x.del, diff: x.diff })), regions: f.pixels?.regions ?? [], ...(f.variants ? { variants: f.variants } : {}),
           d009: { added: d009[1]!.filter((m) => !d009[0]!.includes(m)), removed: d009[0]!.filter((m) => !d009[1]!.includes(m)) },
           images: images.length === 2 ? ["A", "B"] : rows[0] && images.length ? ["A"] : images.length ? ["B"] : [],
         },

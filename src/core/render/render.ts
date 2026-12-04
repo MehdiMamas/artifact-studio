@@ -18,25 +18,18 @@ import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
-import { ASSET_MAX, blobSha, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
-import type { Dep, ReqStatus } from "./keys.ts";
-export { ASSET_MAX, blobSha, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
+import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, parseAnimTimes, readDep, renderKey, sha256, TYPES } from "./keys.ts";
+import type { Dep, ReqStatus, Variants } from "./keys.ts";
+export { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
 export type { Dep } from "./keys.ts";
 
 export const ORIGIN = "http://frame.invalid";
-export const CSP = "script-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
 const SETTLE_MS = 10_000;
 const HARD_KILL_MS = 30_000;
 const ASSETS_MAX = 200;
 const RESTART_EVERY = 200;
 const SELF_CHECK_EVERY = 50;
 export const CHROMIUM_ARGS = ["--font-render-hinting=none", "--disable-lcd-text", "--disable-gpu", "--hide-scrollbars", "--force-color-profile=srgb"];
-
-const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
-  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
-  ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".json": "application/json",
-};
 
 export interface FrameJob {
   root: string;
@@ -59,6 +52,8 @@ export interface RenderResult {
   png1x?: string;
   thumb?: string;
   snapshot?: string;
+  /** Animated frames only (`data-anim-times`): "t=<ms>" per declared time and "motion=reduce", each with its images. */
+  variants?: Variants;
   width: number;
   height: number;
   diagnostics: Diagnostic[];
@@ -73,6 +68,8 @@ export interface Rendered {
   result: RenderResult;
   png?: Buffer;
   snap?: Snapshot;
+  /** Variant key -> PNG; the first declared time is also the main `png`. */
+  variants?: Record<string, Buffer>;
   /** Source blob and what the render read, for the render cache. */
   srcBlob?: string;
   deps?: Dep[];
@@ -247,7 +244,13 @@ export class Renderer {
       await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, deps, nav));
       const page = await ctx.newPage();
       await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
-      const png = await page.screenshot({ clip: { x: 0, y: 0, width: frame.w, height: frame.h }, animations: "disabled", caret: "hide", type: "png" });
+      const shot = (animations: "disabled" | "allow") => page.screenshot({ clip: { x: 0, y: 0, width: frame.w, height: frame.h }, animations, caret: "hide", type: "png" });
+      const anim = await this.animTimes(page);
+      const extra: Diagnostic[] = typeof anim === "string" ? [diag("D017", frame.id, `${anim} The frame is rendered without animation.`, undefined, srcRel)] : [];
+      const times = typeof anim === "string" ? [] : anim;
+      const variants: Record<string, Buffer> = {};
+      let png = await shot("disabled");
+      if (times.length) variants["motion=reduce"] = png; // the context asks for reduced motion, so @media (prefers-reduced-motion) rules apply
       const raw = (await page.evaluate(COLLECT)) as Omit<Snapshot, "v" | "frame" | "requests" | "links"> & { frame: { scrollW: number; scrollH: number } };
       const nodes = raw.nodes.map((n) => this.withSource(n, raw.nodes, srcRel, prep));
       const snap: Snapshot = {
@@ -260,14 +263,25 @@ export class Renderer {
         fonts: raw.fonts,
         truncated: raw.truncated,
       };
+      if (times.length) {
+        // Page JavaScript is off, so the seek runs in Playwright's own world and the page's timers never move it.
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        for (const t of times) {
+          await page.evaluate(`(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${t}; } })()`);
+          variants[`t=${t}`] = await shot("allow");
+        }
+        png = variants[`t=${times[0]}`]!; // the first time is the main image
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      }
       const platformFonts = await this.platformFonts(ctx, page, nodes);
       const stats = await sharp(png, { limitInputPixels: false }).stats();
       const blank = stats.channels.every((c) => c.min === c.max);
-      const diagnostics = diagnose({ frameId: frame.id, snapshot: snap, blank, platformFonts });
+      const diagnostics = [...diagnose({ frameId: frame.id, snapshot: snap, blank, platformFonts }), ...extra];
       const srcBlob = blobSha(srcBytes);
       return {
         png,
         snap,
+        ...(times.length ? { variants } : {}),
         srcBlob,
         deps,
         result: {
@@ -278,6 +292,12 @@ export class Renderer {
     } finally {
       await ctx.close().catch(() => {});
     }
+  }
+
+  /** The frame root's `data-anim-times` (on <html> or <body>): the times to snapshot, [] when absent, or a message when invalid. */
+  private async animTimes(page: PwPage): Promise<number[] | string> {
+    const attr = (await page.evaluate(`document.documentElement.getAttribute("data-anim-times") ?? document.body?.getAttribute("data-anim-times") ?? null`)) as string | null;
+    return attr === null ? [] : parseAnimTimes(attr);
   }
 
   private async settle(page: PwPage, url: string) {
@@ -396,6 +416,15 @@ export class Renderer {
     res.png1x = `sha256:${sha256(png1x)}`;
     res.thumb = `sha256:${sha256(thumb)}`;
     res.snapshot = `sha256:${sha256(snap)}`;
+    if (r.variants) {
+      res.variants = {};
+      for (const [k, buf] of Object.entries(r.variants)) {
+        const small = (w: number) => sharp(buf, { limitInputPixels: false }).resize({ width: w }).png().toBuffer();
+        const [v1, vt] = buf === r.png ? [png1x, thumb] : await Promise.all([small(res.width), small(256)]);
+        res.variants[k] = { png: `sha256:${sha256(buf)}`, png1x: `sha256:${sha256(v1)}`, thumb: `sha256:${sha256(vt)}` };
+        if (cs) for (const b of [buf, v1, vt]) cs.put(b);
+      }
+    }
     if (cs) for (const b of [r.png, png1x, thumb, snap]) cs.put(b);
     // `studio render --out` keeps readable page/frame names for people; the server reads the content store.
     if (this.opts.outDir) {
