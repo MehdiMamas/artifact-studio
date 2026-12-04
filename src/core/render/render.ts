@@ -57,6 +57,9 @@ export interface RenderResult {
   engine: string;
   png?: string;
   png1x?: string;
+  /** Half and quarter of the 1x width; the quarter only for frames wider than 1600 px (below that the 256 px thumb is as small). */
+  png05x?: string;
+  png025x?: string;
   thumb?: string;
   snapshot?: string;
   /** Frames with `data-anim-times` or `data-states`: "t=<ms>" per time, "motion=reduce", "state=<spec>" per state, each with its images. */
@@ -534,6 +537,10 @@ export class Renderer {
     const png1x = await sharp(r.png, { limitInputPixels: false }).resize({ width: res.width }).png().toBuffer();
     const thumb = await sharp(r.png, { limitInputPixels: false }).resize({ width: 256 }).png().toBuffer();
     const snap = gzipSync(JSON.stringify(r.snap), { level: 9 });
+    const half = await sharp(r.png, { limitInputPixels: false }).resize({ width: Math.round(res.width / 2) }).png().toBuffer();
+    const quarter = res.width > 1600 ? await sharp(r.png, { limitInputPixels: false }).resize({ width: Math.round(res.width / 4) }).png().toBuffer() : undefined;
+    res.png05x = `sha256:${sha256(half)}`;
+    if (quarter) res.png025x = `sha256:${sha256(quarter)}`;
     res.png1x = `sha256:${sha256(png1x)}`;
     res.thumb = `sha256:${sha256(thumb)}`;
     res.snapshot = `sha256:${sha256(snap)}`;
@@ -546,7 +553,7 @@ export class Renderer {
         if (cs) for (const b of [buf, v1, vt]) cs.put(b);
       }
     }
-    if (cs) for (const b of [r.png, png1x, thumb, snap]) cs.put(b);
+    if (cs) for (const b of [r.png, png1x, half, thumb, snap, ...(quarter ? [quarter] : [])]) cs.put(b);
     // `studio render --out` keeps readable page/frame names for people; the server reads the content store.
     if (this.opts.outDir) {
       const dir = join(this.opts.outDir, res.artifact ?? "", res.page);

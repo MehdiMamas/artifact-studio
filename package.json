@@ -47,6 +47,7 @@
     "e9": "node scripts/e9.ts",
     "e10": "node scripts/e10.ts",
     "e11": "node scripts/e11.ts",
+    "e12": "node scripts/e12.ts",
     "perf": "node scripts/perf.ts",
     "perf:smoke": "node scripts/perf.ts --smoke --rows 1,2,3,4,5,9,11",
     "screens": "node scripts/screens.ts",

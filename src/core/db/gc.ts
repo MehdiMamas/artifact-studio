@@ -1,5 +1,7 @@
 // `studio gc` (weekly): drops renders no kept frame uses (with their search text and comparisons), store files nothing points at, and job and webhook rows over 7 days old.
 // Under disk pressure (`used` given and at 90% or more) it also drops renders nobody opened for 30 days; opening such a frame renders it again.
+import { existsSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { ContentStore } from "../store/store.ts";
 import { tx } from "./db.ts";
@@ -34,7 +36,7 @@ export async function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(),
     const live = new Set(
       (
         db
-          .prepare("SELECT png AS h FROM renders UNION SELECT png1x FROM renders UNION SELECT thumb FROM renders UNION SELECT snapshot FROM renders UNION SELECT png FROM review_frames")
+          .prepare("SELECT png AS h FROM renders UNION SELECT png1x FROM renders UNION SELECT png05x FROM renders UNION SELECT png025x FROM renders UNION SELECT thumb FROM renders UNION SELECT snapshot FROM renders UNION SELECT png FROM review_frames")
           .all() as { h: string | null }[]
       ).map((r) => r.h),
     );
@@ -59,5 +61,8 @@ export async function gc(db: DatabaseSync, cs: ContentStore, nowMs = Date.now(),
   renders += orphans();
   const jobs = prune(db, t); // every database step before the first yield: the server may close the database while the store is walked
   const r = await files();
+  // Resized copies made for ?w= (kept beside the store, named by image and width): a week unused and they go.
+  const sized = join(cs.dir, "sized");
+  if (existsSync(sized)) for (const n of readdirSync(sized)) if (nowMs - statSync(join(sized, n)).mtimeMs > 7 * 24 * 3600_000) unlinkSync(join(sized, n));
   return { renders, files: r.n, bytes: r.bytes, jobs };
 }

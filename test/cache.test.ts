@@ -94,7 +94,7 @@ describe("render cache", () => {
     db.prepare("DELETE FROM snapshot_frames").run();
     const after = await gc(db, cs);
     expect(after.renders).toBe(1);
-    expect(after.files).toBe(4); // png, png1x, thumb, snapshot
+    expect(after.files).toBe(5); // png, png1x, png05x, thumb, snapshot
     expect(cs.has(res.png!)).toBe(false);
     expect(db.prepare("SELECT COUNT(*) AS n FROM frame_text").get()).toEqual({ n: 0 });
     db.close();

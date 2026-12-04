@@ -94,8 +94,8 @@ export const mergeRenders = <R extends { status: string }>(now: Map<string, R>, 
 
 export const getLocal = () => json<Local>("/api/local");
 
-/** The three stored sizes; the browser caches each for a year because the hash names the content. */
-export const imgUrl = (repoId: number, hash: string, size: "thumb" | "1x" | "2x") => `/img/${repoId}/${hash}?size=${size}`;
+/** The stored sizes; the browser caches each for a year because the hash names the content. */
+export const imgUrl = (repoId: number, hash: string, size: "thumb" | "0.25x" | "0.5x" | "1x" | "2x") => `/img/${repoId}/${hash}?size=${size}`;
 /** Widths the server resizes to, 8% apart: the browser then shrinks an image by at most 8%, where its own filter goes soft. */
 export const bucket = (px: number) => Math.round(256 * 1.08 ** Math.ceil(Math.log(Math.max(px, 16) / 256) / Math.log(1.08)));
 /** The 2x PNG resized with Lanczos to `w` pixels wide; the 2x itself once that is as wide. */

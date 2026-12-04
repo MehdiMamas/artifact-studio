@@ -3,7 +3,7 @@
 import { availableParallelism } from "node:os";
 import { EventEmitter } from "node:events";
 import { monitorEventLoopDelay } from "node:perf_hooks";
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import { createHmac, randomBytes } from "node:crypto";
@@ -85,7 +85,26 @@ export interface ServeOptions {
 export const REPO_ID = 1;
 export const TREE = "WORKTREE";
 export const LOCAL_RENDERS = Math.max(2, Math.floor(availableParallelism() / 2));
-const SIZES = { thumb: "thumb", "1x": "png1x", "2x": "png" } as const;
+const SIZES = { thumb: "thumb", "0.25x": "png025x", "0.5x": "png05x", "1x": "png1x", "2x": "png" } as const;
+/** A counting semaphore: `acquire` waits while `n` holders are in. */
+class Slots {
+  private free: number;
+  private waiting: (() => void)[] = [];
+  constructor(n: number) {
+    this.free = n;
+  }
+  async acquire() {
+    if (this.free > 0) this.free--;
+    else await new Promise<void>((r) => this.waiting.push(r)); // the slot passes straight to the waiter
+  }
+  release() {
+    const next = this.waiting.shift();
+    if (next) next();
+    else this.free++;
+  }
+}
+/** Stored levels smallest to largest: a render made before a level existed has it NULL, and the next larger one answers. */
+const LEVELS = ["thumb", "png025x", "png05x", "png1x", "png"] as const;
 const strip = (h: string | null | undefined) => h?.replace(/^sha256:/, "");
 const kindOf = (src: string) => src.slice(src.lastIndexOf(".") + 1);
 const str = (maxLength = 200) => ({ type: "string", maxLength });
@@ -729,6 +748,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
 
   // Resized copies of the 2x PNG, made on request and kept in memory; the browser keeps each for a year anyway.
   const sized = new Map<string, Buffer>();
+  const sizedDir = join(cs.dir, "sized"); // the same copies on disk, so a restart or a memory eviction does not resize again (gc drops them after a week)
+  const resizeSlot = new Slots(2);
   let sizedBytes = 0;
   app.get<{ Params: { repoId: string; hash: string }; Querystring: { size?: keyof typeof SIZES; w?: number } }>(
     "/img/:repoId/:hash",
@@ -741,12 +762,18 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     async (req, reply) => {
       const w = req.query.w;
       const col = SIZES[w ? "2x" : req.query.size ?? "2x"];
-      let row = db.prepare(`SELECT ${col} AS h FROM renders WHERE repoId = ? AND png = ? LIMIT 1`).get(Number(req.params.repoId), `sha256:${req.params.hash}`) as { h: string | null } | undefined;
+      const at = LEVELS.indexOf(col);
+      const pick = (r: Partial<Record<(typeof LEVELS)[number], string | null>>) => {
+        const c = LEVELS.slice(at).find((l) => r[l] && cs.has(r[l]!));
+        return { h: c ? r[c]! : null };
+      };
+      const found = db.prepare("SELECT thumb, png025x, png05x, png1x, png FROM renders WHERE repoId = ? AND png = ? LIMIT 1").get(Number(req.params.repoId), `sha256:${req.params.hash}`) as Parameters<typeof pick>[0] | undefined;
+      let row: { h: string | null } | undefined = found && pick(found);
       if (!row) {
-        // An animation variant's image: it lives in the variants JSON of its render.
+        // An animation variant's image: it lives in the variants JSON of its render (1x and thumb only; the levels in between fall back to the 1x).
         const vs = db.prepare("SELECT variants AS v FROM renders WHERE repoId = ? AND variants LIKE ? LIMIT 1").get(Number(req.params.repoId), `%"sha256:${req.params.hash}"%`) as { v: string } | undefined;
         const e = vs && Object.values(JSON.parse(vs.v) as Variants).find((x) => x.png === `sha256:${req.params.hash}`);
-        if (e) row = { h: e[col === "png" ? "png" : col === "png1x" ? "png1x" : "thumb"] };
+        if (e) row = pick(e);
       }
       if (!row?.h || !cs.has(row.h)) return sendError(reply, "FRAME_NOT_FOUND", "This image is not rendered.");
       // "Last opened" for gc: at most once an hour per image, so a busy canvas does not write on every request.
@@ -764,11 +791,24 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
         hit = sized.get(key);
         if (hit) sized.delete(key); // re-inserted below: the Map's order is the LRU order
         else {
-          const { default: sharp } = await import("sharp"); // loaded on the first resize, not at startup (#74)
-          const img = sharp(cs.path(row.h), { limitInputPixels: false });
-          // Asked wider than the 2x: the 2x as it is.
-          if (w < ((await img.metadata()).width ?? 0)) {
-            hit = await img.resize({ width: w, kernel: "lanczos3" }).png().toBuffer();
+          const file = join(sizedDir, `${row.h.slice(7)}-${w}.png`);
+          if (existsSync(file)) hit = readFileSync(file);
+          else {
+            const { default: sharp } = await import("sharp"); // loaded on the first resize, not at startup (#74)
+            const img = sharp(cs.path(row.h), { limitInputPixels: false });
+            // Asked wider than the 2x: the 2x as it is.
+            if (w < ((await img.metadata()).width ?? 0)) {
+              await resizeSlot.acquire(); // at most 2 resizes at once, so plain image reads never wait behind them on the thread pool
+              try {
+                hit = await img.resize({ width: w, kernel: "lanczos3" }).png().toBuffer();
+              } finally {
+                resizeSlot.release();
+              }
+              mkdirSync(sizedDir, { recursive: true });
+              writeFileSync(file, hit);
+            }
+          }
+          if (hit) {
             sizedBytes += hit.length;
             for (const [k, b] of sized) {
               if (sizedBytes <= 128 * 2 ** 20) break;
