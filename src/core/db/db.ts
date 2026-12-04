@@ -69,7 +69,7 @@ const real = (p: string) => {
 /** A consistent copy of a running database at `to`. It is written under a temporary name and renamed, so a failed copy keeps the old backup. */
 export function backup(db: DatabaseSync, to: string): void {
   const live = (db.prepare("PRAGMA database_list").all() as { name: string; file: string }[]).find((d) => d.name === "main")?.file;
-  if (live && resolve(live) === real(to)) throw new Error("backup target is the live database");
+  if (live && real(live) === real(to)) throw new Error("backup target is the live database");
   const tmp = `${to}.tmp-${process.pid}`;
   rmSync(tmp, { force: true });
   try {

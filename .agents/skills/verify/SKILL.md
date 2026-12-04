@@ -9,6 +9,8 @@ Studio validates and renders versioned design artifacts kept in a git repo, serv
 
 Shape follows [poteto/verification-skill-example](https://github.com/poteto/verification-skill-example): this file says how to launch, drive and prove; one file per feature area in [features/](features/README.md) says what exists, how a user reaches it, how to test it and what usually breaks.
 
+The commands here are bash (macOS, Linux, Git Bash on Windows).
+
 ## Setup (once)
 
 Needs Node 24+, git, a Java runtime (PlantUML frames) and Playwright's Chromium.
@@ -51,7 +53,7 @@ Viewer URLs (query string, no router): `/?artifact=<id>&page=<id>`, `&commit=<sh
 ```bash
 node dist/cli/index.js validate <path> [--json] [--render] [--base <rev>]   # exit 0 ok, 1 errors
 node dist/cli/index.js render <path> --out <dir> [--json]                   # PNG per frame
-node dist/cli/index.js export <path> --page <id> --format pdf|zip|pptx --out <file>
+node dist/cli/index.js export test/fixtures/valid --page v1 --format zip --out $OUT/p.zip   # formats: pdf|zip|pptx; not the build-repo fixture (V012)
 node dist/cli/index.js gc --data <dir>
 ```
 
