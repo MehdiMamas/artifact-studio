@@ -133,10 +133,14 @@ export class GithubClient {
     }
     return (await this.ok<{ id: number }>(r)).id === repoId;
   }
-  /** May this user write comments and reviews here (triage, write, maintain or admin; a read-only collaborator may not)? GitHub reports the user's own role in `permissions`. */
-  async canComment(token: string, fullName: string): Promise<boolean> {
-    const r = await this.call(`/repos/${fullName}`, { token });
-    if (r.status === 404 || r.status === 403) return false;
-    return canComment((await this.ok<{ permissions?: Parameters<typeof canComment>[0] }>(r)).permissions);
+  /**
+   * May this user write comments and reviews here (triage and up)? Asked with the installation token (Metadata: read is enough for this endpoint, per GitHub's
+   * "Permissions required for GitHub Apps"), because a user-to-server token may only carry what the App itself may do. Throws when GitHub cannot say.
+   */
+  async canComment(installToken: string, fullName: string, login: string): Promise<boolean> {
+    const r = await this.call(`/repos/${fullName}/collaborators/${encodeURIComponent(login)}/permission`, { token: installToken });
+    if (r.status === 404) return false;
+    const b = await this.ok<{ user?: { permissions?: Parameters<typeof canComment>[0] } }>(r);
+    return canComment(b.user?.permissions);
   }
 }

@@ -2,9 +2,9 @@
 // a push watcher sends new commits and their tags to GitHub, and says "queued" (no network, retried) or "rejected" (GitHub refused, never retried).
 import { existsSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { accept, invite, LOGIN, pending, people, REPO, remove, ROLES } from "../core/git/people.ts";
+import { accept, invite, joinFolder, LOGIN, pending, people, REPO, remove, ROLES } from "../core/git/people.ts";
 import type { Role } from "../core/git/people.ts";
-import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, keepReason, listCanvases, localReason, nameOk, fetchCanvas, originOf, push, repoOfUrl, run, syncCanvas, unpushed, whoami } from "../core/git/repo.ts";
+import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, folderOk, keepReason, listCanvases, localReason, nameOk, fetchCanvas, originOf, push, repoOfUrl, run, syncCanvas, unpushed, whoami } from "../core/git/repo.ts";
 import type { CanvasRepo, Check, PushState, Run, SyncResult } from "../core/git/repo.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, stop } from "./compare.ts";
@@ -65,8 +65,7 @@ const LIST_TTL = 60_000;
 const RETRY = 30_000;
 const FETCH = 120_000;
 
-/** A folder name that stays inside the hub: never "..", never a leading dash. */
-export const folderOk = (f: string) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f) && !f.includes("..");
+export { folderOk };
 
 /** `active` is false for a folder that is not a hub (one repository served alone): nothing is pushed for it. */
 export function registerCanvases(c: Ctx, r: Run = run, active = true, data: string): Canvases {
@@ -411,35 +410,45 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
   );
 
   // ---- people (#85): collaborators and invitations of a canvas repository, through the person's own gh login ----
-  const gone = (e: Error): never => {
+  /** Maps a gh failure to an error the person can act on. `needsAdmin` is true only where GitHub's 403 means that (invite and remove). */
+  const gone = (needsAdmin = false) => (e: Error): never => {
     const m = e.message;
-    if (/personal repository|not a collaborator|not a GitHub login|not a canvas repository|role is one of/.test(m)) throw stop("INVALID_ARGUMENT", m.split("\n")[0]!);
-    if (/HTTP 40[13]|Must have admin|Resource not accessible/i.test(m)) throw stop("FORBIDDEN", "GitHub says you need admin rights on this repository.");
+    if (/personal repository|not a collaborator|not a GitHub login|not a canvas repository|role is one of|cannot be a folder|already exists/.test(m)) throw stop("INVALID_ARGUMENT", m.split("\n")[0]!);
+    if (/would lower it/.test(m)) throw stop("CONFLICT", m);
+    if (/HTTP 422/.test(m)) throw stop("INVALID_ARGUMENT", "GitHub refused: that person is the owner, or already has a pending invitation.");
+    if (/HTTP 40[13]|Must have admin|Resource not accessible/i.test(m)) throw stop("FORBIDDEN", needsAdmin ? "GitHub says you need admin rights on this repository." : "GitHub refused this request.");
     if (/HTTP 404/i.test(m)) throw stop("NOT_FOUND", "GitHub does not know that repository or person.");
     throw stop(classify(m) === "offline" ? "GITHUB_UNAVAILABLE" : "INTERNAL", classify(m) === "offline" ? "No network." : "GitHub did not answer.");
   };
   const repoProp = { type: "string", pattern: REPO.source } as const;
   const loginProp = { type: "string", pattern: LOGIN.source } as const;
-  app.get<{ Querystring: { repo: string } }>("/api/people", { schema: { querystring: { type: "object", required: ["repo"], properties: { repo: repoProp } } } }, guard(async (req) => ({ people: await people(req.query.repo, r).catch(gone) })));
-  app.post<{ Body: { repo: string; login: string; role: Role } }>(
+  app.get<{ Querystring: { repo: string } }>("/api/people", { schema: { querystring: { type: "object", required: ["repo"], properties: { repo: repoProp } } } }, guard(async (req) => (await people(req.query.repo, r).catch(gone()))));
+  app.post<{ Body: { repo: string; login: string; role?: Role; force?: boolean } }>(
     "/api/people",
-    { schema: { body: { type: "object", required: ["repo", "login", "role"], additionalProperties: false, properties: { repo: repoProp, login: loginProp, role: { enum: [...ROLES] } } } } },
-    guard(async (req) => invite(req.body.repo, req.body.login, req.body.role, r).catch(gone)),
+    { schema: { body: { type: "object", required: ["repo", "login"], additionalProperties: false, properties: { repo: repoProp, login: loginProp, role: { enum: [...ROLES] }, force: { type: "boolean" } } } } },
+    guard(async (req) => invite(req.body.repo, req.body.login, req.body.role, r, req.body.force).catch(gone(true))),
   );
   app.post<{ Body: { repo: string; login: string } }>(
     "/api/people/remove",
     { schema: { body: { type: "object", required: ["repo", "login"], additionalProperties: false, properties: { repo: repoProp, login: loginProp } } } },
     guard(async (req) => {
-      await remove(req.body.repo, req.body.login, r).catch(gone);
+      await remove(req.body.repo, req.body.login, r).catch(gone(true));
       return { ok: true };
     }),
   );
-  app.get("/api/invitations", guard(async () => ({ invitations: await pending(r).catch(gone) })));
+  app.get("/api/invitations", guard(async () => ({ invitations: await pending(r).catch(gone()) })));
   app.post<{ Body: { repo: string } }>(
     "/api/invitations/accept",
     { schema: { body: { type: "object", required: ["repo"], additionalProperties: false, properties: { repo: repoProp } } } },
     guard(async (req) => {
-      await accept(req.body.repo, r).catch(gone);
+      // The folder is checked before the invitation is accepted, so a name clash leaves nothing half done.
+      const repos = await list(true).catch(() => { throw stop("GITHUB_UNAVAILABLE", "Accepting an invitation needs the network."); });
+      try {
+        joinFolder(hub, req.body.repo, repos, await who());
+      } catch (e) {
+        throw gone()(e as Error);
+      }
+      await accept(req.body.repo, r).catch(gone());
       cache = undefined; // the accepted canvas is in the list now; the viewer then opens (clones) it like any other
       return { ok: true };
     }),

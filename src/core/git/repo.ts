@@ -131,6 +131,9 @@ export async function listCanvases(me: string, r: Run = run): Promise<CanvasRepo
   return out.sort((a, b) => b.pushedAt.localeCompare(a.pushedAt));
 }
 
+/** A folder name that stays inside the hub: never "..", never a leading dash. */
+export const folderOk = (f: string) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f) && !f.includes("..");
+
 /** The folder a canvas gets in the hub: its name, or <owner>-<name> when another owner already uses the name. */
 export function folderFor(c: Pick<CanvasRepo, "owner" | "name">, all: Pick<CanvasRepo, "owner" | "name">[], me: string): string {
   const clash = all.some((o) => o.name === c.name && o.owner !== c.owner);

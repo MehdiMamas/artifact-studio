@@ -91,6 +91,8 @@ export interface ServerStudio {
   gh: GithubClient;
   /** Fetch-poll and purge pass, run by a timer in production. */
   tick: () => number;
+  /** The 60 s cache of commenter checks (cleared by tests). */
+  roles: Map<string, { ok: boolean; until: number }>;
   /** Agent-token check for the hosted MCP endpoint: the token's repos the creating user can still read, or undefined. */
   agent: (authorization: string | undefined) => Promise<{ userId: number; repoIds: number[] } | undefined>;
   close: () => Promise<void>;
@@ -367,12 +369,27 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   const tokenOf = (r: RepoRow) => () => (r.installationId === null ? Promise.reject(new Error("repository has no installation")) : gh.installationToken(r.installationId));
   /** Runs fn with the repo's viewer; undefined when the repo is not ready or has no tree on its default branch yet. */
   const viewerOf = <T>(r: RepoRow, fn: (studio: Studio) => Promise<T>) => (r.state === "ready" && r.installationId !== null ? view.use(r, tokenOf(r), fn) : Promise.resolve(undefined));
+  /** The commenter check, cached 60 s per repo and user. When GitHub cannot say, it lets the write through (today's behaviour) and logs it: a check that fails must never lock everyone out. */
+  const roles = new Map<string, { ok: boolean; until: number }>();
+  const mayComment = async (r: RepoRow, login: string): Promise<boolean> => {
+    const key = `${r.id}:${login.toLowerCase()}`;
+    const hit = roles.get(key);
+    if (hit && hit.until > Date.now()) return hit.ok;
+    try {
+      const ok = r.installationId === null ? true : await gh.canComment(await gh.installationToken(r.installationId), `${r.owner}/${r.name}`, login);
+      if (roles.size > 5000) roles.clear();
+      roles.set(key, { ok, until: Date.now() + 60_000 });
+      return ok;
+    } catch (e) {
+      log({ level: "warn", message: "role check failed, letting the write through", repoId: r.id, error: redact(String(e)).slice(0, 200) });
+      return true;
+    }
+  };
   const forward = (req: Req, reply: FastifyReply) =>
     withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo, true), async (s, r) => {
       // Reading needs read access (checked above); a comment, review or render needs the commenter role (GitHub triage) or more.
       if (req.method !== "GET") {
-        const token = await userToken(s.user);
-        if (!token || !(await gh.canComment(token, `${r.owner}/${r.name}`))) return err(reply, "FORBIDDEN", "Your role on this project is viewer: you can read it but not comment. Ask the owner for the commenter role.");
+        if (!(await mayComment(r, s.user.login))) return err(reply, "FORBIDDEN", "Your role on this project is viewer: you can read it but not comment. Ask the owner for the commenter role.");
       }
       const hasBody = req.method !== "GET" && req.body !== undefined;
       // A resolved comment records where the work is now: the default branch of the mirror (the repository Studio has no git of its own).
@@ -616,6 +633,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
     db,
     gh,
     tick,
+    roles,
     agent,
     close: async () => {
       clearInterval(timer);

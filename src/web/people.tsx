@@ -1,21 +1,22 @@
 // People and invitations (#85): who may see or change a canvas, as GitHub collaborators; and the invitations waiting for you.
 import { useCallback, useEffect, useState } from "react";
-import type { Invitation, Person, Role } from "../core/git/people.ts";
+import type { Invitation, PeopleList, Role } from "../core/git/people.ts";
 import { json } from "./api.ts";
 
 const post = <T,>(url: string, body: unknown) => json<T>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const ROLE_HELP: Record<Role, string> = { viewer: "viewer: reads", commenter: "commenter: reads and comments", editor: "editor: reads, comments and pushes changes" };
 
 export function People({ repo, onClose }: { repo: string; onClose: () => void }) {
-  const [list, setList] = useState<Person[]>();
+  const [data, setData] = useState<PeopleList>();
+  const list = data?.people;
   const [login, setLogin] = useState("");
-  const [role, setRole] = useState<Role>("commenter");
+  const [role, setRole] = useState<Role | undefined>();
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
-      setList((await json<{ people: Person[] }>(`/api/people?${new URLSearchParams({ repo })}`)).people);
+      setData(await json<PeopleList>(`/api/people?${new URLSearchParams({ repo })}`));
       setErr("");
     } catch (e) {
       setErr((e as Error).message);
@@ -35,11 +36,22 @@ export function People({ repo, onClose }: { repo: string; onClose: () => void })
     }
     setBusy(false);
   };
+  const chosen = role ?? data?.defaultRole ?? "commenter";
+  // Lowering someone's role needs a yes: the server answers 409 and the person confirms.
+  const invite = async (force: boolean): Promise<unknown> => {
+    try {
+      return await post("/api/people", { repo, login: login.trim(), role: chosen, force });
+    } catch (e) {
+      if ((e as { status?: number }).status === 409 && !force && window.confirm((e as Error).message)) return invite(true);
+      throw e;
+    }
+  };
   return (
     <section aria-label={`People on ${repo}`}>
       <h2>People on {repo}</h2>
       {err && <p className="err" role="alert">{err}</p>}
       {note && <p className="muted" role="status">{note}</p>}
+      {data?.invitesNote && <p className="muted" role="status">{data.invitesNote}</p>}
       <ul className="list">
         {list?.map((p) => (
           <li key={p.login + p.pending}>
@@ -49,9 +61,9 @@ export function People({ repo, onClose }: { repo: string; onClose: () => void })
         ))}
         {list?.length === 0 && <li className="muted">Only you.</li>}
       </ul>
-      <form onSubmit={(e) => { e.preventDefault(); void act(async () => { await post("/api/people", { repo, login: login.trim(), role }); setLogin(""); }, `GitHub sent an invitation to ${login.trim()}.`); }}>
+      <form onSubmit={(e) => { e.preventDefault(); void act(async () => { await invite(false); setLogin(""); }, `GitHub sent an invitation to ${login.trim()}.`); }}>
         <input aria-label="GitHub login" placeholder="GitHub login" value={login} onChange={(e) => setLogin(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9-]*" maxLength={39} required />{" "}
-        <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+        <select aria-label="Role" value={chosen} onChange={(e) => setRole(e.target.value as Role)}>
           {(Object.keys(ROLE_HELP) as Role[]).map((r) => <option key={r} value={r}>{ROLE_HELP[r]}</option>)}
         </select>{" "}
         <button type="submit" disabled={busy}>Invite</button> <button type="button" onClick={onClose}>Close</button>
