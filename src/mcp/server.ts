@@ -18,6 +18,7 @@ import { blobSha } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import { buildApp } from "../server/app.ts";
+import { commitVersion, createFrame, FILE, SLUG, updateFrame, WriteError } from "./write.ts";
 import type { Studio } from "../server/app.ts";
 import type { ErrorCode } from "../server/errors.ts";
 import type { CommitsResponse, CompareFrame, CompareResponse, SnapshotResponse, SourceDiffResponse, TopicsResponse } from "../server/types.ts";
@@ -542,6 +543,53 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const q = new URLSearchParams({ ...(a.page ? { page: a.page } : {}), ...(a.comment ? { comment: a.comment } : {}) }).toString();
       if (q) url += `?${q}`;
       return { data: { sha: s.sha, url } };
+    });
+
+    // --- Write tools (#86): an agent builds a canvas through these; all paths stay inside the artifact folder (write.ts). ---
+    const writing = async <T>(f: () => T | Promise<T>): Promise<T> => {
+      try {
+        return await f();
+      } catch (e) {
+        throw e instanceof WriteError ? new ToolError(e.code, e.message, e.hint) : e;
+      }
+    };
+    const slug = z.string().regex(SLUG);
+    const fields = { title: z.string().min(1).max(120).optional(), x: z.number().int().min(-1000000).max(1000000).optional(), y: z.number().int().min(-1000000).max(1000000).optional(), w: z.number().int().min(16).max(8192).optional(), h: z.number().int().min(16).max(8192).optional(), section: slug.optional(), state: z.string().min(1).max(40).optional(), note: z.string().max(500).optional() };
+    const source = z.string().max(MAX_SOURCE).describe("The frame's file text (HTML, Markdown, SVG or PlantUML), at most 2 MB.");
+
+    tool("create_frame", "Writes a new frame file under pages/<page>/frames/ and its row in page.json (a new page is added to the manifest), then validates; the findings come back. Does not commit.", { ...where, page: slug, id: slug, source, file: z.string().regex(FILE).optional().describe("File name; default <id>.html."), ...fields }, async (a) => {
+      const id = artifactId(a, await studio.replan(a.artifact));
+      const { project: _p, artifact: _a, ...rest } = a;
+      const r = await writing(() => createFrame(rootOf(id), rest));
+      await studio.replan(id);
+      return { data: { artifact: id, ...r } };
+    });
+
+    tool("update_frame", "Replaces a frame's source and/or changes its row (title, position, size, section, state, note), then validates. Does not commit.", { ...where, page: slug, frame: slug, source: source.optional(), ...fields }, async (a) => {
+      const id = artifactId(a, await studio.replan(a.artifact));
+      const { project: _p, artifact: _a, ...rest } = a;
+      const r = await writing(() => updateFrame(rootOf(id), rest));
+      await studio.replan(id);
+      return { data: { artifact: id, ...r } };
+    });
+
+    tool("commit_version", "Commits the artifact folder as '<artifact> vN wip: <summary>' (wip true) or '<artifact> vN: <summary>' and tags '<artifact>/vN' (wip false; refused while the validator reports errors or the tag exists). Returns the sha.", { ...where, version: z.number().int().min(1).max(9999), wip: z.boolean().default(true), summary: z.string().min(1).max(200).regex(/^[^\r\n]+$/) }, async (a) => {
+      const id = artifactId(a, await studio.replan(a.artifact));
+      return { data: { artifact: id, ...(await writing(() => commitVersion(rootOf(id), id, a))) } };
+    });
+
+    tool("add_review_comment", "Pins a review comment on a frame at a commit (default HEAD; commit first). Anchor it to an element path or x, y in frame pixels, or leave both off for the frame as a whole.", { ...where, page: slug, frame: z.string().min(1).max(200), body: z.string().min(1).max(5000), ref: z.string().regex(REF).default("HEAD"), elementPath: z.string().max(500).optional(), x: z.number().optional(), y: z.number().optional() }, async (a) => {
+      const id = artifactId(a, await studio.replan(a.artifact));
+      const sha = (await commitOf(a.ref, rootOf(id))).sha;
+      const r = await call<{ error?: { code: ErrorCode; message: string; hint?: string }; id?: number; state?: string }>("POST", `${api(id)}/comments`, undefined, { sha, page: a.page, frame: a.frame, body: a.body, ...(a.elementPath ? { elementPath: a.elementPath } : {}), ...(a.x !== undefined && a.y !== undefined ? { x: a.x, y: a.y } : {}) });
+      if (r.code !== 201) throw new ToolError(r.body.error?.code ?? "INTERNAL", r.body.error?.message ?? "The comment was not saved.", r.body.error?.hint);
+      return { data: { artifact: id, sha, comment: r.body.id!, page: a.page, frame: a.frame, state: "open" } };
+    });
+
+    tool("resolve_review_comment", "Marks a review comment resolved (at HEAD), or reopens it with state open. The id comes from list_review_comments.", { comment: z.number().int().min(1), state: z.enum(["resolved", "open"]).default("resolved") }, async (a) => {
+      const r = await call<{ error?: { code: ErrorCode; message: string; hint?: string }; id?: number; state?: string; resolvedSha?: string }>("PATCH", `/api/comments/${a.comment}`, undefined, { state: a.state });
+      if (r.code !== 200) throw new ToolError(r.body.error?.code ?? "INTERNAL", r.body.error?.message ?? "The comment was not changed.", r.body.error?.hint);
+      return { data: { comment: a.comment, state: a.state, ...(r.body.resolvedSha ? { resolvedSha: r.body.resolvedSha } : {}) } };
     });
 
     return server;

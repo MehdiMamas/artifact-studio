@@ -4,6 +4,8 @@ Review and compare versioned design artifacts (frames, diagrams, screens) kept i
 
 ![The Artifact Studio viewer: frame list on the left, the canvas in the middle, the inspector on the right](docs/img/viewer.png)
 
+Use it from Claude Code, Codex, Gemini CLI or Cursor through the MCP server: [docs/agents.md](docs/agents.md).
+
 ## Quick start
 
 **Docker (self-hosted server, Linux x86-64).** The image is published to GitHub Container Registry with every release, with an SBOM and build provenance:
