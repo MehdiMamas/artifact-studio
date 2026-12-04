@@ -1,5 +1,5 @@
 // One SQLite file (data/studio.db), WAL mode, foreign keys on; numbered SQL files in ./migrations applied at start-up, one transaction each.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -53,10 +53,23 @@ export function openDb(file: string, version?: string, dir = MIGRATIONS): Databa
   return db;
 }
 
+/** SQLite reports the live file with symlinks resolved (/var -> /private/var on macOS), so resolve the target too; a target that does not exist yet is resolved by its folder. */
+const real = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    try {
+      return join(realpathSync(dirname(resolve(p))), basename(p));
+    } catch {
+      return resolve(p);
+    }
+  }
+};
+
 /** A consistent copy of a running database at `to`. It is written under a temporary name and renamed, so a failed copy keeps the old backup. */
 export function backup(db: DatabaseSync, to: string): void {
   const live = (db.prepare("PRAGMA database_list").all() as { name: string; file: string }[]).find((d) => d.name === "main")?.file;
-  if (live && resolve(live) === resolve(to)) throw new Error("backup target is the live database");
+  if (live && resolve(live) === real(to)) throw new Error("backup target is the live database");
   const tmp = `${to}.tmp-${process.pid}`;
   rmSync(tmp, { force: true });
   try {
