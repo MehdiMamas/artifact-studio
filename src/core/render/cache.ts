@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { realInside } from "../format/scan.ts";
 import { now, tx } from "../db/db.ts";
 import type { ContentStore } from "../store/store.ts";
-import { blobSha, depBlob, renderKey, usesKit } from "./keys.ts";
+import { blobSha, depBlob, liveDeps, renderKey } from "./keys.ts";
 import type { Dep, FrameJob, Renderer, RenderResult } from "./render.ts";
 
 export interface Where {
@@ -50,10 +50,7 @@ function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob: string
     .all(srcBlob, w, h, engine) as unknown as RenderRow[];
   for (const row of rows) {
     const deps = JSON.parse(row.deps) as Dep[];
-    const now = deps.map((d) => (d.local ? { path: d.path, blob: depBlob(job.root, d.path) } : d));
-    // A kit added after this render is a new input the stored deps do not list.
-    if (job.fonts && usesKit(job.frame.src) && !deps.some((d) => d.path === job.fonts)) now.push({ path: job.fonts, blob: depBlob(job.root, job.fonts) });
-    if (renderKey(engine, w, h, srcBlob, now) === row.renderKey) return row;
+    if (renderKey(engine, w, h, srcBlob, liveDeps(job, deps, (p) => depBlob(job.root, p))) === row.renderKey) return row;
   }
   return undefined;
 }

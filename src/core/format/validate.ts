@@ -260,7 +260,11 @@ function run(rootDir: string, opts: Options): { findings: Finding[]; artifacts: 
         err("V017", `Frame source is over 2 MB; split it or shrink it.`);
         continue;
       }
-      for (const h of scanFrame({ root: a.root, file, frameFiles: linkable })) err(h.code, h.message, h.line);
+      for (const h of scanFrame({ root: a.root, file, frameFiles: linkable })) {
+        if (!h.file) err(h.code, h.message, h.line);
+        // A hit in shared CSS is the same finding for every frame that links it: reported once, at the CSS file.
+        else if (!findings.some((x) => x.code === h.code && x.file === rel(h.file!) && x.line === h.line)) add(h.code, "error", h.file, h.message, { line: h.line });
+      }
     }
 
     // V008: file under frames/ that no frame references.

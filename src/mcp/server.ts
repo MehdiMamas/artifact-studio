@@ -452,7 +452,8 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       return { data: { sha: s.sha, page: s.page!.id, frames, diagnostics } };
     });
 
-    tool("validate_artifact", "Checks the manifest, pages and files against the format; lists every finding.", { ...where, ref: at.ref, render: z.boolean().default(true).describe("Also render the frames and fail on fonts that did not load (D006) or fell back silently (D017).") }, async (a) => {
+    const RENDER_ERRORS = new Set(["D006", "D013", "D016", "D017"]);
+    tool("validate_artifact", "Checks the manifest, pages and files against the format; lists every finding. By default it also renders the frames (render: true) and fails on render errors: fonts that did not load (D006) or fell back silently (D017), a frame that did not render. Pass render: false for the static check only.", { ...where, ref: at.ref, render: z.boolean().default(true).describe("Also render the frames and fail on fonts that did not load (D006) or fell back silently (D017).") }, async (a) => {
       const s = await side(a, true);
       const root = s.m?.root ?? s.root;
       const r = validate(root);
@@ -462,13 +463,23 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
         for (const p of s.m.pages) {
           const sp: Side = { ...s, page: p };
           const ids = p.frames.map((f) => f.id);
-          const { st } = await ensure(sp, ids, 60_000);
+          let st: Map<string, State>;
+          try {
+            st = (await ensure(sp, ids, 60_000)).st;
+          } catch (e) {
+            // The static findings stay; a slow render is a note, not a lost result.
+            if (e instanceof ToolError && e.code === "RENDER_PENDING") { findings.push({ code: "RENDER_PENDING", severity: "warning", file: `pages/${p.id}/page.json`, line: null, frameId: null, message: `Page ${p.id} is still rendering; call again for its render findings.` }); continue; }
+            throw e;
+          }
+          const blocked = new Set(s.plan.blocked.filter((b) => b.artifact === s.m!.art.id && b.page === p.id).map((b) => b.frameId));
           for (const f of p.frames) {
             const x = st.get(f.id);
+            const file = fwd(relative(s.m.root, resolve(s.m.root, "pages", p.id, f.src)));
+            if (x?.status !== "ok" && !blocked.has(f.id)) findings.push({ code: "RENDER_FAILED", severity: "error", file, line: null, frameId: f.id, message: `Frame ${f.id} did not render${(x as { reason?: string } | undefined)?.reason ? ` (${(x as { reason?: string }).reason})` : ""}.` });
             const row = x?.status === "ok" && x.png ? rowOf(x.png) : undefined;
             const ds = row?.diagnostics ? (JSON.parse(row.diagnostics) as Diagnostic[]) : [];
             const nodes = ds.some((d) => d.node !== undefined) ? snapOf(row!).nodes : undefined;
-            for (const d of ds) if (d.code === "D006" || d.code === "D017") findings.push({ code: d.code, severity: "error", file: fwd(relative(s.m.root, resolve(s.m.root, "pages", p.id, f.src))), line: d.line ?? null, frameId: f.id, message: d.node !== undefined && nodes?.[d.node] && d.code === "D006" ? `${d.message} (${nodes[d.node]!.path})` : d.message });
+            for (const d of ds) if (RENDER_ERRORS.has(d.code)) findings.push({ code: d.code, severity: "error", file, line: d.line ?? null, frameId: f.id, message: d.node !== undefined && nodes?.[d.node] && d.code === "D006" ? `${d.message} (${nodes[d.node]!.path})` : d.message });
           }
         }
       }

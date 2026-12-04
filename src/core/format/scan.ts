@@ -11,6 +11,8 @@ const ASSETS_PER_FRAME = 200;
 
 export interface Hit {
   code: string;
+  /** Absolute path when the hit is in a shared file (linked CSS), not the frame itself. */
+  file?: string;
   line?: number;
   message: string;
 }
@@ -79,14 +81,21 @@ const lineOf = (text: string, idx: number) => {
   return lo + 1;
 };
 
-/** V022: a font-family value with a typographic quote; Chromium keeps it in the family name, so the font never matches and a fallback shows. */
-export const curlyFonts = (text: string): Hit[] =>
-  [...text.matchAll(/font-family\s*:\s*([^;{}\n]*[‘’“”″′«»][^;{}\n]*)/gi)].map((m) => {
-    const v = m[1]!.trim();
-    const was = v.endsWith('"') && (v.split('"').length - 1) % 2 ? v.slice(0, -1) : v; // a closing style="" quote is not part of the value
+/**
+ * V022: a font-family (or `font` shorthand) value with a typographic quote; Chromium keeps it in the family name, so the font never matches and a fallback shows.
+ * `css` is CSS only (a <style> body, a style="" value, a .css file); `base` is the line its first character is on. The value ends at ";" or "}" and may span lines.
+ */
+export const curlyFonts = (css: string, base = 1): Hit[] => {
+  const out: Hit[] = [];
+  for (const m of css.matchAll(/(?<![\w-])(font-family|font)\s*:([^;{}]*)/gi)) {
+    if (!/[‘’“”″′«»]/.test(m[2]!)) continue;
+    const was = m[2]!.replace(/\s+/g, " ").trim();
     const fixed = was.replace(/[‘’′]/g, "'").replace(/[“”″«»]/g, '"');
-    return { code: "V022", line: lineOf(text, m.index), message: `font-family "${was}" uses a typographic quote, so the font name never matches; write "${fixed}" with straight quotes.` };
-  });
+    const before = css.slice(0, m.index);
+    out.push({ code: "V022", line: base + (before.match(/\n/g)?.length ?? 0), message: `${m[1]!.toLowerCase()} "${was}" uses a typographic quote, so the font name never matches; write "${fixed}" with straight quotes.` });
+  }
+  return out;
+};
 
 const cssRefs = (text: string): Ref[] => {
   const out: Ref[] = [];
@@ -128,6 +137,13 @@ function htmlScan(text: string, hits: Hit[]): Ref[] {
       if (URL_ATTRS.has(a.name)) refs.push({ url: a.value, idx, link: tag === "a" && a.name === "href" });
       if (a.name === "srcset")
         for (const c of a.value.split(",")) refs.push({ url: c.trim().split(/\s+/)[0] ?? "", idx, link: false });
+    }
+    // V022 looks at CSS only: <style> bodies, style="" values, and the SVG presentation attributes.
+    if (tag === "style") for (const c of n.childNodes) if ("value" in c) hits.push(...curlyFonts(c.value, lineOf(text, c.sourceCodeLocation?.startOffset ?? idx)));
+    for (const a of attrs) {
+      const at = n.sourceCodeLocation?.attrs?.[a.name]?.startOffset ?? idx;
+      if (a.name === "style") hits.push(...curlyFonts(a.value, lineOf(text, at)));
+      else if (a.name === "font-family" || a.name === "font") hits.push(...curlyFonts(`${a.name}:${a.value}`, lineOf(text, at)));
     }
     if (tag === "meta" && attrs.some((a) => a.name === "http-equiv" && a.value.trim().toLowerCase() === "refresh"))
       bad(idx, "<meta http-equiv=refresh>");
@@ -196,7 +212,6 @@ function fill(file: string, out: Parsed): void {
   let refs: Ref[] = [];
   if (ext === ".html" || ext === ".svg") {
     refs = [...htmlScan(text, out.hits), ...cssRefs(text)];
-    out.hits.push(...curlyFonts(text));
   }
   else if (ext === ".md") refs = mdScan(text);
   else if (ext === ".puml") {
@@ -263,7 +278,7 @@ export function scanFrame(opts: {
       let c = cssCache.get(target);
       if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) cssCache.set(target, (c = ((t) => ({ mtimeMs: st.mtimeMs, size: st.size, refs: cssRefs(t), fonts: curlyFonts(t) }))(readFileSync(target, "utf8"))));
       for (const ref of c.refs) handle(ref, target, "", true);
-      for (const h of c.fonts) hits.push({ ...h, line: undefined, message: `${h.message} (in ${relative(root, target).split(sep).join("/")} line ${h.line})` });
+      for (const h of c.fonts) hits.push({ ...h, file: target });
     }
   };
 

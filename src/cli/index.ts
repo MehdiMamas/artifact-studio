@@ -262,12 +262,15 @@ try {
 }
 const { findings, artifacts } = result;
 if (values.render && artifacts > 0) {
-  // Fonts that did not load (D006) or fell back silently (D017) fail the run; frames with static errors are blocked and already listed.
+  // Render errors fail the run (fonts D006/D017, timeouts D013, crashes D016, any frame that did not render); frames with static errors are blocked and already listed.
   const { Renderer } = await import("../core/render/render.ts");
   const r = new Renderer();
   try {
-    for (const x of await r.renderAll(planRender(dir).jobs))
-      for (const d of x.diagnostics) if (d.code === "D006" || d.code === "D017") findings.push({ code: d.code, severity: "error", file: `${x.page}/${x.frameId}`, ...(d.line ? { line: d.line } : {}), frameId: x.frameId, message: d.message });
+    for (const x of await r.renderAll(planRender(dir).jobs)) {
+      const file = `${x.page}/${x.frameId}`;
+      if (x.status !== "ok" && !x.diagnostics.length) findings.push({ code: "RENDER_FAILED", severity: "error", file, frameId: x.frameId, message: `Frame ${x.frameId} did not render.` });
+      for (const d of x.diagnostics) if (["D006", "D013", "D016", "D017"].includes(d.code)) findings.push({ code: d.code, severity: "error", file, ...(d.line ? { line: d.line } : {}), frameId: x.frameId, message: d.message });
+    }
   } finally {
     await r.close();
   }

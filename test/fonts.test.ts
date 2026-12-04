@@ -51,7 +51,35 @@ describe("V022: typographic quote in a font-family", () => {
   });
 });
 
+describe("V022 reads CSS only", () => {
+  it("prose is not a finding; a multi-line value and the font shorthand are", () => {
+    expect(codes(art(doc("", `<p>write font-family: “Barlow” in CSS</p>`)))).not.toContain("V022");
+    const multi = validate(art(doc("", `<p style="color:red;\n font-family: 'Barlow',\n ‘Fallback’ , serif">x</p>`))).findings.find((x) => x.code === "V022")!;
+    expect(multi.message).toContain(`"'Barlow', 'Fallback' , serif"`);
+    expect(codes(art(doc(`<style>p{font:12px “Barlow”, serif}</style>`)))).toContain("V022");
+  });
+  it("the fixed value stops at the end of the declaration, not at a closing quote", () => {
+    const f = validate(art(doc("", `<p style="font-family:‘Barlow’, serif">x</p>`))).findings.find((x) => x.code === "V022")!;
+    expect(f.message).toContain(`"'Barlow', serif" with straight quotes`);
+  });
+  it("shared CSS is reported once, at the CSS file and line", () => {
+    const frame = doc(`<link rel="stylesheet" href="../../../c.css">`);
+    const page = JSON.stringify({ id: "p1", title: "P", frames: ["f", "g"].map((id, i) => ({ id, title: id, src: `frames/${id}.html`, x: i * 500, y: 0, w: 400, h: 200 })) });
+    const hits = validate(art(frame, { "c.css": "a{}\np{font-family:‘X’}", "pages/p1/page.json": page, "pages/p1/frames/g.html": frame })).findings.filter((x) => x.code === "V022");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ file: "c.css", line: 2 });
+  });
+});
+
 describe("D017 / D006 at render time", () => {
+  it("system stacks are never findings, whatever the machine has", async () => {
+    const x = await rendered(art(doc("", `<p style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">x</p><p style="font-family:'Lucida Console', monospace">y</p>`)));
+    expect(x.diagnostics.map((y) => y.code)).not.toContain("D017");
+  }, 60_000);
+  it("a failed @font-face is D006 even for a system name", async () => {
+    const x = await rendered(art(doc(`<style>@font-face{font-family:"Arial";src:url("../../../bad.woff2")}</style>`, `<p style="font-family:Arial, sans-serif">x</p>`), { "bad.woff2": "not a font" }));
+    expect(x.diagnostics.map((y) => y.code)).toContain("D006");
+  }, 60_000);
   it("D017: a declared family with no @font-face and no installed font", async () => {
     const x = await rendered(art(fixture("fonts-missing.html")));
     const d = x.diagnostics.find((y) => y.code === "D017")!;
@@ -127,6 +155,21 @@ describe("validate_artifact renders by default", () => {
     expect(out.valid).toBe(false);
     expect(out.findings.map((f) => f.code)).toContain("V022");
   }, 90_000);
+  it("adding then removing the fonts kit re-renders", async () => {
+    const kit = (on: boolean) => {
+      const m = JSON.parse(readFileSync(join(repo, "artifact.json"), "utf8"));
+      if (on) m.fonts = "shared/fonts.css"; else delete m.fonts;
+      writeFileSync(join(repo, "artifact.json"), JSON.stringify(m));
+    };
+    mkdirSync(join(repo, "shared"), { recursive: true });
+    cpSync(join(FIX, "fonts-kit/shared"), join(repo, "shared"), { recursive: true });
+    setFrame(fixture("fonts-kit/frame.html"));
+    expect((await check()).findings.map((f) => f.code)).toContain("D017");
+    kit(true);
+    expect((await check()).findings.map((f) => f.code)).not.toContain("D017");
+    kit(false);
+    expect((await check()).findings.map((f) => f.code)).toContain("D017");
+  }, 150_000);
   it("render:false stays static", async () => {
     setFrame(fixture("fonts-missing.html"));
     const out = await check({ render: false });

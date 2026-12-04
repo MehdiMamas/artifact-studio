@@ -18,7 +18,7 @@ import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
-import { ASSET_MAX, blobSha, depBlob, ENGINE_VERSION, readDep, renderKey, sha256, usesKit } from "./keys.ts";
+import { ASSET_MAX, blobSha, depBlob, ENGINE_VERSION, KIT_DEP, readDep, renderKey, sha256, usesKit } from "./keys.ts";
 import type { Dep, ReqStatus } from "./keys.ts";
 export { ASSET_MAX, blobSha, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
 export type { Dep } from "./keys.ts";
@@ -104,7 +104,7 @@ interface Prepared {
 async function prepare(job: FrameJob, srcRel: string, bytes: Buffer): Promise<Prepared | Finding> {
   const ext = extname(srcRel).toLowerCase();
   const noLines = () => undefined;
-  const kit = job.fonts && usesKit(srcRel) ? `<link rel="stylesheet" href="/${encodeURI(job.fonts)}">` : "";
+  const kit = job.fonts && usesKit(srcRel) ? `<link rel="stylesheet" href="/${job.fonts.split("/").map(encodeURIComponent).join("/")}">` : "";
   if (ext === ".html") {
     // Before </head>; without one, after the doctype so the page keeps standards mode.
     const text = bytes.toString("utf8");
@@ -249,6 +249,7 @@ export class Renderer {
       const deps: Dep[] = [];
       // The markdown wrapper looks for shared/markdown.css before any request, so its absence is an input too.
       if (extname(srcRel).toLowerCase() === ".md" && !existsSync(join(root, "shared", "markdown.css"))) deps.push({ path: "shared/markdown.css", blob: "", local: true });
+      if (job.fonts && usesKit(srcRel)) deps.push({ path: KIT_DEP + job.fonts, blob: depBlob(root, job.fonts), local: false });
       const nav = { done: false };
       await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, deps, nav));
       const page = await ctx.newPage();
