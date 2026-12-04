@@ -1,6 +1,6 @@
 import type { LinkRow } from "../core/render/links.ts";
 import type { Snapshot } from "../core/render/snapshot.ts";
-import type { ArtifactRow, BranchesResponse, CommitsResponse, CompareResponse, FrameDetail, SearchResponse, ServerEvent, SnapshotResponse, SourceDiffResponse, SourceResponse, TopicsResponse } from "../server/types.ts";
+import type { ArtifactRow, BranchesResponse, CommitsResponse, CompareResponse, FrameDetail, RenderInfo, SearchResponse, ServerEvent, SnapshotResponse, SourceDiffResponse, SourceResponse, TopicsResponse } from "../server/types.ts";
 
 /** Hosted mode: the token /api/me gave this session; every write sends it back (local mode has none). */
 let csrf = "";
@@ -102,3 +102,7 @@ export const bucket = (px: number) => Math.round(256 * 1.08 ** Math.ceil(Math.lo
 export const widthUrl = (repoId: number, hash: string, frameW: number, w: number) => (w >= frameW * 2 ? imgUrl(repoId, hash, "2x") : `/img/${repoId}/${hash}?w=${w}`);
 /** The bucket at or above `px` device pixels. */
 export const sizedUrl = (repoId: number, hash: string, frameW: number, px: number) => widthUrl(repoId, hash, frameW, bucket(px));
+
+/** A render event for a frame that did not finish ok has no `prev`; it keeps the image this tab already had (the old render, or its prev), so a failure does not turn the frame grey. */
+export const keepPrev = (old: RenderInfo | undefined, r: RenderInfo): RenderInfo =>
+  r.status === "ok" || r.prev || !old ? r : { ...r, ...(old.status === "ok" && old.png ? { prev: { png: old.png, key: old.key ?? "" } } : old.prev ? { prev: old.prev } : {}) };

@@ -12,6 +12,8 @@ export interface RenderInfo {
   variants?: Record<string, string>;
   /** Why a frame failed when it is not the render's own diagnostics, e.g. "store_full". */
   reason?: string;
+  /** Queued or failed frames only: the last good render, drawn while the new one is made. Never a current render: compare, reviews, exports and MCP ignore it. */
+  prev?: { png: string; key: string; variants?: Record<string, string> };
 }
 
 export interface FrameRow {

@@ -1,6 +1,6 @@
 // The viewer's event stream (src/web/api.ts): frames that finished before the stream opened must not stay grey.
 import { afterEach, describe, expect, it } from "vitest";
-import { api, mergeRenders } from "../src/web/api.ts";
+import { api, keepPrev, mergeRenders } from "../src/web/api.ts";
 
 class FakeES {
   static last: FakeES;
@@ -42,5 +42,14 @@ describe("viewer events", () => {
       ["d", { status: "queued" }],
     ]);
     expect(Object.fromEntries(mergeRenders(now, fresh))).toEqual({ a: { status: "ok", png: "new" }, b: { status: "ok", png: "b1" }, c: { status: "ok", png: "c2" }, d: { status: "queued" } });
+  });
+
+  it("keepPrev keeps the last good image when a render event says queued or failed", () => {
+    const ok = { status: "ok" as const, png: "p1", key: "k1" };
+    expect(keepPrev(ok, { status: "queued" })).toEqual({ status: "queued", prev: { png: "p1", key: "k1" } });
+    const q = keepPrev(ok, { status: "queued" });
+    expect(keepPrev(q, { status: "failed" }).prev).toEqual({ png: "p1", key: "k1" });
+    expect(keepPrev(undefined, { status: "queued" })).toEqual({ status: "queued" });
+    expect(keepPrev(q, { status: "ok", png: "p2" })).toEqual({ status: "ok", png: "p2" });
   });
 });

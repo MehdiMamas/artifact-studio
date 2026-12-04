@@ -2,7 +2,7 @@ import type { LinkRow } from "../core/render/links.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Snapshot } from "../core/render/snapshot.ts";
 import type { ArtifactRow, FrameDetail, FrameRow, Health, RenderInfo, SearchResponse, SnapshotResponse } from "../server/types.ts";
-import { api, getLocal, json, mergeRenders } from "./api.ts";
+import { api, getLocal, json, keepPrev, mergeRenders } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
@@ -190,7 +190,7 @@ export function App({ repo }: { repo?: Local }) {
       if (!batch.length) return;
       const b = batch;
       batch = [];
-      setRenders((m) => new Map([...m, ...b]));
+      setRenders((m) => new Map([...m, ...b.map(([id, r]) => [id, keepPrev(m.get(id), r)] as const)]));
     }, 100);
     const close = client.events((e) => {
       if (e.type === "review" || e.type === "commit") setBump((n) => n + 1);
