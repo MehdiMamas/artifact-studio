@@ -502,7 +502,7 @@ export class Renderer {
     const ctx = await (await this.open()).newContext(sandboxContext(frame));
     try {
       const requests: Snapshot["requests"] = [];
-      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, [], { done: false }));
+      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, [], { done: false }, frame));
       const page = await ctx.newPage();
       await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
       await page.emulateMedia({ media: "screen" });
