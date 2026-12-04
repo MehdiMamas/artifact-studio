@@ -26,6 +26,8 @@ import { guard, registerCompare } from "./compare.ts";
 import { registerReviews } from "./reviews.ts";
 import type { Run } from "../core/git/repo.ts";
 import { registerCanvases } from "./canvases.ts";
+import { registerApps } from "./apps.ts";
+import { listApps } from "../mcp/apps.ts";
 import { hasOrigin } from "../core/git/repo.ts";
 import { now, openDb, tx } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
@@ -458,6 +460,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   });
   // A page on another site must not reach this server by pointing its own name at 127.0.0.1: only loopback names are served.
   const hosts = `(${[LOOPBACK, ...(opts.allowHosts ?? []).map((h) => `${h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(:\\d+)?`)].join("|")})`;
+  // Apps (#100): a request for <app>--<canvas>.apps.localhost is answered by this hook alone (before the host check, which would refuse it).
+  registerApps(app, { planner, rootOf: (id) => artifactOf(id)?.root, hosted: !!opts.repo });
   app.addHook("onRequest", async (req, reply) => {
     if (!new RegExp(`^${hosts}$`, "i").test(req.headers.host ?? "")) return sendError(reply, "BAD_HOST", "Open this server at http://127.0.0.1.");
     // A page on another site can post here without reading the answer; a browser says where it came from.
@@ -1002,6 +1006,8 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   if (gc0) void planner.ready().then(() => { if (!closed) gcTick(); });
 
   // The viewer does not know the folder name it was served from.
+  // The apps of every canvas (the same rows as the list_apps tool); their own origins use this server's port.
+  if (!opts.repo) app.get("/api/apps", async (req) => ({ apps: await listApps(plan().manifests.map((m) => ({ id: m.art.id, root: m.root })), /:(\d+)$/.exec(req.headers.host ?? "")?.[1]) }));
   app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub, ...(await framesOrigin()) }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {

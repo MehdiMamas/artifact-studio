@@ -49,6 +49,16 @@ export interface ArtifactRow {
   valid: boolean;
 }
 
+/** One published app (src/mcp/apps.ts): version is the last commit that touched apps/<id>/ ("" if none). */
+export interface AppRow {
+  canvas: string;
+  id: string;
+  title: string;
+  icon: string;
+  version: string;
+  url: string;
+}
+
 export interface FrameDetail {
   frame: Omit<FrameRow, "render">;
   render: RenderInfo & { diagnostics: { code: string; kind: string; message: string; node?: number; file?: string; line?: number }[] };

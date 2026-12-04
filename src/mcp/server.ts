@@ -20,6 +20,7 @@ import { blobSha } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import { buildApp, LOCAL_RENDERS } from "../server/app.ts";
+import { appUrl, deleteApp, edit as editApp, listApps, listFiles, publish, readFile } from "./apps.ts";
 import { commitVersion, createFrame, FILE, SLUG, updateFrame, WriteError } from "./write.ts";
 import type { Studio } from "../server/app.ts";
 import type { ErrorCode } from "../server/errors.ts";
@@ -96,7 +97,7 @@ export interface McpOptions {
   /** Tests: the disk fraction in use, and how long validate_artifact waits for a render (default 60 s). */
   disk?: () => number;
   renderWaitMs?: number;
-  /** No write tools are registered (create_frame, update_frame, commit_version, add_review_comment, resolve_review_comment). */
+  /** No write tools are registered (create_frame, update_frame, commit_version, add_review_comment, resolve_review_comment, publish, edit, delete). */
   readOnly?: boolean;
   /** Built for the hosted endpoint: refused unless readOnly is set. */
   hosted?: boolean;
@@ -613,6 +614,38 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       return { data: { path: run.file, bytes: run.bytes, frames, format: a.format } };
     });
 
+
+    // --- Apps (#100): list_apps, list_files and read_file read; publish, edit and delete write (below). Not on a hosted endpoint: there is no local canvas folder. ---
+    const writingApp = async <T>(f: () => T | Promise<T>): Promise<T> => {
+      try {
+        return await f();
+      } catch (e) {
+        throw e instanceof WriteError ? new ToolError(e.code, e.message, e.hint) : e;
+      }
+    };
+    const appCanvas = { canvas: z.string().max(200).optional().describe("Canvas (artifact) id; optional when the folder holds one.") };
+    const appName = z.string().min(1).max(100);
+    const appIn = async (a: { canvas?: string }) => {
+      const id = artifactId({ artifact: a.canvas }, await studio.replan(a.canvas));
+      return { id, root: rootOf(id) };
+    };
+    if (!opts.hosted) {
+      tool("list_apps", "Apps published in the canvas (all canvases when canvas is left off): id, title, icon, version (last commit that touched the app) and url (its own origin).", appCanvas, async (a) => {
+        const plan = await studio.replan(a.canvas);
+        if (a.canvas) artifactId({ artifact: a.canvas }, plan);
+        const rows = plan.manifests.filter((m) => !a.canvas || m.art.id === a.canvas).map((m) => ({ id: m.art.id, root: m.root }));
+        return { data: { apps: await listApps(rows, new URL(origin()).port) } };
+      });
+      tool("list_files", "The files of an app: path and size in bytes.", { ...appCanvas, app: appName }, async (a) => {
+        const { root } = await appIn(a);
+        return { data: { files: await writingApp(() => listFiles(root, a.app)) } };
+      });
+      tool("read_file", "One file of an app. Text comes back as utf8 (offset and limit count characters, default limit 200000); a binary file comes back as base64 (offset and limit count bytes, at most 400000 a call). next is the offset to continue from, or null.", { ...appCanvas, app: appName, path: z.string().min(1).max(200), offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(1_000_000).optional() }, async (a) => {
+        const { root } = await appIn(a);
+        return { data: await writingApp(() => readFile(root, a.app, a.path, a.offset, a.limit)) };
+      });
+    }
+
     // Off with --read-only / STUDIO_MCP_READ_ONLY=1; a hosted endpoint must pass readOnly (nothing there is wired yet).
     if (!opts.readOnly) {
       // --- Write tools (#86): an agent builds a canvas through these; all paths stay inside the artifact folder (write.ts). ---
@@ -660,6 +693,34 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
         const r = await call<{ error?: { code: ErrorCode; message: string; hint?: string }; id?: number; state?: string; resolvedSha?: string }>("PATCH", `/api/comments/${a.comment}`, undefined, { state: a.state });
         if (r.code !== 200) throw new ToolError(r.body.error?.code ?? "INTERNAL", r.body.error?.message ?? "The comment was not changed.", r.body.error?.hint);
         return { data: { comment: a.comment, state: a.state, ...(r.body.resolvedSha ? { resolvedSha: r.body.resolvedSha } : {}) } };
+      });
+
+      // --- App write tools (#100): one commit of apps/<app>/ per call; see apps.ts for the limits and the lock. ---
+      tool("publish", "Creates an app (title required then) or writes a new version of it: files are {path, content, encoding utf8|base64}. mode patch (default) keeps the other files; replace removes every file not listed. remove lists paths to delete. An app that already exists needs base_version (its live version from list_apps), else CONFLICT; a stale one is CONFLICT too. Commits only apps/<app>/ as 'app <app>: publish'. Limits: 5 MiB a file, 20 MiB and 500 files a call, 1000 files and 200 MiB an app; paths are relative with no .. or dot parts; no artifact.json. Returns the version and the url.", {
+        ...appCanvas, app: appName, title: z.string().min(1).max(120).optional(), icon: z.string().min(1).max(24).optional(),
+        files: z.array(z.object({ path: z.string().max(200), content: z.string(), encoding: z.enum(["utf8", "base64"]).optional() }).strict()).max(500),
+        remove: z.array(z.string().max(200)).max(500).optional(), mode: z.enum(["patch", "replace"]).optional(), base_version: z.string().regex(/^([0-9a-f]{40})?$/).optional(), label: z.string().min(1).max(100).regex(/^[^\r\n]+$/).optional(),
+      }, async (a) => {
+        const { id, root } = await appIn(a);
+        const { canvas: _c, ...rest } = a;
+        const r = await writingApp(() => publish(root, id, rest));
+        return { data: { canvas: id, app: a.app, version: r.version, url: appUrl(a.app, id, new URL(origin()).port) } };
+      });
+
+      tool("edit", "Replaces text in one app file (default: its entry file). Each old_text must occur exactly once; all edits apply or none do. base_version is the app's live version (list_apps); a stale one is a CONFLICT naming the live version. Commits as 'app <app>: edit <path>'. Returns the new version.", {
+        ...appCanvas, app: appName, base_version: z.string().regex(/^([0-9a-f]{40})?$/), path: z.string().max(200).optional(),
+        edits: z.array(z.object({ old_text: z.string().min(1).max(MAX_SOURCE), new_text: z.string().max(MAX_SOURCE) }).strict()).min(1).max(100),
+      }, async (a) => {
+        const { id, root } = await appIn(a);
+        const { canvas: _c, ...rest } = a;
+        const r = await writingApp(() => editApp(root, rest));
+        return { data: { canvas: id, app: a.app, version: r.version } };
+      });
+
+      tool("delete", "Archives an app: its folder moves to apps/.archive/<app>-<UTC time> in one commit. It leaves list_apps and stops being served; git keeps everything. With base_version, refused (CONFLICT) if the app changed since.", { ...appCanvas, app: appName, base_version: z.string().regex(/^([0-9a-f]{40})?$/).optional() }, async (a) => {
+        const { id, root } = await appIn(a);
+        const r = await writingApp(() => deleteApp(root, { app: a.app, base_version: a.base_version }));
+        return { data: { canvas: id, app: a.app, archived: r.archived, version: r.version } };
       });
     }
 
