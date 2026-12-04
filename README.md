@@ -47,6 +47,15 @@ If a step is missing, the first screen names the exact command to run (for examp
 
 `studio migrate --apply` refuses in those two cases, creates the missing private repositories (with the `studio-canvas` topic) and pushes each folder's history and tags. It never deletes or rewrites the old hub and never force-pushes. If it stops partway it names the finished canvases and the incomplete repository; run it again and it completes that repository (main, topic, missing tags). A repository that is already complete is skipped. Annotated tags arrive as plain tags (the message is not carried).
 
+## Sharing a canvas
+
+People are GitHub collaborators on the canvas repository, added through `gh` as you (no token stored by Studio).
+
+- `studio invite <owner/name-canvas> <login> [--role viewer|commenter|editor] [--force] [--remove]` (viewer = read, commenter = triage, editor = write; no role means commenter on an organisation repository and editor on a personal one; inviting someone at a lower role than they have is refused unless `--force`), `studio people <owner/name-canvas>`, and the People button in the viewer.
+- The invited person accepts under "Pending invitations" in the viewer, or runs `studio join <owner/name-canvas>`; the canvas is cloned into their hub.
+- GitHub has read-only and triage roles only on organisation repositories; on a personal repository only `editor` works, and Studio refuses the others instead of granting write.
+- Hosted: a comment is let through when the collaborator permission endpoint ([docs](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user), Metadata read, so the App gains no right) says triage or up. It is cached 60 s per person and repository, and fails open with a log line when GitHub cannot answer, so nobody is locked out.
+
 ## Run (from a checkout)
 
 ```
@@ -71,6 +80,14 @@ A font that silently falls back is an error, not a look.
 - `D017` (render): the first declared family is not the one used. The message names the frame, the node and "declared X, used Y". `D006` is left for an `@font-face` whose file failed to load.
 - `validate_artifact` (MCP, `render: true` by default) and `studio validate --render` add D006 and D017 as error findings.
 - `artifact.json` takes an optional `"fonts": "shared/fonts.css"` (a CSS file inside the artifact). It is linked into every HTML and Markdown frame, so frames need no font link of their own. It is part of the render key.
+
+## Animation
+
+A frame can show its CSS animation at chosen moments. Put `data-anim-times="0,500,1000"` (milliseconds; at most 8 values, each 0 to 60000) on `<html>`. The frame is then rendered once per time with the animation paused at that time, plus once with `prefers-reduced-motion: reduce`. The first time is the frame's main image; frames without the attribute render exactly as before.
+
+- The Inspect panel gets a time slider and a Reduced motion switch. Compare shows a changed image per time (a "variant"), so a timing change is a visible change.
+- **Play** (working-tree view only) runs the real animation in a sandboxed iframe with no scripts, served from `/local/a/<artifact>/live/...` under the same CSP as the renderer. Only relative asset paths inside the artifact load there.
+- A bad value (not a whole number, over 60000, more than 8) is reported as D018 and the frame renders without snapshots.
 
 ## Layout
 

@@ -107,6 +107,10 @@ describe("D017 / D006 at render time", () => {
     const x = await rendered(art(doc("", `<p style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">x</p><p style="font-family:'Lucida Console', monospace">y</p>`)));
     expect(x.diagnostics.map((y) => y.code)).not.toContain("D017");
   }, 60_000);
+  it("web-safe first families are never findings: Georgia, 'Times New Roman', serif", async () => {
+    const x = await rendered(art(doc("", `<p style="font-family:Georgia, 'Times New Roman', serif">x</p><p style="font-family:Verdana, sans-serif">y</p><p style="font-family:'Trebuchet MS', sans-serif">z</p>`)));
+    expect(x.diagnostics.map((y) => y.code)).not.toContain("D017");
+  }, 60_000);
   it("a failed @font-face is D006 even for a system name", async () => {
     const x = await rendered(art(doc(`<style>@font-face{font-family:"Arial";src:url("../../../bad.woff2")}</style>`, `<p style="font-family:Arial, sans-serif">x</p>`), { "bad.woff2": "not a font" }));
     expect(x.diagnostics.map((y) => y.code)).toContain("D006");
@@ -164,7 +168,7 @@ describe("validate_artifact renders by default", () => {
   beforeAll(async () => {
     cpSync(art(fixture("fonts-missing.html")), repo, { recursive: true });
     execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
-    mcp = await createStudioMcp({ dir: repo, data: join(tmp, "data"), origin: () => "http://127.0.0.1:7420" });
+    mcp = await createStudioMcp({ dir: repo, data: join(tmp, "data"), origin: () => "http://127.0.0.1:7420", disk: () => 0.5 });
     const [x, y] = InMemoryTransport.createLinkedPair();
     await mcp.make().connect(x);
     client = new Client({ name: "test", version: "1" });

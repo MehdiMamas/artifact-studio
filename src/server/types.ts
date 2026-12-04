@@ -8,6 +8,8 @@ export interface RenderInfo {
   snapshot?: string;
   /** Render key (source and dependency blobs); the comparison uses it to see a source-only change. */
   key?: string;
+  /** Animation variants ("t=300", "motion=reduce"): key -> png hash without "sha256:"; the images are served by /img like the main one. */
+  variants?: Record<string, string>;
   /** Why a frame failed when it is not the render's own diagnostics, e.g. "store_full". */
   reason?: string;
 }
@@ -102,6 +104,8 @@ export interface CompareFrame {
   /** Why a failed frame failed, from the validator (the side that did not render). */
   findings?: Finding[];
   pixels?: { changed: number; ratio: number; regions: { x: number; y: number; w: number; h: number }[] };
+  /** Animation variants that differ between the sides, with their changed pixels. */
+  variants?: Record<string, { a?: string; b?: string; pixels?: { changed: number; ratio: number; regions: { x: number; y: number; w: number; h: number }[] } }>;
 }
 
 export interface CompareResponse {

@@ -18,7 +18,7 @@ export interface Diagnostic {
 export const KIND: Record<string, Kind> = {
   D001: "objective", D002: "objective", D003: "objective", D004: "heuristic", D005: "objective", D006: "objective",
   D007: "objective", D008: "objective", D009: "heuristic", D010: "heuristic", D011: "heuristic", D012: "heuristic",
-  D013: "objective", D014: "objective", D015: "heuristic", D016: "objective", D017: "objective",
+  D013: "objective", D014: "objective", D015: "heuristic", D016: "objective", D017: "objective", D018: "objective",
 };
 
 export function diag(code: string, frameId: string, message: string, n?: SnapNode, file?: string): Diagnostic {
@@ -44,7 +44,7 @@ const inside = (nodes: SnapNode[], child: SnapNode, anc: SnapNode) => {
 };
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "emoji", "math", "fangsong"]);
 // OS font names and web-safe names that fontconfig or the OS maps to another font. A stack that lists one is a system stack: what it shows depends on the machine by design, so it is never a finding.
-const SYSTEM = new Set(["system-ui", "-apple-system", "blinkmacsystemfont", "segoe ui", "helvetica neue", "helvetica", "arial", "times new roman", "times", "courier new", "courier", "lucida console", "menlo", "monaco", "consolas", "sf pro text", "sf pro display"]);
+const SYSTEM = new Set(["system-ui", "-apple-system", "blinkmacsystemfont", "segoe ui", "helvetica neue", "helvetica", "arial", "times new roman", "times", "courier new", "courier", "lucida console", "menlo", "monaco", "consolas", "sf pro text", "sf pro display", "georgia", "verdana", "tahoma", "trebuchet ms", "palatino", "palatino linotype", "calibri"]);
 const isSystem = (k: string) => SYSTEM.has(k) || k.startsWith("ui-");
 const firstFamily = (ff: string) => ff.split(",")[0]!.trim().replace(/^["']|["']$/g, "");
 
