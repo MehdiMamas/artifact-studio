@@ -90,12 +90,15 @@ export interface McpOptions {
   origin?: () => string;
   /** A serve of the same folder already runs here: requests go to it and this process runs no worker. */
   remote?: string;
+  /** Tests: the disk fraction in use, and how long validate_artifact waits for a render (default 60 s). */
+  disk?: () => number;
+  renderWaitMs?: number;
 }
 
 export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => McpServer; studio: Studio; close: () => Promise<void> }> {
   const dir = resolve(opts.dir);
   const repo = basename(dir);
-  const studio = await buildApp({ dir, data: opts.data, webDir: opts.webDir, renderer: opts.renderer, worker: !opts.remote });
+  const studio = await buildApp({ dir, data: opts.data, webDir: opts.webDir, renderer: opts.renderer, worker: !opts.remote, ...(opts.disk ? { disk: opts.disk } : {}) });
   const { app, db, cs } = studio;
   const origin = opts.origin ?? (() => "http://127.0.0.1:7420");
   const plans = new Map<string, Plan>();
@@ -457,6 +460,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const s = await side(a, true);
       const root = s.m?.root ?? s.root;
       const r = validate(root);
+      let pending = false;
       const findings = r.findings.map((f: Finding) => ({ code: f.code, severity: f.severity, file: f.file, line: f.line ?? null, frameId: f.frameId ?? null, message: f.message }));
       // Frames with static errors are blocked from rendering; their findings are already listed.
       if (a.render && s.m) {
@@ -465,10 +469,10 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
           const ids = p.frames.map((f) => f.id);
           let st: Map<string, State>;
           try {
-            st = (await ensure(sp, ids, 60_000)).st;
+            st = (await ensure(sp, ids, opts.renderWaitMs ?? 60_000)).st;
           } catch (e) {
             // The static findings stay; a slow render is a note, not a lost result.
-            if (e instanceof ToolError && e.code === "RENDER_PENDING") { findings.push({ code: "RENDER_PENDING", severity: "warning", file: `pages/${p.id}/page.json`, line: null, frameId: null, message: `Page ${p.id} is still rendering; call again for its render findings.` }); continue; }
+            if (e instanceof ToolError && e.code === "RENDER_PENDING") { pending = true; findings.push({ code: "RENDER_PENDING", severity: "warning", file: `pages/${p.id}/page.json`, line: null, frameId: null, message: `Page ${p.id} is still rendering; call again for its render findings.` }); continue; }
             throw e;
           }
           const blocked = new Set(s.plan.blocked.filter((b) => b.artifact === s.m!.art.id && b.page === p.id).map((b) => b.frameId));
@@ -483,7 +487,8 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
           }
         }
       }
-      return { data: { sha: s.sha, valid: !findings.some((f) => f.severity === "error"), findings } };
+      // A render that did not finish is not a pass: valid is false and complete says why.
+      return { data: { sha: s.sha, valid: !pending && !findings.some((f) => f.severity === "error"), complete: !pending, findings } };
     });
 
     const resolveRef = async (ref: string, at: string) => (ref === WORKTREE ? { ref, sha: null } : { ref, sha: (await commitOf(ref, at)).sha });

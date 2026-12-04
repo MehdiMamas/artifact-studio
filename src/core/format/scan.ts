@@ -213,7 +213,10 @@ function fill(file: string, out: Parsed): void {
   if (ext === ".html" || ext === ".svg") {
     refs = [...htmlScan(text, out.hits), ...cssRefs(text)];
   }
-  else if (ext === ".md") refs = mdScan(text);
+  else if (ext === ".md") {
+    refs = mdScan(text);
+    out.hits.push(...curlyFonts(text)); // as before: the whole text, since Markdown has no CSS context
+  }
   else if (ext === ".puml") {
     for (const m of text.matchAll(/^\s*!include\w*/gim))
       out.hits.push({ code: "V013", line: lineOf(text, m.index), message: "!include is not allowed in PlantUML; put the diagram in one file." });

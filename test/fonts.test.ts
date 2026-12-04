@@ -7,7 +7,8 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { validate } from "../src/core/format/validate.ts";
-import { planRender } from "../src/core/render/jobs.ts";
+import { planRender, renderErrors } from "../src/core/render/jobs.ts";
+import type { RenderResult } from "../src/core/render/render.ts";
 import { Renderer } from "../src/core/render/render.ts";
 import { createStudioMcp } from "../src/mcp/server.ts";
 
@@ -71,7 +72,37 @@ describe("V022 reads CSS only", () => {
   });
 });
 
+describe("V022 in shared CSS and Markdown", () => {
+  const two = (frame: string, extra: Record<string, string>) =>
+    art(frame, { "pages/p1/page.json": JSON.stringify({ id: "p1", title: "P", frames: ["f", "g"].map((id, i) => ({ id, title: id, src: `frames/${id}.${id === "g" && "g.md" in extra ? "md" : "html"}`, x: i * 500, y: 0, w: 400, h: 200 })) }), "pages/p1/frames/g.html": frame, ...extra });
+  it("a hit in shared CSS does not stop the artifact from rendering", () => {
+    const root = two(doc(`<link rel="stylesheet" href="../../../c.css">`), { "c.css": "p{font-family:‘X’}" });
+    expect(validate(root).findings.filter((x) => x.code === "V022")).toHaveLength(1);
+    const plan = planRender(root);
+    expect(plan.manifests[0]!.valid).toBe(true);
+    expect(plan.jobs).toHaveLength(2);
+  });
+  it("a Markdown frame is still scanned", () => {
+    const root = two(doc(""), { "g.md": "x", "pages/p1/frames/g.md": "<style>p{font-family:“X”}</style>\n\nhello" });
+    expect(validate(root).findings.some((x) => x.code === "V022" && x.frameId === "g")).toBe(true);
+  });
+});
+
+describe("renderErrors", () => {
+  const res = (status: "ok" | "failed", codes: string[]) => ({ page: "p1", frameId: "f", status, diagnostics: codes.map((code) => ({ code, message: code })) }) as unknown as RenderResult;
+  it("a failed frame with only other diagnostics is RENDER_FAILED; a reported render error is not doubled", () => {
+    expect(renderErrors(res("failed", ["D001"])).map((x) => x.code)).toEqual(["RENDER_FAILED"]);
+    expect(renderErrors(res("failed", ["D013"])).map((x) => x.code)).toEqual(["D013"]);
+    expect(renderErrors(res("ok", ["D017", "D001"])).map((x) => x.code)).toEqual(["D017"]);
+    expect(renderErrors(res("ok", []))).toEqual([]);
+  });
+});
+
 describe("D017 / D006 at render time", () => {
+  it("a web font named before a system one still fires: Inter, Arial, sans-serif", async () => {
+    const x = await rendered(art(doc("", `<p style="font-family:Inter, Arial, sans-serif">x</p>`)));
+    expect(x.diagnostics.map((y) => y.code)).toContain("D017");
+  }, 60_000);
   it("system stacks are never findings, whatever the machine has", async () => {
     const x = await rendered(art(doc("", `<p style="font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">x</p><p style="font-family:'Lucida Console', monospace">y</p>`)));
     expect(x.diagnostics.map((y) => y.code)).not.toContain("D017");
@@ -176,4 +207,36 @@ describe("validate_artifact renders by default", () => {
     expect(out.valid).toBe(true);
     expect(out.findings).toEqual([]);
   }, 30_000);
+});
+
+describe("validate_artifact when a render does not finish or fails", () => {
+  type Out = { valid: boolean; complete?: boolean; findings: { code: string; severity: string; frameId: string | null }[] };
+  const open = async (extra: Partial<Parameters<typeof createStudioMcp>[0]>, renderer: unknown, release = () => {}) => {
+    const repo = join(tmp, `mcp${n++}`);
+    cpSync(art(doc("")), repo, { recursive: true });
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+    const mcp = await createStudioMcp({ dir: repo, data: join(tmp, `data${n++}`), origin: () => "http://127.0.0.1:7420", renderer: renderer as Renderer, ...extra });
+    const [x, y] = InMemoryTransport.createLinkedPair();
+    await mcp.make().connect(x);
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(y);
+    const out = (await client.callTool({ name: "validate_artifact", arguments: {} })).structuredContent as Out;
+    release();
+    await client.close();
+    await mcp.close();
+    return out;
+  };
+  it("a render that does not finish is not a pass: valid false, complete false, static findings kept", async () => {
+    let go!: () => void;
+    const slow = { engineId: async () => "x", renderFrame: () => new Promise((res) => (go = () => res({ status: "ok" }))), close: async () => {} };
+    const out = await open({ renderWaitMs: 500, disk: () => 0.5 }, slow, () => go?.());
+    expect(out).toMatchObject({ valid: false, complete: false });
+    expect(out.findings.map((f) => f.code)).toContain("RENDER_PENDING");
+  }, 60_000);
+  it("a frame that does not render is a RENDER_FAILED error and valid false", async () => {
+    const idle = { engineId: async () => "x", renderFrame: async () => ({ status: "ok" }), close: async () => {} };
+    const out = await open({ disk: () => 0.96 }, idle);
+    expect(out.valid).toBe(false);
+    expect(out.findings.find((f) => f.code === "RENDER_FAILED")).toMatchObject({ severity: "error", frameId: "f" });
+  }, 60_000);
 });

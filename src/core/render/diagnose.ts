@@ -115,8 +115,10 @@ export function diagnose({ frameId, snapshot: s, blank, platformFonts }: Diagnos
       d("D006", `Font "${fam}" did not load; text uses ${used?.join(", ") || "a fallback"}.`, n);
       continue;
     }
+    // No glyphs drawn (empty used) means nothing was substituted, so no finding.
     if (face !== undefined || GENERIC.has(key) || !used?.length) continue;
-    if (n.style.fontFamily.split(",").some((f) => isSystem(f.trim().replace(/^["']|["']$/g, "").toLowerCase()))) continue;
+    // A system name first (-apple-system, Arial...) resolves differently per OS, so it is never a finding; a named web font ahead of one (Inter, Arial, sans-serif) still is.
+    if (isSystem(key)) continue;
     if (!used.some((u) => u.toLowerCase() === key)) {
       reported.add(key);
       d("D017", `Unresolved font at ${n.path}: declared ${fam}, used ${used.join(", ")}. Add an @font-face for it (or the artifact "fonts" kit), or fix the name.`, n);

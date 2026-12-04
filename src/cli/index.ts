@@ -9,7 +9,7 @@ import { backup, openDb } from "../core/db/db.ts";
 import { gc } from "../core/db/gc.ts";
 import { writeFixture } from "../core/fixture/generate.ts";
 import { validate } from "../core/format/validate.ts";
-import { planRender } from "../core/render/jobs.ts";
+import { planRender, renderErrors } from "../core/render/jobs.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { buildApp } from "../server/app.ts";
 import { diskUsed } from "../server/disk.ts";
@@ -267,9 +267,7 @@ if (values.render && artifacts > 0) {
   const r = new Renderer();
   try {
     for (const x of await r.renderAll(planRender(dir).jobs)) {
-      const file = `${x.page}/${x.frameId}`;
-      if (x.status !== "ok" && !x.diagnostics.length) findings.push({ code: "RENDER_FAILED", severity: "error", file, frameId: x.frameId, message: `Frame ${x.frameId} did not render.` });
-      for (const d of x.diagnostics) if (["D006", "D013", "D016", "D017"].includes(d.code)) findings.push({ code: d.code, severity: "error", file, ...(d.line ? { line: d.line } : {}), frameId: x.frameId, message: d.message });
+      findings.push(...renderErrors(x));
     }
   } finally {
     await r.close();
