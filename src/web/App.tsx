@@ -6,7 +6,7 @@ import { api, getLocal, json, keepPrev, mergeRenders } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
-import { MyCanvases } from "./canvases.tsx";
+import { Apps, MyCanvases } from "./canvases.tsx";
 import { Timeline } from "./history.tsx";
 import type { Client } from "./history.tsx";
 import { Topics } from "./topics.tsx";
@@ -683,6 +683,8 @@ function Projects({ local, artifacts }: { local?: Local; artifacts?: ArtifactRow
         <h1>All projects</h1>
         {local && <span className="muted">{local.owner}/{local.repo}</span>}
       </header>
+      <Apps />
+      <h2>Canvases</h2>
       {!artifacts ? (
         <p className="muted">Loading…</p>
       ) : artifacts.length === 0 ? (
