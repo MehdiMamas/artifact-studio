@@ -127,6 +127,8 @@ One approval for the whole plan, then build to the end; each phase is gated by i
 - 5 follows 1.
 - 7 and 8 come last.
 
+Blueprint v2 ([blueprint-v2.md](blueprint-v2.md), #101) runs on top of phases 1, 2 and 5: its prototypes are Studio apps.
+
 ## Edge cases
 
 - **Studio isn't running** when an agent calls the MCP: the MCP starts it, or reuses the running instance (#47), and never takes a second port.
