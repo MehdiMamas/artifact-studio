@@ -120,11 +120,13 @@ One approval for the whole plan, then build to the end; each phase is gated by i
 | 5 | **Studio review for apps** | Paused-clock snapshots, compare and pinned comments work on apps as on frames | Compare two versions of an app and see the pixel diff; a pinned comment goes stale after an edit |
 | 6 | **Bring my claude.ai artifacts home** | Importer: claude.ai artifact → Studio app (pages, files, database rows where readable), keeping titles and versions as commits | My existing artifacts open locally and look the same (screenshot diff); nothing deleted on claude.ai |
 | 7 | **Desktop and co-edit** | PWA install per app; Yjs co-editing for Doc, Sheet and Whiteboard | Install an app to the Dock and open it offline; two windows edit one doc live |
+| 9 | **GitHub as the canvas library** | Connect GitHub (the `gh` sign-in already on the machine): home lists every canvas and app repo on GitHub, local or not. **Load** clones one on demand; **Offload** removes the local copy of one not used lately, after checking everything is pushed (its database dumped and committed first). Studio suggests offloading what hasn't been opened in N days; the owner confirms. | Offload a canvas, see it listed as "on GitHub", load it on another machine and it opens the same (screenshot diff, same database rows) |
 | 8 | **Every agent knows it** | The `studio` SKILL.md and MCP config shipped through Agent Sync / rulesync to all four agents on every machine | In a fresh session on each agent, "make me a dashboard of X" lands in Studio without being told how |
 
 - Phases 1 and 2 come first.
 - 3, 4 and 6 can run in parallel after 2.
 - 5 follows 1.
+- 9 can start after 1.
 - 7 and 8 come last.
 
 Blueprint v2 ([blueprint-v2.md](blueprint-v2.md), #101) runs on top of phases 1, 2 and 5: its prototypes are Studio apps.
@@ -136,21 +138,19 @@ Blueprint v2 ([blueprint-v2.md](blueprint-v2.md), #101) runs on top of phases 1,
 - **A page hangs** (an infinite loop or memory blow-up): it's in its own sandbox process, so Studio and other apps keep working, and the snapshot times out with a diagnostic.
 - **A page asks an agent in a loop:** the budget stops it and logs it, and the owner sees it on the home page.
 - **The agent CLI behind `studio.ask` isn't signed in, or isn't installed:** a clear error in the page, naming which CLI is missing; no fallback to a paid API key without an ask.
-- **Which machine hosts:** each machine runs its own Studio over its own hub. Apps sync through their git repos. Database files are per machine, unless the app is opened from the host machine over the tailnet. (Open question, Decision 2.)
+- **Which machine hosts:** each machine runs its own Studio over its own hub. Apps sync through their git repos. Database files are per machine (Decision 2B); an app's data moves between machines only as a dump committed to its repo (phase 9).
 - **An imported claude.ai artifact uses `window.claude.*`:** a shim maps it onto `studio.*`, so it runs unchanged where the call has an equivalent; unsupported calls show what's missing.
 - **Big files:** they're stored outside git (Git LFS or a plain store folder) above a size line, so the canvas repo stays small.
+- **Offload with unpushed work:** refused, naming what isn't pushed; nothing is removed until GitHub has it all.
+- **Load while offline:** the canvas shows as "on GitHub, not on this machine"; load waits for the network.
+- **Same app edited on two machines** (separate databases): code merges through git; if both machines changed the data, the newer dump is kept and the other is saved beside it, never dropped.
 - **Offline:** everything except `studio.ask` and network-declared apps works.
 
-## Decisions for the owner
+## Decisions (owner, 2026-12-04)
 
-1. Decision 1 above (A recommended).
-2. Database location for apps used on several machines:
-   - **A)** one host machine, others open it over the tailnet (recommended: one truth, no merge conflicts);
-   - **B)** each machine has its own database.
-3. Default agent behind `studio.ask`:
-   - **A)** the agent that created the app (recommended);
-   - **B)** always Claude;
-   - **C)** ask each time.
+1. Hosting: **A)** extend Studio.
+2. Data across machines: **B)** each machine has its own database, and **GitHub is the canvas library** (owner's words: "use github repos for canvases and stuff, so we should be able to offload things that arent being used, and be able to connect github to see all canvases in github that u can load"). See phase 9.
+3. Default agent behind `studio.ask`: **A)** the agent that created the app.
 
 ## Not doing
 

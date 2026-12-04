@@ -107,10 +107,10 @@ Click a tile â†’ Play opens at that state. In Play, "all states of this page" â†
 - **The scenario list and the real app drift:** the tests fail, so the build can't be called done.
 - **An app not built with web components** (native iOS): wall and Play use simulator screenshots per state; noted as a gap to solve in phase 0.
 
-## Decisions for the owner
+## Decisions (owner, 2026-12-04)
 
-1. Wall engine: **A)** Storybook inside Studio (recommended: widely used, free, every frontend dev knows it); **B)** Studio's own gallery.
-2. Diagrams: **A)** decide in phase 0 by trying both (recommended); **B)** PlantUML as today; **C)** Mermaid.
+1. Wall engine: **A)** Storybook inside Studio.
+2. Diagrams: **A)** try PlantUML and Mermaid in phase 0, then pick.
 
 ## Sources
 
