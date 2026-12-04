@@ -4,7 +4,7 @@ import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, r
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { childEnv } from "../core/child-env.ts";
-import { gitRoot } from "../core/compare/git.ts";
+import { gitRoot, relTo } from "../core/compare/git.ts";
 import { realInside } from "../core/format/scan.ts";
 import { scanFrame } from "../core/format/scan.ts";
 import { validate, walk } from "../core/format/validate.ts";
@@ -183,7 +183,7 @@ export async function commitVersion(root: string, id: string, a: { version: numb
     if (await git(g, ["tag", "--list", tag])) throw new WriteError("CONFLICT", `Tag ${tag} already exists.`, "Use the next version number.");
   }
   // Stage only what the write tools make: artifact.json, page.json and frame files. Anything else under root stays out of the commit.
-  const top = relative(g, root).split(sep).join("/");
+  const top = relTo(g, root).split(sep).join("/");
   const at = top ? `${top}/` : "";
   if (await git(g, ["diff", "--cached", "--name-only", "--", root])) throw new WriteError("CONFLICT", "Something is already staged under the artifact folder.", "Commit or unstage it (git restore --staged), then retry.");
   const mine = /^(artifact\.json|pages\/[^/]+\/(page\.json|frames\/[A-Za-z0-9][A-Za-z0-9._-]*\.(html|md|svg|puml)))$/;

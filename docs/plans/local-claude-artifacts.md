@@ -1,6 +1,6 @@
 # Plan: Studio becomes local Claude artifacts, for every agent, no limits
 
-Status: proposed, in discussion. Nothing gets built until the owner says go.
+Status: **building** (owner call, 2026-12-04). Phases 0 and 1 are merged (#103, #105); phases 2–9 are being built, beside Blueprint v2.
 Supersedes the open phases of [close-the-gap.md](close-the-gap.md) (#83); the phases already merged there stay.
 
 ## Goal

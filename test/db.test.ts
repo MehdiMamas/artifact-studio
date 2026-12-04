@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -420,6 +420,23 @@ describe("backup", () => {
     backup(db, join(d, "b.db"));
     db.close();
     expect(readdirSync(d).filter((f) => f.includes(".tmp-"))).toEqual([]);
+  });
+});
+
+describe("backup through a symlinked path", () => {
+  it("refuses the live database reached by a symlinked folder or file, in either direction", () => {
+    const d = tmp();
+    mkdirSync(join(d, "real"));
+    symlinkSync(join(d, "real"), join(d, "link"));
+    const db = openDb(join(d, "link", "studio.db")); // opened through the symlink
+    expect(() => backup(db, join(d, "real", "studio.db"))).toThrow(/live database/);
+    expect(() => backup(db, join(d, "link", "studio.db"))).toThrow(/live database/);
+    db.close();
+    const db2 = openDb(join(d, "real", "studio.db"));
+    expect(() => backup(db2, join(d, "link", "studio.db"))).toThrow(/live database/);
+    symlinkSync(join(d, "real", "studio.db"), join(d, "alias.db"));
+    expect(() => backup(db2, join(d, "alias.db"))).toThrow(/live database/);
+    db2.close();
   });
 });
 

@@ -34,7 +34,7 @@ export const appDir = (root: string, app: string) => join(root, "apps", app);
 
 /** A relative path inside an app: parts of letters, digits and . _ @ + - ; no "..", no leading dot, no empty part; never an artifact.json (it would make the folder a second artifact). */
 export function cleanPath(p: unknown): string {
-  if (typeof p !== "string" || p.length > 200 || !p.split("/").every((s) => SEG.test(s))) throw bad(`Bad path ${JSON.stringify(p)}.`, "Use a relative path of letters, digits and . _ @ + - ; no .., no part starting with a dot.");
+  if (typeof p !== "string" || p.length > 200 || !p.split("/").every((s) => SEG.test(s)) || p.split("/")[0] === "_studio") throw bad(`Bad path ${JSON.stringify(p)}.`, "Use a relative path of letters, digits and . _ @ + - ; no .., no part starting with a dot, no top folder _studio (the bridge lives there).");
   const low = p.toLowerCase();
   if (low === "artifact.json" || low.endsWith("/artifact.json")) throw bad("An app file cannot be named artifact.json (in any letter case).");
   if (low === "app.json" && p !== "app.json") throw bad("The manifest is app.json, in lower case.");

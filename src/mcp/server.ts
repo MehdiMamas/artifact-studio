@@ -9,7 +9,7 @@ import { gunzipSync } from "node:zlib";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { onOrigin } from "../core/git/repo.ts";
-import { branches, checkout, gitRoot, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
+import { branches, checkout, gitRoot, relTo, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
 import { realInside } from "../core/format/scan.ts";
 import type { Finding, Frame, Page } from "../core/format/types.ts";
 import { validate } from "../core/format/validate.ts";
@@ -20,7 +20,8 @@ import { blobSha } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
 import { buildApp, LOCAL_RENDERS } from "../server/app.ts";
-import { appUrl, deleteApp, edit as editApp, listApps, listFiles, publish, readFile } from "./apps.ts";
+import { DataError, OWNER } from "./appdata.ts";
+import { appDir, appUrl, deleteApp, edit as editApp, listApps, listFiles, publish, readFile, readManifest } from "./apps.ts";
 import { commitVersion, createFrame, FILE, SLUG, updateFrame, WriteError } from "./write.ts";
 import type { Studio } from "../server/app.ts";
 import type { ErrorCode } from "../server/errors.ts";
@@ -108,7 +109,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
   const dir = resolve(opts.dir);
   const repo = basename(dir);
   const studio = await buildApp({ dir, data: opts.data, webDir: opts.webDir, renderer: opts.renderer, worker: !opts.remote, ...(opts.disk ? { disk: opts.disk } : {}) });
-  const { app, db, cs } = studio;
+  const { app, db, cs, appData } = studio;
   const origin = opts.origin ?? (() => "http://127.0.0.1:7420");
   const plans = new Map<string, Plan>();
   // Exports go to one folder per MCP process (mkdtemp makes it 0700) under random names; a file older than an hour is deleted on each call.
@@ -179,7 +180,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const c = await commitOf(ref, at);
       const g = await git(at);
       // shortcut: a commit's artifact is looked for in the folder the artifact has in the working tree; an artifact moved since is not found at older commits.
-      const rel = fwd(relative(g, at));
+      const rel = fwd(relTo(g, at));
       const tree = await treeAt(g, c.sha, rel);
       if (!tree) throw new ToolError("ARTIFACT_NOT_FOUND", `The artifact ${id} does not exist at ${c.short}.`, "list_commits lists the commits that have it.");
       const co = resolve(await checkout(g, tree, join(opts.data, "checkouts")));
@@ -629,6 +630,21 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const id = artifactId({ artifact: a.canvas }, await studio.replan(a.canvas));
       return { id, root: rootOf(id) };
     };
+    // --- App data (#100 phase 2): the same documents a page keeps through studio.db; an agent acts as the owner. ---
+    const dataIn = async (a: { canvas?: string; app: string }) => {
+      const { id, root } = await appIn(a);
+      if (!readManifest(appDir(root, a.app))) throw new ToolError("NOT_FOUND", `No such app: ${a.app}.`, "list_apps lists them.");
+      return { canvas: id, app: a.app, root, who: OWNER };
+    };
+    const dataOp = async <T>(f: () => T): Promise<T> => {
+      try {
+        return f();
+      } catch (e) {
+        throw e instanceof DataError ? new ToolError(e.code, e.message, e.hint) : e;
+      }
+    };
+    const coll = z.string().min(1).max(64).describe("Collection name: letters, digits and . _ -");
+    const docId = z.string().min(1).max(128);
     if (!opts.hosted) {
       tool("list_apps", "Apps published in the canvas (all canvases when canvas is left off): id, title, icon, version (last commit that touched the app) and url (its own origin).", appCanvas, async (a) => {
         const plan = await studio.replan(a.canvas);
@@ -644,6 +660,22 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
         const { root } = await appIn(a);
         return { data: await writingApp(() => readFile(root, a.app, a.path, a.offset, a.limit)) };
       });
+
+      tool("db_get", "One document of an app's data: { id, doc, updated_at, updated_by }, or null.", { ...appCanvas, app: appName, collection: coll, id: docId }, async (a) => {
+        const ref = await dataIn(a);
+        return { data: { row: await dataOp(() => appData.get(ref, a.collection, a.id)) } };
+      });
+      tool("db_list", "Documents of one collection, ordered by id: where is { field: value } (equality on top-level fields), limit 1 to 1000 (default 100), offset.", { ...appCanvas, app: appName, collection: coll, where: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(), limit: z.number().int().min(1).max(1000).optional(), offset: z.number().int().min(0).optional() }, async (a) => {
+        const ref = await dataIn(a);
+        return { data: { rows: await dataOp(() => appData.list(ref, a.collection, a)) } };
+      });
+      tool("db_query", "Read-only SQL over the app's data: one SELECT (or WITH ... SELECT) on the table docs(collection, id, doc, updated_at, updated_by); doc is JSON text (use json_extract). params fill ? marks. At most 1000 rows. Includes the reserved _storage collection.", { ...appCanvas, app: appName, sql: z.string().min(1).max(10_000), params: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).max(50).optional() }, async (a) => {
+        const ref = await dataIn(a);
+        return { data: { rows: await appData.query(ref, a.sql, a.params).catch((e) => { throw e instanceof DataError ? new ToolError(e.code, e.message, e.hint) : e; }) } };
+      });
+      tool("db_rules_get", "The effective access rules of an app's data (apps/<app>/rules.json; default: viewers read, the owner writes). Agents act as the owner, so rules never stop them.", { ...appCanvas, app: appName }, async (a) => ({ data: await dataOp(async () => appData.rules(await dataIn(a))) }));
+      tool("db_usage", "Size of an app's data: documents, database bytes, uploaded files and their bytes, and the limits.", { ...appCanvas, app: appName }, async (a) => ({ data: await dataOp(async () => appData.usage(await dataIn(a))) }));
+      tool("db_whoami", "Who the app data calls act as here: the owner.", { ...appCanvas, app: appName }, async (a) => ({ data: await dataOp(async () => appData.whoami(await dataIn(a))) }));
     }
 
     // Off with --read-only / STUDIO_MCP_READ_ONLY=1; a hosted endpoint must pass readOnly (nothing there is wired yet).
@@ -715,6 +747,15 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
         const { canvas: _c, ...rest } = a;
         const r = await writingApp(() => editApp(root, rest));
         return { data: { canvas: id, app: a.app, version: r.version } };
+      });
+
+      tool("db_write", "Writes one document of an app's data (doc an object, at most 256 KiB), or deletes it with doc null. Replaces the whole document.", { ...appCanvas, app: appName, collection: coll, id: docId, doc: z.record(z.string(), z.unknown()).nullable() }, async (a) => {
+        const ref = await dataIn(a);
+        return { data: await dataOp(() => appData.write(ref, a.collection, a.id, a.doc)) };
+      });
+      tool("db_str_replace", "Replaces text in one top-level text field of a document: old must occur exactly once; all or nothing.", { ...appCanvas, app: appName, collection: coll, id: docId, field: z.string().min(1).max(64), old: z.string().min(1).max(MAX_SOURCE), new: z.string().max(MAX_SOURCE) }, async (a) => {
+        const ref = await dataIn(a);
+        return { data: await dataOp(() => appData.strReplace(ref, a.collection, a.id, a.field, a.old, a.new)) };
       });
 
       tool("delete", "Archives an app: its folder moves to apps/.archive/<app>-<UTC time> in one commit. It leaves list_apps and stops being served; git keeps everything. With base_version, refused (CONFLICT) if the app changed since.", { ...appCanvas, app: appName, base_version: z.string().regex(/^([0-9a-f]{40})?$/).optional() }, async (a) => {
