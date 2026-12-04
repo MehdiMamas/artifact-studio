@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Check } from "../core/git/repo.ts";
 import type { CanvasRow, CanvasesResponse } from "../server/canvases.ts";
 import { json } from "./api.ts";
+import { Invitations, People } from "./people.tsx";
 
 const post = <T,>(url: string, body: unknown) => json<T>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const ago = (iso: string) => {
@@ -49,7 +50,7 @@ export function Checks({ checks, onRecheck, busy }: { checks: Check[]; onRecheck
   );
 }
 
-function Row({ c, me, onOpen, onRelink, onSync, onPin, busy, syncing }: { c: CanvasRow; me: string; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; onSync: (c: CanvasRow) => void; onPin: (c: CanvasRow) => void; busy: boolean; syncing: boolean }) {
+function Row({ c, me, onOpen, onRelink, onSync, onPin, onPeople, busy, syncing }: { c: CanvasRow; me: string; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; onSync: (c: CanvasRow) => void; onPin: (c: CanvasRow) => void; onPeople: (c: CanvasRow) => void; busy: boolean; syncing: boolean }) {
   const href = `/?${new URLSearchParams({ artifact: c.folder })}`;
   return (
     <li>
@@ -68,6 +69,7 @@ function Row({ c, me, onOpen, onRelink, onSync, onPin, busy, syncing }: { c: Can
           {c.openComments > 0 && <span className="muted"> · {c.openComments} open comment{c.openComments === 1 ? "" : "s"}</span>}
         </div>
         {c.sync && <div className={c.sync.result === "conflict" || c.sync.result === "failed" ? "err" : "muted"} role="status">{c.sync.message}</div>}
+        {c.mine && c.repo && <button type="button" onClick={() => onPeople(c)}>People</button>}
         <div className="muted">{c.newestTag.replace(/^.*\//, "")} {c.lastCommit ? ago(c.lastCommit) : ""}{c.mine || !me ? "" : ""}</div>
       </div>
       {c.remoteMissing || c.noOrigin ? (
@@ -137,6 +139,7 @@ export function MyCanvases() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState("");
+  const [peopleOf, setPeopleOf] = useState("");
 
   const load = useCallback(async (fresh = false) => {
     try {
@@ -255,9 +258,11 @@ export function MyCanvases() {
             <button type="button" aria-pressed={tab === "shared"} onClick={() => setTab("shared")}>Shared with you {shared}</button>{" "}
             <input type="search" aria-label="Find a canvas" placeholder="Find a canvas…" value={q} onChange={(e) => setQ(e.target.value)} />
           </p>
+          <Invitations onAccepted={() => void load(true)} onError={setErr} />
+          {peopleOf && <People repo={peopleOf} onClose={() => setPeopleOf("")} />}
           <Space onDone={() => void load()} onError={setErr} />
           {rows.length === 0 ? <p className="muted">No canvases here.</p> : (
-            <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} syncing={syncing === c.folder} onSync={sync} onPin={pin} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
+            <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} syncing={syncing === c.folder} onSync={sync} onPin={pin} onPeople={(x) => setPeopleOf(x.repo)} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
           )}
         </>
       )}
