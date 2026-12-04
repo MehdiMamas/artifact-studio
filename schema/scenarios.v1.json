@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["page", "title", "scenarios"],
+  "properties": {
+    "page": { "$ref": "#/$defs/slug" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "journey": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "scenarios": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "$ref": "#/$defs/scenario" } }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 63 },
+    "scenarioId": { "type": "string", "pattern": "^[a-z]+(-[a-z]+)*$", "maxLength": 63 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "trigger", "given", "when", "then", "expect", "mock"],
+      "properties": {
+        "id": { "$ref": "#/$defs/scenarioId" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "trigger": { "$ref": "#/$defs/text" },
+        "given": { "$ref": "#/$defs/text" },
+        "when": { "$ref": "#/$defs/text" },
+        "then": { "$ref": "#/$defs/text" },
+        "expect": { "$ref": "#/$defs/text", "description": "Text that must be visible once the scenario has run: the machine-checked form of `then`." },
+        "mock": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/mock" } },
+        "steps": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/step" } }
+      }
+    },
+    "mock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "path"],
+      "properties": {
+        "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        "path": { "type": "string", "pattern": "^/", "maxLength": 240 },
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "body": {},
+        "delayMs": { "type": "integer", "minimum": 0, "maximum": 60000 },
+        "network": { "enum": ["offline", "hang"] }
+      },
+      "if": { "not": { "required": ["network"] } },
+      "then": { "required": ["status"] }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "target"],
+      "properties": {
+        "action": { "enum": ["click", "fill"] },
+        "target": { "type": "string", "minLength": 1, "maxLength": 120, "description": "A button's text or a field's label." },
+        "value": { "type": "string", "maxLength": 300 }
+      },
+      "if": { "properties": { "action": { "const": "fill" } } },
+      "then": { "required": ["value"] }
+    }
+  }
+}

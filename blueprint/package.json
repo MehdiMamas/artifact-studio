@@ -1,0 +1,30 @@
+{
+  "name": "blueprint-scenarios",
+  "private": true,
+  "type": "module",
+  "description": "Scenario files (one per page) and what is generated from them: wall stories, Play buttons, Playwright tests.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "gen": "node scripts/gen.mjs",
+    "build": "npm run gen && vite build --outDir dist/play && storybook build --quiet --disable-telemetry -o dist/wall",
+    "test:unit": "node --test tests/gen.test.mjs",
+    "test": "npm run test:unit && npm run build && tsc -p . && playwright test",
+    "storybook": "npm run gen && storybook dev --disable-telemetry -p 6006"
+  },
+  "dependencies": {
+    "@mswjs/interceptors": "^0.45.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@storybook/react-vite": "^11.0.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "ajv": "^8.20.0",
+    "storybook": "^11.0.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

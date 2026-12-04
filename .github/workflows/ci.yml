@@ -55,6 +55,29 @@ jobs:
       - name: Hand the workspace back to the runner user (a container job writes as root, and the runner's cleanup hook cannot delete that)
         if: always()
         run: chown -R 1000:1000 .
+  blueprint:
+    # The scenario format and what is generated from it (blueprint/): own package, same pinned Chromium as the render engine.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble-amd64@sha256:766137e2d9caad4744187e53cdc89320ba6f2eb57cff097374020944b44dd0a9
+      options: --shm-size=1gb
+    defaults:
+      run:
+        working-directory: blueprint
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: blueprint/package-lock.json
+      - run: npm ci
+      - run: npm run gen
+      - run: npm test
+      - name: Hand the workspace back to the runner user
+        if: always()
+        run: chown -R 1000:1000 .
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5
