@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -266,4 +266,50 @@ describe("a full disk", () => {
       await s.close();
     }
   }, 180_000);
+});
+
+describe("symlinks", () => {
+  const html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>t</title></head><body><h1>t</h1></body></html>";
+  /** A one-commit repository whose artifact sits in `at` (relative to the repo). */
+  const makeRepo = (repo: string, at: string) => {
+    const root = join(repo, at);
+    mkdirSync(join(root, "pages/p/frames"), { recursive: true });
+    writeFileSync(join(root, "artifact.json"), JSON.stringify({ schemaVersion: 1, id: "work", title: "Work", pages: ["p"] }));
+    writeFileSync(join(root, "pages/p/page.json"), JSON.stringify({ id: "p", title: "P", frames: [{ id: "one", title: "one", src: "frames/one.html", x: 0, y: 0, w: 400, h: 300 }] }));
+    writeFileSync(join(root, "pages/p/frames/one.html"), html);
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: repo });
+    g("init", "-q");
+    g("add", "-A");
+    g("commit", "-qm", "a");
+  };
+  const commitsOf = async (dir: string, name: string) => {
+    const s = await buildApp({ dir, data: join(tmp, `data-${name}`) });
+    try {
+      const res = await get(s, `${R}/${name}/artifacts/work/commits`);
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json<{ git: boolean; commits: unknown[] }>();
+    } finally {
+      await s.close();
+    }
+  };
+
+  it("finds the history when the opened folder is a symlink from outside the repository into it", async () => {
+    // No parent of the link is the repo top, so gitRoot returns git's spelling and only relTo's realpath maps the link inside it.
+    const repo = join(tmp, "target");
+    makeRepo(repo, "sub/deep");
+    mkdirSync(join(tmp, "elsewhere"));
+    symlinkSync(join(repo, "sub/deep"), join(tmp, "elsewhere", "link"));
+    const r = await commitsOf(join(tmp, "elsewhere", "link"), "link");
+    expect(r.git).toBe(true);
+    expect(r.commits).toHaveLength(1);
+  }, 60_000);
+
+  it("finds the history when the opened folder is a symlink to a folder inside the same repository", async () => {
+    const repo = join(tmp, "inrepo");
+    makeRepo(repo, "sub/deep");
+    symlinkSync(join(repo, "sub/deep"), join(repo, "alias"));
+    const r = await commitsOf(join(repo, "alias"), "alias");
+    expect(r.git).toBe(true);
+    expect(r.commits).toHaveLength(1);
+  }, 60_000);
 });

@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { compare } from "../core/compare/compare.ts";
 import type { SideFrame } from "../core/compare/compare.ts";
 import { topicsOf } from "../core/compare/topics.ts";
-import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, gitRoot, isAncestor, membersOf, mergeBase, onBranch, REF, resolveCommit, tagsOf, touches, treeAt, WORKTREE } from "../core/compare/git.ts";
+import { aheadBehind, branches, branchNames, checkout, commitsFor, diff, dirty, gitRoot, relTo, isAncestor, membersOf, mergeBase, onBranch, REF, resolveCommit, tagsOf, touches, treeAt, WORKTREE } from "../core/compare/git.ts";
 import type { Commit } from "../core/compare/git.ts";
 import type { Priority } from "../core/db/jobs.ts";
 import type { Finding } from "../core/format/types.ts";
@@ -228,7 +228,7 @@ export function registerCompare(c: Ctx) {
   async function open(q: { base: string; head: string; page?: string }, artifactId: string) {
     const m = c.artifactOf(artifactId);
     if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
-    const rel = fwd(relative(await root(artifactId), m.root));
+    const rel = fwd(relTo(await root(artifactId), m.root));
     const headP = refOf(q.head, true, artifactId);
     const baseP = q.base === "none" ? undefined : refOf(q.base, false, artifactId);
     baseP?.catch(() => {}); // a head error is reported first; this keeps the base's own failure from being unhandled
@@ -260,7 +260,7 @@ export function registerCompare(c: Ctx) {
     if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
     const g = await root(artifactId);
     const spec = await refOf(sha, false, artifactId);
-    const b = await build(spec, artifactId, fwd(relative(g, m.root)));
+    const b = await build(spec, artifactId, fwd(relTo(g, m.root)));
     if (!b?.m) throw stop("ARTIFACT_NOT_FOUND", `The artifact does not exist at ${spec.info.short}.`);
     if (b.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${spec.info.short}.`, { details: { sha: spec.info.sha, findings: b.invalid } });
     const pages = b.m.pages.map((p) => p.id);
@@ -280,7 +280,7 @@ export function registerCompare(c: Ctx) {
     const m = c.artifactOf(artifactId);
     if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
     const spec = await refOf(ref, false, artifactId);
-    const b = await build(spec, artifactId, fwd(relative(await root(artifactId), m.root)));
+    const b = await build(spec, artifactId, fwd(relTo(await root(artifactId), m.root)));
     if (!b?.m) throw stop("ARTIFACT_NOT_FOUND", `The artifact does not exist at ${spec.info.short}.`);
     if (b.invalid) throw stop("MANIFEST_INVALID", `The manifest is invalid at ${spec.info.short}.`, { details: { sha: spec.info.sha, findings: b.invalid } });
     const page = b.m.pages.find((p) => p.id === (pageId ?? b.m!.art.pages[0]));
@@ -303,7 +303,7 @@ export function registerCompare(c: Ctx) {
       if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
       const g = c.hosted ? undefined : await gitRoot(m.root);
       if (!g) return { git: false, dirty: false, commits: [] } satisfies CommitsResponse;
-      const rel = fwd(relative(g, m.root));
+      const rel = fwd(relTo(g, m.root));
       const { limit = 50, ref: at = "HEAD", all = false } = req.query;
       const list = await commitsFor(g, rel, limit, at, all);
       const tags = await tagsOf(g, m.art.id, all ? undefined : at, ""); // release and topic tags, only those on this history
@@ -362,7 +362,7 @@ export function registerCompare(c: Ctx) {
       const m = c.artifactOf(req.params.artifact);
       if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
       const g = await root();
-      const rel = fwd(relative(g, m.root));
+      const rel = fwd(relTo(g, m.root));
       // An open topic runs to HEAD only when its start is on HEAD's history; an orphan start counts itself.
       const members = (from: string, to: string) => (to !== "HEAD" ? membersOf(g, rel, from, to) : isAncestor(g, from, "HEAD").then((ok) => membersOf(g, rel, from, ok ? "HEAD" : from)));
       return { topics: await topicsOf(await tagsOf(g, m.art.id), members) } satisfies TopicsResponse;
@@ -376,7 +376,7 @@ export function registerCompare(c: Ctx) {
       const m = c.artifactOf(req.params.artifact);
       if (!m) throw stop("ARTIFACT_NOT_FOUND", "No such artifact.");
       const g = await root(req.params.artifact);
-      const rel = fwd(relative(g, m.root));
+      const rel = fwd(relTo(g, m.root));
       const { current, list } = await branches(g);
       // shortcut: one git call per branch for the counts; a repository with hundreds of branches wants a batched for-each-ref ahead-behind (git 2.41+).
       const out = await Promise.all(

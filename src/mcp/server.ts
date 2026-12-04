@@ -9,7 +9,7 @@ import { gunzipSync } from "node:zlib";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { onOrigin } from "../core/git/repo.ts";
-import { branches, checkout, gitRoot, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
+import { branches, checkout, gitRoot, relTo, REF, resolveCommit, treeAt, WORKTREE } from "../core/compare/git.ts";
 import { realInside } from "../core/format/scan.ts";
 import type { Finding, Frame, Page } from "../core/format/types.ts";
 import { validate } from "../core/format/validate.ts";
@@ -179,7 +179,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const c = await commitOf(ref, at);
       const g = await git(at);
       // shortcut: a commit's artifact is looked for in the folder the artifact has in the working tree; an artifact moved since is not found at older commits.
-      const rel = fwd(relative(g, at));
+      const rel = fwd(relTo(g, at));
       const tree = await treeAt(g, c.sha, rel);
       if (!tree) throw new ToolError("ARTIFACT_NOT_FOUND", `The artifact ${id} does not exist at ${c.short}.`, "list_commits lists the commits that have it.");
       const co = resolve(await checkout(g, tree, join(opts.data, "checkouts")));
