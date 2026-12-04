@@ -184,9 +184,37 @@ describe("local server", () => {
     expect(again.json()).toEqual({ queued: 0, cached: 1 });
     // A shared stylesheet the frame uses changes, the frame's own file does not: the picture is stale and queues again.
     appendFileSync(join(dir, "shared", "tokens.css"), " /* edited */ ");
-    expect((await get(`${A}/snapshot`)).json<SnapshotResponse>().frames.find((f) => f.id === "cart")?.render.status).toBe("queued");
+    const queued = (await get(`${A}/snapshot`)).json<SnapshotResponse>().frames;
+    expect(queued.find((f) => f.id === "cart")?.render).toMatchObject({ status: "queued", prev: { png } });
+    expect(queued.find((f) => f.id === "cart")?.render.png).toBeUndefined(); // drawing only: the render is not current
+    expect(queued.find((f) => f.id === "cart-empty")?.render.prev).toBeUndefined(); // never rendered: nothing to show
+    expect((await get(`${A}/frames/cart`)).json<FrameDetail>().render.prev).toBeUndefined();
     const stale = await srv.app.inject({ method: "POST", url: `${A}/render`, headers: host, payload: { frames: ["cart"] } });
     expect(stale.json()).toEqual({ queued: 1, cached: 0 });
+  }, 60_000);
+
+  it("a frame that fails keeps its last good image as prev", async () => {
+    const d = join(tmp, "keep");
+    cpSync("test/fixtures/valid", d, { recursive: true });
+    const s2 = await buildApp({ dir: d, data: join(tmp, "data3") });
+    const B = "/api/repos/local/keep/artifacts/shop-blueprint";
+    const snap = async () => (await s2.app.inject({ method: "GET", url: `${B}/snapshot?page=v1`, headers: host })).json<SnapshotResponse>().frames.find((f) => f.id === "cover")!.render;
+    try {
+      await s2.app.inject({ method: "POST", url: `${B}/render`, headers: host, payload: { page: "v1" } });
+      let ok = await snap();
+      for (let i = 0; i < 300 && ok.status !== "ok"; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        ok = await snap();
+      }
+      expect(ok.png).toMatch(/^[0-9a-f]{64}$/);
+      appendFileSync(join(d, "pages", "v1", "frames", "cover.md"), "\n[Gone](nope.html)\n");
+      await s2.app.inject({ method: "POST", url: `${B}/render`, headers: host, payload: { page: "v1" } });
+      const bad = await snap();
+      expect(bad).toMatchObject({ status: "failed", prev: { png: ok.png } });
+      expect(bad.png).toBeUndefined();
+    } finally {
+      await s2.close();
+    }
   }, 60_000);
 
   it("the links route names a link to another page's frame, and answers 404 for an unknown artifact", async () => {

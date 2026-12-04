@@ -69,7 +69,7 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
   const markColors = useRef<Record<string, string>>({});
   // Thumbnails drawn on the 2D canvas for frames too small for an element; each loads once and redraws when ready.
   const thumbs = useRef(new Map<string, HTMLImageElement>());
-  const [dom, setDom] = useState<{ i: number; url?: string }[]>([]);
+  const [dom, setDom] = useState<{ i: number; url?: string; old?: boolean }[]>([]);
   // Per frame, the level URL on screen; a better level replaces it only once it has loaded and decoded, so a frame never blanks while it sharpens.
   const shown = useRef(new Map<string, string>());
   const loader = useRef<ImageLoader | undefined>(undefined);
@@ -152,9 +152,12 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
     const list = near.map((i) => {
       const f = frames[i]!;
       const r = renders.get(f.id);
-      if (r?.status !== "ok" || !r.png) return { i };
+      // A queued or failed frame with an earlier good render draws that one (marked), through the same levels and queue.
+      const png = r?.status === "ok" ? r.png : r?.prev?.png;
+      if (!png) return { i };
+      const old = r?.status !== "ok";
       const px = f.w * z * dpr;
-      const want = levelUrl(repoId, r.png, pickLevel(f.w, px));
+      const want = levelUrl(repoId, png, pickLevel(f.w, px));
       let src = want;
       let url = ld.ready(want);
       if (!url) {
@@ -163,12 +166,12 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
         src = was ?? "";
         url = was ? ld.ready(was) : undefined;
         if (!url) {
-          const closest = levelsOf(f.w).filter((l) => ld.ready(levelUrl(repoId, r.png!, l.size))).sort((p, q) => Math.abs(p.px - px) - Math.abs(q.px - px))[0];
+          const closest = levelsOf(f.w).filter((l) => ld.ready(levelUrl(repoId, png, l.size))).sort((p, q) => Math.abs(p.px - px) - Math.abs(q.px - px))[0];
           if (closest) {
-            src = levelUrl(repoId, r.png, closest.size);
+            src = levelUrl(repoId, png, closest.size);
             url = ld.ready(src);
           } else {
-            src = levelUrl(repoId, r.png, "thumb");
+            src = levelUrl(repoId, png, "thumb");
             wanted.set(src, dist(i) - 1e6); // nothing to show yet: the small one first
           }
         }
@@ -177,10 +180,10 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
         shown.current.set(f.id, src);
         used.push(src);
       }
-      return { i, url };
+      return { i, url, old };
     });
     ld.want(wanted, used);
-    const domSig = list.map((d) => `${d.i}:${d.url}`).join(",");
+    const domSig = list.map((d) => `${d.i}:${d.url}:${d.old ? 1 : 0}`).join(",");
     if (domSig !== sig.current.dom) {
       sig.current.dom = domSig;
       setDom(list);
@@ -209,7 +212,8 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
         const edge = mk && markColors.current[mk];
         if (mk === "dim") ctx.globalAlpha = 0.35;
         const r = renders.get(f.id);
-        const url = st === "ok" && r?.png && f.w * z >= 4 ? imgUrl(repoId, r.png, "thumb") : undefined;
+        const png = st === "ok" ? r?.png : r?.prev?.png;
+        const url = png && f.w * z >= 4 ? imgUrl(repoId, png, "thumb") : undefined;
         let img = url ? thumbs.current.get(url) : undefined;
         if (url && !img) {
           img = new Image();
@@ -578,7 +582,7 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
             <span>{b.title}<i>frames {b.count}</i>{b.error && <i> · could not load: {b.error}</i>}</span>
           </div>
         ))}
-        {dom.map(({ i, url }) => {
+        {dom.map(({ i, url, old }) => {
           const f = frames[i];
           if (!f) return null;
           const r = renders.get(f.id);
@@ -587,6 +591,7 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
               key={f.id}
               className={`fr${f.id === selected ? " sel" : ""}${r?.status === "failed" ? " bad" : url ? "" : " wait"}${marks?.has(f.id) ? ` mk-${marks.get(f.id)}` : ""}`}
               data-label={`${f.title} · ${f.w}×${f.h}`}
+              data-stale={url && old ? (r?.status === "failed" ? "render failed" : "updating") : undefined}
               style={{ left: f.x, top: f.y, width: f.w, height: f.h, "--w": f.w, backgroundImage: url && `url(${url})` } as CSSProperties}
             />
           );

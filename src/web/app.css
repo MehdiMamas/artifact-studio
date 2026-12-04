@@ -311,3 +311,6 @@ mark { background: var(--accent-bg); color: var(--accent); border-radius: 2px; }
 .anim-stage iframe { border: 0; position: absolute; top: 0; left: 0; background: #fff; }
 .anim-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .anim-bar input[type="range"] { flex: 1; min-width: 0; }
+/* A queued or failed frame drawn from its last good render says so; the marker keeps its size on screen like the label. */
+.fr[data-stale]::after { content: attr(data-stale); position: absolute; right: 0; top: 0; transform: scale(calc(1 / var(--z))); transform-origin: 100% 0; padding: 1px 6px; font: 500 11px/16px var(--font-mono); white-space: nowrap; color: var(--on-accent); background: var(--accent); border-radius: 0 0 0 3px; }
+.fr.bad[data-stale]::after { background: var(--error); }

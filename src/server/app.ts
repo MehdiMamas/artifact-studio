@@ -343,11 +343,27 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const same = r !== undefined && r.srcBlob === src;
       const fresh = same && r.rstate === "ok" && r.deps !== null && engineFits(r.engine!, j.frame) && renderKey(r.engine!, j.frame.w, j.frame.h, src, liveDeps(j, JSON.parse(r.deps) as Dep[], (p) => depBlobOf(j.root, p))) === r.renderKey;
       if (fresh) out.set(j.frame.id, { status: "ok", png: strip(r.png), snapshot: strip(r.snapshot), key: r.renderKey!, ...(r.variants ? { variants: variantHashes(r.variants) } : {}) });
-      else if (same && r.state === "failed") out.set(j.frame.id, { status: "failed" });
-      else if (same && r.state === "store_full" && disk() >= 0.95) out.set(j.frame.id, { status: "failed", reason: "store_full" });
-      else out.set(j.frame.id, skipped.has(skipKey(j)) && disk() >= 0.9 ? { status: "queued", reason: "storage_low" } : { status: "queued" });
+      else if (same && r.state === "failed") out.set(j.frame.id, ({ status: "failed" }));
+      else if (same && r.state === "store_full" && disk() >= 0.95) out.set(j.frame.id, ({ status: "failed", reason: "store_full" }));
+      else out.set(j.frame.id, (skipped.has(skipKey(j)) && disk() >= 0.9 ? { status: "queued", reason: "storage_low" } : { status: "queued" }));
+    }
+    // A frame that is not fresh also carries its last good image, for drawing only.
+    if ([...out.values()].some((i) => i.status !== "ok")) {
+      const last = lastGood(pageId);
+      for (const [id, i] of out) if (i.status !== "ok" && last.has(id)) out.set(id, { ...i, prev: last.get(id)! });
     }
     return out;
+  }
+
+  /** The newest ok render of each frame of a page (drawing only): this tree's own row first (its old renderKey, when that render is still ok), else the newest of an earlier tree. One indexed query (snapshot_frames_page). */
+  function lastGood(pageId: string): Map<string, NonNullable<RenderInfo["prev"]>> {
+    const rows = db
+      .prepare(
+        `SELECT s.frameId, r.renderKey, r.png, r.variants, max((s.treeSha = ?) * 1099511627776 + r.rowid) FROM snapshot_frames s JOIN renders r ON r.renderKey = s.renderKey
+         WHERE s.repoId = ? AND s.pageId = ? AND r.state = 'ok' AND r.png IS NOT NULL GROUP BY s.frameId`,
+      )
+      .all(TREE, repoId, pageId) as { frameId: string; renderKey: string; png: string; variants: string | null }[];
+    return new Map(rows.map((r) => [r.frameId, { png: strip(r.png)!, key: r.renderKey, ...(r.variants ? { variants: variantHashes(r.variants) } : {}) }]));
   }
 
   /** Queues the plan's frames that `pick` keeps and that are not rendered yet. */
@@ -527,10 +543,11 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const jobs = plan().jobs.filter((j) => j.artifact === m.art.id && j.pageId === page.id);
       const state = renderState(page.id, jobs);
       const stopped = new Set(plan().blocked.filter((b) => b.artifact === m.art.id && b.page === page.id).map((b) => b.frameId));
+      const last = stopped.size ? lastGood(page.id) : undefined;
       const frames: FrameRow[] = page.frames.map((f) => ({
         id: f.id, title: f.title, kind: kindOf(f.src), src: f.src, x: f.x, y: f.y, w: f.w, h: f.h, section: f.section,
         ...(jobs.find((j) => j.frame.id === f.id)?.frame.scripts ? { scripts: true } : {}),
-        render: stopped.has(f.id) ? { status: "failed" } : (state.get(f.id) ?? { status: "queued" }),
+        render: stopped.has(f.id) ? { status: "failed", ...(last?.has(f.id) ? { prev: last.get(f.id) } : {}) } : (state.get(f.id) ?? { status: "queued" }),
       }));
       return {
         repo: { id: repoId, fullName: `${owner}/${repo}` },
@@ -553,7 +570,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       if (!m || !page || !f || !refOk(req.query.ref)) return sendError(reply, "FRAME_NOT_FOUND", "No such frame.");
       const job = plan().jobs.find((j) => j.artifact === m.art.id && j.pageId === page.id && j.frame.id === f.id);
       const blocked = plan().blocked.find((b) => b.artifact === m.art.id && b.page === page.id && b.frameId === f.id);
-      const render: RenderInfo = (job && renderState(page.id, [job]).get(f.id)) || { status: "failed" };
+      const { prev: _prev, ...render }: RenderInfo = (job && renderState(page.id, [job]).get(f.id)) || { status: "failed" }; // prev is for drawing only
       let diagnostics: FrameDetail["render"]["diagnostics"] = [];
       if (render.png) {
         const row = db.prepare("SELECT diagnostics FROM renders WHERE repoId = ? AND png = ?").get(repoId, `sha256:${render.png}`) as { diagnostics: string } | undefined;

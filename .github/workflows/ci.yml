@@ -50,6 +50,8 @@ jobs:
         run: npm run e11
       - name: E12, smooth zoom (no resize requests, no blank frames)
         run: npm run e12
+      - name: E13, a redrawing frame keeps its last image (no grey boxes)
+        run: npm run e13
       - name: Hand the workspace back to the runner user (a container job writes as root, and the runner's cleanup hook cannot delete that)
         if: always()
         run: chown -R 1000:1000 .
