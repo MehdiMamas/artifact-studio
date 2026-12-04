@@ -44,7 +44,7 @@ const inside = (nodes: SnapNode[], child: SnapNode, anc: SnapNode) => {
 };
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "emoji", "math", "fangsong"]);
 // The browser's own defaults and the web-safe names fontconfig maps to metric-compatible fonts (Liberation); a different machine must not turn them into findings.
-const ALIASED = new Set(["times new roman", "times", "arial", "helvetica", "courier new", "courier"]);
+const ALIASED = new Set(["times new roman", "times", "arial", "helvetica", "courier new", "courier", "-apple-system", "blinkmacsystemfont", "lucida console", "segoe ui", "helvetica neue"]);
 const firstFamily = (ff: string) => ff.split(",")[0]!.trim().replace(/^["']|["']$/g, "");
 
 export interface DiagnoseInput {
