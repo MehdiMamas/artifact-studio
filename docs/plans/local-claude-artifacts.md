@@ -1,6 +1,6 @@
 # Plan: Studio becomes local Claude artifacts, for every agent, no limits
 
-Status: proposed, in discussion. Nothing gets built until the owner says go.
+Status: **parked** (owner scope call, 2026-12-04). Phases 0 and 1 are merged (#103, #105). Phases 2–9 are parked: Studio stays a product for canvases and review, and no new features start until the owner reopens this plan. The phase 2 draft (#109) is kept as is, not merged.
 Supersedes the open phases of [close-the-gap.md](close-the-gap.md) (#83); the phases already merged there stay.
 
 ## Goal
@@ -114,7 +114,7 @@ One approval for the whole plan, then build to the end; each phase is gated by i
 |---|---|---|---|
 | 0 | **Spike and decide** | Run artifact-server locally; publish the same multi-file page from Claude, Codex, Cursor and Gemini into both it and Studio; time it and list gaps. Rewrite the gap table. Confirm or flip Decision 1. | The gap table at a commit; four agent transcripts; the decision written down with numbers |
 | 1 | **Apps and publishing** | App kind (multi-file site, isolated origin), MCP `publish` / `edit` (with `base_version`) / `list_files` / `read_file` / `delete` (archive), icon, home lists apps beside canvases | Conformance tests for each tool; a two-agent race on one app gets a conflict, not an overwrite |
-| 2 | **Bridge v1: data** | `studio.storage`, `studio.db` (SQLite per app, plus rules), `studio.files`; the same database verbs over MCP | A todo app keeps data across reloads and restarts; an agent reads and writes the same rows over MCP; a rule denies a viewer's write |
+| 2 | **Bridge v1: data** (parked) | `studio.storage`, `studio.db` (SQLite per app, plus rules), `studio.files`; the same database verbs over MCP | A todo app keeps data across reloads and restarts; an agent reads and writes the same rows over MCP; a rule denies a viewer's write |
 | 3 | **Bridge v2: ask and connectors** | `studio.ask` (choose the agent per app), `studio.mcp.call` with a manifest, approval and log | One page with "ask" and "call a tool" buttons works with Claude and with Codex as the backend; an undeclared call is refused; the budget stops a loop |
 | 4 | **Types** | Templates and skills for slides, doc, sheet, dashboard, whiteboard, design system; exports | An agent creates each type from a one-line ask; each exports; screenshots in the PR |
 | 5 | **Studio review for apps** | Paused-clock snapshots, compare and pinned comments work on apps as on frames | Compare two versions of an app and see the pixel diff; a pinned comment goes stale after an edit |
