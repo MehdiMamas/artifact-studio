@@ -18,7 +18,7 @@ import type { Fetch } from "./client.ts";
 import type { GithubConfig } from "./config.ts";
 import { csrfOf, open, random, same, seal, sha256 } from "./tokens.ts";
 import { viewers } from "./viewer.ts";
-import { TREE } from "../app.ts";
+import { TREE, sendExport } from "../app.ts";
 import type { Studio } from "../app.ts";
 import { diskState, diskUsed } from "../disk.ts";
 import { handleError, newRequestId, sendError } from "../errors.ts";
@@ -392,13 +392,18 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       return stale ? hit.ok : "down";
     }
   };
+  /** True when the user may not do what a POST does (the commenter role is needed) and the error is already sent. A boolean, never the reply: a Fastify reply is thenable, so awaiting it would resolve to undefined. */
+  const roleGate = async (r: RepoRow, login: string, reply: FastifyReply): Promise<boolean> => {
+    const may = await mayComment(r, login);
+    if (may === "down") err(reply.header("Retry-After", "10"), "GITHUB_UNAVAILABLE", "GitHub is not answering, so Studio cannot check your role; try again in a minute.");
+    else if (!may) err(reply, "FORBIDDEN", "Your role on this project is viewer: you can read it but not comment. Ask the owner for the commenter role.");
+    return may === "down" || !may;
+  };
   const forward = (req: Req, reply: FastifyReply) =>
     withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo, true), async (s, r) => {
       // Reading needs read access (checked above); a comment, review or render needs the commenter role (GitHub triage) or more.
       if (req.method !== "GET") {
-        const may = await mayComment(r, s.user.login);
-        if (may === "down") return err(reply.header("Retry-After", "10"), "GITHUB_UNAVAILABLE", "GitHub is not answering, so Studio cannot check your role; try again in a minute.");
-        if (!may) return err(reply, "FORBIDDEN", "Your role on this project is viewer: you can read it but not comment. Ask the owner for the commenter role.");
+        if (await roleGate(r, s.user.login, reply)) return reply;
       }
       const hasBody = req.method !== "GET" && req.body !== undefined;
       // A resolved comment records where the work is now: the default branch of the mirror (the repository Studio has no git of its own).
@@ -409,9 +414,19 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       const res = await viewerOf(r, (studio) => studio.app.inject({ method: req.method as "GET" | "POST" | "PATCH", url: req.url, headers: { host: "127.0.0.1", "x-request-id": req.id, "x-studio-user": user, ...(hasBody ? { "content-type": "application/json" } : {}) }, payload: hasBody ? JSON.stringify(body) : undefined }));
       if (!res) return err(reply, "REPO_SYNCING", "This project is still being copied from GitHub.");
       // The viewer's own cache-control (a year, immutable) belongs to snapshot URLs that are not content-addressed here: a new tree under the same URL must show.
-      for (const h of ["content-type", "server-timing"]) if (res.headers[h]) reply.header(h, res.headers[h] as string);
+      for (const h of ["content-type", "content-disposition", "server-timing"]) if (res.headers[h]) reply.header(h, res.headers[h] as string);
       return reply.header("Cache-Control", "private, no-cache").code(res.statusCode).send(res.rawPayload);
     });
+  // Export streams from a file: after the access check, the repo's Studio makes the file and the outer app sends it (forward() would buffer it).
+  app.post<{ Params: { owner: string; repo: string; artifact: string; page: string }; Querystring: { format?: string } }>("/api/repos/:owner/:repo/artifacts/:artifact/pages/:page/export", (req, reply) =>
+    withRepo(req, reply, () => byName(req.params.owner, req.params.repo, true), async (s, r) => {
+      if (await roleGate(r, s.user.login, reply)) return reply; // an export renders, so it takes the same role as a render
+      const ctl = new AbortController();
+      reply.raw.on("close", () => !reply.raw.writableFinished && ctl.abort());
+      const res = await viewerOf(r, (studio) => studio.exportFile(req.params.artifact, req.params.page, req.query.format, `gh:${s.user.githubId}`, ctl.signal));
+      if (!res) return err(reply, "REPO_SYNCING", "This project is still being copied from GitHub.");
+      return sendExport(reply, res).header("Cache-Control", "private, no-cache");
+    }));
   for (const method of ["GET", "POST"] as const) for (const path of ["/api/repos/:owner/:repo/artifacts", "/api/repos/:owner/:repo/artifacts/*"]) app.route({ method, url: path, handler: forward });
   // Resolving or reopening a comment is a PATCH on the repository's own comment path.
   app.route({ method: "PATCH", url: "/api/repos/:owner/:repo/comments/:id", handler: forward });
@@ -557,7 +572,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   });
 
   app.get("/healthz", async (req) => {
-    const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ?").get(state) as { n: number }).n;
+    const q = (state: string) => (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state = ? AND key NOT LIKE 'export:%'").get(state) as { n: number }).n;
     const used = disk();
     return { ok: true, queue: { queued: q("queued"), running: q("running") }, engine: ENGINE_VERSION, disk: sessionOf(req) ? { used, state: diskState(used) } : { state: diskState(used) } } satisfies Health;
   });

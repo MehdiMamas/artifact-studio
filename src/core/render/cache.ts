@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { realInside } from "../format/scan.ts";
 import { now, tx } from "../db/db.ts";
 import type { ContentStore } from "../store/store.ts";
-import { blobSha, depBlob, renderKey } from "./keys.ts";
+import { blobSha, depBlob, liveDeps, renderKey } from "./keys.ts";
 import type { Dep, FrameJob, Renderer, RenderResult } from "./render.ts";
 
 export interface Where {
@@ -40,7 +40,7 @@ async function locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /** A cached render whose dependencies still have the same blobs in this checkout. */
-function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob: string): RenderRow | undefined {
+export function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob: string): RenderRow | undefined {
   const { w, h } = job.frame;
   // shortcut: finds candidates through snapshot_frames by srcBlob without an index (the ER frame has none); add one if M7 measures this slow.
   const rows = db
@@ -51,8 +51,7 @@ function lookup(db: DatabaseSync, job: FrameJob, engine: string, srcBlob: string
     .all(srcBlob, w, h, engine) as unknown as RenderRow[];
   for (const row of rows) {
     const deps = JSON.parse(row.deps) as Dep[];
-    const now = deps.map((d) => (d.local ? { path: d.path, blob: depBlob(job.root, d.path) } : d));
-    if (renderKey(engine, w, h, srcBlob, now) === row.renderKey) return row;
+    if (renderKey(engine, w, h, srcBlob, liveDeps(job, deps, (p) => depBlob(job.root, p))) === row.renderKey) return row;
   }
   return undefined;
 }

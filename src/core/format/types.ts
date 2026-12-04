@@ -36,4 +36,6 @@ export interface Artifact {
   id: string;
   title: string;
   pages: string[];
+  /** Font kit: CSS file inside the artifact root, linked into every HTML and Markdown frame. */
+  fonts?: string;
 }

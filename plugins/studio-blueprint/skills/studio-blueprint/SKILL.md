@@ -19,6 +19,7 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 - Every frame is live HTML and CSS with as little JS as possible, never an image of a screen (artifact-studio#42 item 3). Same `data-*` markup as the claude.ai form.
 - A link to a frame of another page or file is `data-href`, a same-page link `<a href>`.
 - A frame with a CSS animation (a loader, a transition) declares `data-anim-times="0,300,600"` on `<html>` (at most 8 ms values, 0 to 60000): Studio then stores one image per time and a reduced-motion one, and the viewer scrubs and plays them. Use pure CSS animation; there is no script in a frame. Never repeat the animation as separate hand-copied frames.
+- What frames can use: modern CSS (container queries, `:has()`, nesting, `@layer`, `color-mix()`, `mask`, `clip-path`, `backdrop-filter`) works; JavaScript, network requests and `<iframe>` are blocked; `view-transition-name` parses but has no effect. To show an interaction state or dark mode, declare `data-states="hover:.btn,focus-visible:#email,scheme:dark"` on `<html>` (at most 8; states `hover`, `focus`, `focus-visible`, `focus-within`, `active`, `visited`, or `scheme:dark|light`): Studio stores one more image per entry. Never repeat a frame as hand-copied hover or dark copies.
 
 ## Source (replaces blueprint step 1)
 - The source is the canvas itself, `~/studio-hub/<project-slug>/` (a local git repo; `artifact.json` `id` = the slug, and `title` = the project name only, never a feature or topic: it matches the id ignoring case, spaces and dashes, e.g. `Artifact Studio` for `artifact-studio`; topics go on the cover and in commit messages; the gate fails otherwise). New: copy `template/studio/` (in this skill's folder) there. Nothing to pull back: owner edits arrive as Studio review comments and commits in the hub.
@@ -37,6 +38,7 @@ Same content rules as `design-guides:blueprint` (sections, frames, flows, edge c
 - Content checks are the same as `blueprint-check.mjs` has for a Studio canvas; a dir without `artifact.json` fails.
 - `--previous-ref` fails (use `--base`). `--base` fails when any page or frame of that tag is gone.
 - It runs the Studio validator first: env `STUDIO_CLI`, else this repo's `dist/cli/index.js`, else `~/Projects/artifact-studio/dist/cli/index.js`.
+- Fonts: put the `@font-face` rules in one CSS file and set `"fonts": "shared/fonts.css"` in `artifact.json` (linked into every frame). `validate_artifact` renders and fails on a font that did not load (D006) or fell back silently (D017), and on curly quotes in a font name (V022).
 - Fix every failure; a skipped check is not a pass. Then `npx -y impeccable@4.8.2 detect --json <frame files>` (only `detect`) as advice.
 - Example canvas: `scripts/fixtures/good-studio/`. Rules are in the header of `scripts/studio-check.mjs`.
 

@@ -25,7 +25,28 @@ export function parseAnimTimes(attr: string): number[] | string {
   return [...new Set(parts.map(Number))].sort((a, b) => a - b);
 }
 
-/** A render's variants as stored: key ("t=500", "motion=reduce") -> its images. */
+export const FORCEABLE = ["hover", "focus", "focus-visible", "focus-within", "active", "visited"];
+export interface StateSpec { key: string; pseudo?: string; selector?: string; scheme?: "dark" | "light" }
+
+/** `data-states="hover:.btn,focus:#email,scheme:dark"`: at most 8 states, each a forced pseudo-class on a selector or a colour scheme. Returns the list, or a message saying what is wrong. */
+export function parseStates(attr: string): StateSpec[] | string {
+  const parts = attr.split(",").map((x) => x.trim());
+  if (parts.length > 8) return `data-states has ${parts.length} states; the most is 8.`;
+  const out: StateSpec[] = [];
+  for (const part of parts) {
+    const i = part.indexOf(":");
+    const [name, arg] = [part.slice(0, i), part.slice(i + 1).trim()];
+    if (i < 0 || !arg) return `data-states value "${part}" is not <state>:<selector>.`;
+    if (name === "scheme") {
+      if (arg !== "dark" && arg !== "light") return `data-states value "${part}": scheme is "dark" or "light".`;
+      out.push({ key: `state=${part}`, scheme: arg });
+    } else if (FORCEABLE.includes(name!)) out.push({ key: `state=${part}`, pseudo: name, selector: arg });
+    else return `data-states value "${part}": the state is one of ${FORCEABLE.join(", ")} or scheme.`;
+  }
+  return out.filter((s, k) => out.findIndex((o) => o.key === s.key) === k);
+}
+
+/** A render's variants as stored: key ("t=500", "motion=reduce", "state=hover:.btn") -> its images. */
 export type Variants = Record<string, { png: string; png1x: string; thumb: string }>;
 
 /** Variant key -> PNG hash without the "sha256:" prefix, from the renders.variants column. */
@@ -33,7 +54,7 @@ export const variantHashes = (json: string | null | undefined): Record<string, s
   json ? Object.fromEntries(Object.entries(JSON.parse(json) as Variants).map(([k, v]) => [k, v.png.replace(/^sha256:/, "")])) : undefined;
 
 /** Bump when anything that changes pixels or snapshots changes (flags, collector, pre-compile). */
-export const ENGINE_VERSION = "2";
+export const ENGINE_VERSION = "4";
 
 export const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
@@ -70,3 +91,16 @@ export const depBlob = (root: string, rel: string) => {
   const d = readDep(root, rel);
   return d.body ? blobSha(d.body) : "";
 };
+
+/** The artifact's font kit is linked into HTML and Markdown frames only. */
+export const usesKit = (src: string) => /\.(html|md)$/i.test(src);
+
+/** A marker dep: the key includes which kit (and blob) a frame was rendered with, so adding, changing and removing the kit all change the key. */
+export const KIT_DEP = "\0fonts-kit:";
+
+/** The deps a stored render would have if rendered now: local blobs re-read, the kit marker rebuilt from the job (`blobOf` reads a path's blob). */
+export function liveDeps(job: { frame: { src: string }; fonts?: string }, stored: Dep[], blobOf: (rel: string) => string): Pick<Dep, "path" | "blob">[] {
+  const now = stored.filter((d) => !d.path.startsWith(KIT_DEP)).map((d) => (d.local ? { path: d.path, blob: blobOf(d.path) } : d));
+  if (job.fonts && usesKit(job.frame.src)) now.push({ path: KIT_DEP + job.fonts, blob: blobOf(job.fonts) });
+  return now;
+}

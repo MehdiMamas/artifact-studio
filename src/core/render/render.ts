@@ -18,8 +18,8 @@ import type { ContentStore } from "../store/store.ts";
 import { compilePuml } from "./plantuml.ts";
 import { COLLECT, htmlLines } from "./snapshot.ts";
 import type { SnapNode, Snapshot } from "./snapshot.ts";
-import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, parseAnimTimes, readDep, renderKey, sha256, TYPES } from "./keys.ts";
-import type { Dep, ReqStatus, Variants } from "./keys.ts";
+import { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, KIT_DEP, parseAnimTimes, parseStates, readDep, renderKey, sha256, TYPES, usesKit } from "./keys.ts";
+import type { Dep, ReqStatus, StateSpec, Variants } from "./keys.ts";
 export { ASSET_MAX, blobSha, CSP, depBlob, ENGINE_VERSION, readDep, renderKey, sha256 } from "./keys.ts";
 export type { Dep } from "./keys.ts";
 
@@ -39,6 +39,8 @@ export interface FrameJob {
   frame: Frame;
   /** Artifact-relative path ("pages/v2/frames/cart.html") -> "v2/cart", for snapshot links. */
   frameIndex?: Map<string, string>;
+  /** The artifact's font kit (artifact-relative CSS path), linked into HTML and Markdown frames. */
+  fonts?: string;
 }
 
 export interface RenderResult {
@@ -52,7 +54,7 @@ export interface RenderResult {
   png1x?: string;
   thumb?: string;
   snapshot?: string;
-  /** Animated frames only (`data-anim-times`): "t=<ms>" per declared time and "motion=reduce", each with its images. */
+  /** Frames with `data-anim-times` or `data-states`: "t=<ms>" per time, "motion=reduce", "state=<spec>" per state, each with its images. */
   variants?: Variants;
   width: number;
   height: number;
@@ -99,12 +101,16 @@ interface Prepared {
 async function prepare(job: FrameJob, srcRel: string, bytes: Buffer): Promise<Prepared | Finding> {
   const ext = extname(srcRel).toLowerCase();
   const noLines = () => undefined;
+  const kit = job.fonts && usesKit(srcRel) ? `<link rel="stylesheet" href="/${job.fonts.split("/").map(encodeURIComponent).join("/")}">` : "";
   if (ext === ".html") {
-    return { mainPath: srcRel, main: bytes, virtual: new Map(), byPath: htmlLines(bytes.toString("utf8")), lines: (n, m) => m.get(n.path) };
+    // Before </head>; without one, after the doctype so the page keeps standards mode.
+    const text = bytes.toString("utf8");
+    const main = !kit ? bytes : /<\/head\s*>/i.test(text) ? Buffer.from(text.replace(/<\/head\s*>/i, (m) => kit + m)) : Buffer.from(text.replace(/^(\s*<!doctype[^>]*>)?/i, (m) => m + kit));
+    return { mainPath: srcRel, main, virtual: new Map(), byPath: htmlLines(bytes.toString("utf8")), lines: (n, m) => m.get(n.path) };
   }
   if (ext === ".md") {
     const css = existsSync(join(job.root, "shared", "markdown.css")) ? `<link rel="stylesheet" href="/shared/markdown.css">` : `<style>${MD_CSS}</style>`;
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(job.frame.title)}</title>${css}</head><body><main>${md.render(bytes.toString("utf8"))}</main></body></html>`;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(job.frame.title)}</title>${css}${kit}</head><body><main>${md.render(bytes.toString("utf8"))}</main></body></html>`;
     // Nearest block with a data-src-line gives the .md line.
     return { mainPath: srcRel, main: Buffer.from(html), virtual: new Map(), byPath: new Map(), lines: (n) => n.facts.srcLine };
   }
@@ -125,6 +131,20 @@ async function prepare(job: FrameJob, srcRel: string, bytes: Buffer): Promise<Pr
     lines: noLines,
   };
 }
+
+/** The sandbox every frame is rendered in: JavaScript off, no permissions, no service workers, UTC, light, reduced motion. */
+const sandboxContext = (frame: Frame) => ({
+  viewport: { width: frame.w, height: frame.h },
+  deviceScaleFactor: 2,
+  locale: "en-US",
+  timezoneId: "UTC",
+  colorScheme: "light" as const,
+  reducedMotion: "reduce" as const,
+  javaScriptEnabled: false,
+  permissions: [],
+  serviceWorkers: "block" as const,
+  acceptDownloads: false,
+});
 
 class ProcessExit extends Error {}
 class SettleTimeout extends Error {}
@@ -223,23 +243,13 @@ export class Renderer {
 
     const browser = await this.open();
     this.launched++;
-    const ctx = await browser.newContext({
-      viewport: { width: frame.w, height: frame.h },
-      deviceScaleFactor: 2,
-      locale: "en-US",
-      timezoneId: "UTC",
-      colorScheme: "light",
-      reducedMotion: "reduce",
-      javaScriptEnabled: false,
-      permissions: [],
-      serviceWorkers: "block",
-      acceptDownloads: false,
-    });
+    const ctx = await browser.newContext(sandboxContext(frame));
     try {
       const requests: Snapshot["requests"] = [];
       const deps: Dep[] = [];
       // The markdown wrapper looks for shared/markdown.css before any request, so its absence is an input too.
       if (extname(srcRel).toLowerCase() === ".md" && !existsSync(join(root, "shared", "markdown.css"))) deps.push({ path: "shared/markdown.css", blob: "", local: true });
+      if (job.fonts && usesKit(srcRel)) deps.push({ path: KIT_DEP + job.fonts, blob: depBlob(root, job.fonts), local: false });
       const nav = { done: false };
       await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, deps, nav));
       const page = await ctx.newPage();
@@ -247,6 +257,8 @@ export class Renderer {
       const shot = (animations: "disabled" | "allow") => page.screenshot({ clip: { x: 0, y: 0, width: frame.w, height: frame.h }, animations, caret: "hide", type: "png" });
       const anim = await this.animTimes(page);
       const extra: Diagnostic[] = typeof anim === "string" ? [diag("D018", frame.id, `${anim} The frame is rendered without animation.`, undefined, srcRel)] : [];
+      const states = await this.stateSpecs(page);
+      if (typeof states === "string") extra.push(diag("D019", frame.id, `${states} The frame is rendered without states.`, undefined, srcRel));
       const times = typeof anim === "string" ? [] : anim;
       const variants: Record<string, Buffer> = {};
       let png = await shot("disabled");
@@ -280,6 +292,7 @@ export class Renderer {
         png = variants[`t=${times[0]}`]!; // the first time is the main image
         await page.emulateMedia({ reducedMotion: "reduce" });
       } else snap = await collect();
+      if (typeof states !== "string") for (const [k, buf] of await this.stateShots(ctx, page, states, shot, frame.id, srcRel, extra)) variants[k] = buf;
       const nodes = snap.nodes;
       const platformFonts = await this.platformFonts(ctx, page, nodes);
       const stats = await sharp(png, { limitInputPixels: false }).stats();
@@ -289,7 +302,7 @@ export class Renderer {
       return {
         png,
         snap,
-        ...(times.length ? { variants } : {}),
+        ...(Object.keys(variants).length ? { variants } : {}),
         srcBlob,
         deps,
         result: {
@@ -306,6 +319,38 @@ export class Renderer {
   private async animTimes(page: PwPage): Promise<number[] | string> {
     const attr = (await page.evaluate(`document.documentElement.getAttribute("data-anim-times") ?? document.body?.getAttribute("data-anim-times") ?? null`)) as string | null;
     return attr === null ? [] : parseAnimTimes(attr);
+  }
+
+  private async stateSpecs(page: PwPage): Promise<StateSpec[] | string> {
+    const attr = (await page.evaluate(`document.documentElement.getAttribute("data-states") ?? document.body?.getAttribute("data-states") ?? null`)) as string | null;
+    return attr === null ? [] : parseStates(attr);
+  }
+
+  /** One image per `data-states` entry: CDP forces the pseudo-class (page JavaScript stays off), emulateMedia switches the colour scheme. */
+  private async stateShots(ctx: BrowserContext, page: PwPage, states: StateSpec[], shot: (a: "disabled") => Promise<Buffer>, frameId: string, file: string, extra: Diagnostic[]) {
+    const out = new Map<string, Buffer>();
+    if (!states.length) return out;
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+    for (const s of states) {
+      if (s.scheme) {
+        await page.emulateMedia({ colorScheme: s.scheme });
+        out.set(s.key, await shot("disabled"));
+        await page.emulateMedia({ colorScheme: "light" });
+        continue;
+      }
+      const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: s.selector! }).catch(() => ({ nodeId: 0 }));
+      if (!nodeId) {
+        extra.push(diag("D019", frameId, `data-states "${s.pseudo}:${s.selector}" matches no element, so that state is not rendered.`, undefined, file));
+        continue;
+      }
+      await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [s.pseudo!] });
+      out.set(s.key, await shot("disabled"));
+      await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+    }
+    return out;
   }
 
   private async settle(page: PwPage, url: string) {
@@ -412,6 +457,45 @@ export class Renderer {
       await cdp.detach().catch(() => {});
     }
     return out;
+  }
+
+  /** One frame as a one-page PDF of the frame's size (text stays text), in the same sandbox as the PNG render; `blocked` lists what the sandbox refused. Hangs and crashes are retried once, like renderFrame. */
+  async pdfFrame(job: FrameJob): Promise<{ pdf: Buffer; blocked: string[] }> {
+    const { root, frame } = job;
+    const srcAbs = resolve(root, "pages", job.pageId, frame.src);
+    const srcRel = relative(root, srcAbs).split(sep).join("/");
+    if (!realInside(root, srcAbs)) throw new Error(`${frame.id}: the frame source resolves outside the artifact root`);
+    const prep = await prepare(job, srcRel, readFileSync(srcAbs));
+    if ("code" in prep) throw new Error(`${frame.id}: ${prep.message}`);
+    let last = "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await withTimeout(this.pdfAttempt(job, prep), HARD_KILL_MS, () => new ProcessExit(`PDF took over ${HARD_KILL_MS / 1000} s`));
+      } catch (e) {
+        if (e instanceof SettleTimeout) last = `the page did not settle within ${SETTLE_MS / 1000} s`;
+        else if (e instanceof ProcessExit || (this.browser && !this.browser.isConnected())) {
+          last = `the renderer process exited (${(e as Error).message})`;
+          await this.close();
+        } else throw e;
+      }
+    }
+    throw new Error(`${frame.id}: ${last}; retried once`);
+  }
+
+  private async pdfAttempt(job: FrameJob, prep: Prepared): Promise<{ pdf: Buffer; blocked: string[] }> {
+    const { root, frame } = job;
+    const ctx = await (await this.open()).newContext(sandboxContext(frame));
+    try {
+      const requests: Snapshot["requests"] = [];
+      await ctx.route("**/*", (route) => this.serve(route, root, prep, requests, [], { done: false }));
+      const page = await ctx.newPage();
+      await this.settle(page, `${ORIGIN}/${prep.mainPath}`);
+      await page.emulateMedia({ media: "screen" });
+      const pdf = await page.pdf({ width: `${frame.w}px`, height: `${frame.h}px`, printBackground: true, pageRanges: "1", margin: { top: "0", right: "0", bottom: "0", left: "0" } });
+      return { pdf, blocked: requests.filter((r) => r.status !== "ok").map((r) => `${r.path} (${r.status})`) };
+    } finally {
+      await ctx.close().catch(() => {});
+    }
   }
 
   /** Makes the 1x PNG, 256 px thumbnail and gzipped snapshot; fills their SHA-256 into the result and writes all four to the content store and/or outDir. */

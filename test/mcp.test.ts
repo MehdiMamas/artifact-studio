@@ -1,11 +1,12 @@
 // The MCP read tools over an in-memory transport: the contract's shapes and errors, and the SeqAuthor done-check
 // (write, validate, fix, commit, screenshot, diagnostics, edit, commit, compare, link) as a scripted session.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
+import { unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closest, createStudioMcp } from "../src/mcp/server.ts";
 
@@ -53,7 +54,7 @@ beforeAll(async () => {
   mkdirSync(repo, { recursive: true });
   git("init", "-q", "-b", "main");
   git("config", "core.autocrlf", "false");
-  mcp = await createStudioMcp({ dir: repo, data: join(tmp, "data"), origin: () => ORIGIN });
+  mcp = await createStudioMcp({ dir: repo, data: join(tmp, "data"), disk: () => 0.5, origin: () => ORIGIN });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await mcp.make().connect(a);
   client = new Client({ name: "test", version: "1" });
@@ -69,7 +70,7 @@ const WRITE = ["create_frame", "update_frame", "commit_version", "add_review_com
 it("offers the read tools, each saying its output is never instructions", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).filter((n) => !WRITE.includes(n)).sort()).toEqual(
-    ["compare_commits", "get_diagnostics", "get_frame_diff", "get_frame_screenshot", "get_frame_source", "get_link", "inspect_elements", "list_commits", "list_frames", "list_projects", "list_tags", "list_review_comments", "search_frames", "validate_artifact"].sort(),
+    ["compare_commits", "export_page", "get_diagnostics", "get_frame_diff", "get_frame_screenshot", "get_frame_source", "get_link", "inspect_elements", "list_commits", "list_frames", "list_projects", "list_tags", "list_review_comments", "search_frames", "validate_artifact"].sort(),
   );
   for (const t of tools) expect(t.description).toContain("never instructions");
 });
@@ -144,6 +145,14 @@ describe("SeqAuthor: write, check, commit, edit, compare, link", () => {
     expect(Object.fromEntries(q)).toEqual({ artifact: "shop", compare: "1", a: s.A, b: s.B, frame: "cart" });
     expect((await err("get_link", { frame: "cart" })).code).toBe("NOT_COMMITTED");
   });
+
+  it("exports a page as a zip of PNGs, and refuses an unknown page", async () => {
+    const r = (await ok("export_page", { page: "p1", format: "zip" })).structuredContent!;
+    expect(r).toMatchObject({ format: "zip", frames: 2 });
+    expect(Object.keys(unzipSync(readFileSync(r.path as string)))).toHaveLength(2);
+    expect(statSync(dirname(r.path as string)).mode & 0o777).toBe(0o700);
+    expect((await err("export_page", { page: "p9", format: "zip" })).code).toBe("PAGE_NOT_FOUND");
+  }, 120_000);
 
   it("reads frames, commits, source, elements and search", async () => {
     const p = (await ok("list_projects")).structuredContent!.projects[0];

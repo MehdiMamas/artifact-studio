@@ -66,12 +66,22 @@ npm test                                   # all tests (vitest)
 npm run studio -- validate <path>          # path defaults to .; finds every artifact.json below it
 npm run studio -- validate <path> --json   # machine-readable findings
 npm run studio -- validate <path> --base HEAD~1   # also run V018 (probable renames) against that git revision
+npm run studio -- validate <path> --render # also render the frames and fail on fonts that did not load (D006) or fell back silently (D017)
 npm run studio -- gc --data <dir>          # weekly clean-up of <dir>/studio.db and <dir>/store
 ```
 
 Exit code: 0 when there are no errors (warnings alone pass), 1 on any error or when no `artifact.json` is found.
 
 To use it as a plain `studio` command: `npm run build`, then `node dist/cli/index.js validate <path>` (or `npm link`).
+
+## Fonts
+
+A font that silently falls back is an error, not a look.
+
+- `V022` (static): a `font-family` in `<style>`, a `style=""` attribute or linked CSS uses a typographic quote (`‘ ’ “ ” ″ ′ « »`); the browser keeps it in the name and renders the next family. The message gives the fixed value.
+- `D017` (render): the first declared family is not the one used. The message names the frame, the node and "declared X, used Y". `D006` is left for an `@font-face` whose file failed to load.
+- `validate_artifact` (MCP, `render: true` by default) and `studio validate --render` add D006 and D017 as error findings.
+- `artifact.json` takes an optional `"fonts": "shared/fonts.css"` (a CSS file inside the artifact). It is linked into every HTML and Markdown frame, so frames need no font link of their own. It is part of the render key.
 
 ## Animation
 
@@ -80,6 +90,22 @@ A frame can show its CSS animation at chosen moments. Put `data-anim-times="0,50
 - The Inspect panel gets a time slider and a Reduced motion switch. Compare shows a changed image per time (a "variant"), so a timing change is a visible change.
 - **Play** (working-tree view only) runs the real animation in a sandboxed iframe with no scripts, served from `/local/a/<artifact>/live/...` under the same CSP as the renderer. Only relative asset paths inside the artifact load there.
 - A bad value (not a whole number, over 60000, more than 8) is reported as D018 and the frame renders without snapshots.
+
+## What frames can use
+
+A frame is rendered in the pinned Chromium (Playwright 1.65.1, Chromium 159) with page JavaScript off and every network request blocked. The fixture `test/fixtures/styling-gallery/` has one frame per feature below, each showing a green swatch when the feature works.
+
+| Feature | Status |
+|---|---|
+| Container queries, `:has()`, CSS nesting, `@layer`, `color-mix()`, `@supports` | Supported |
+| `mask`, `clip-path`, `backdrop-filter`, `prefers-color-scheme` | Supported |
+| `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:visited` | Supported through `data-states` (below) |
+| CSS animations and transitions | Supported through `data-anim-times` (above) |
+| `view-transition-name` | Static only: it parses, but there is no script to start a transition |
+| JavaScript, `<script>`, event handlers | Blocked |
+| Network requests, remote fonts and images, `<iframe>` | Blocked (relative files inside the artifact load) |
+
+**States.** Put `data-states="hover:.btn,focus-visible:#email,scheme:dark"` on `<html>` (at most 8 entries). Each entry is `<state>:<selector>`, with state one of `hover`, `focus`, `focus-visible`, `focus-within`, `active`, `visited`, or `scheme:dark` / `scheme:light` for the colour scheme. The frame is rendered once more per entry with that state forced (Chrome DevTools Protocol `CSS.forcePseudoState`, or `emulateMedia`), stored as the variant `state=<entry>`. The main image is the frame as it is. Variants show up in the Inspect panel (State picker) and in Compare (Variant picker). A bad value, or a selector that matches nothing, is reported as D019. Frames without `data-states` render exactly as before.
 
 ## Layout
 

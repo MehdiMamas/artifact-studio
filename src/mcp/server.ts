@@ -1,7 +1,9 @@
 // The MCP read tools (contract: docs/blueprint/project/v2-Mcp.dc.html). One studio app serves them, so the viewer, the
 // render queue and the cache are the same ones `studio serve` uses; most tools ask the app's own routes in-process.
 import { randomUUID } from "node:crypto";
-import { readFileSync, statSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { ExportBusy, ExportTooLarge, runExport } from "../core/export/run.ts";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -17,7 +19,7 @@ import type { Plan } from "../core/render/jobs.ts";
 import { blobSha } from "../core/render/keys.ts";
 import type { Renderer } from "../core/render/render.ts";
 import type { Snapshot, SnapNode } from "../core/render/snapshot.ts";
-import { buildApp } from "../server/app.ts";
+import { buildApp, LOCAL_RENDERS } from "../server/app.ts";
 import { commitVersion, createFrame, FILE, SLUG, updateFrame, WriteError } from "./write.ts";
 import type { Studio } from "../server/app.ts";
 import type { ErrorCode } from "../server/errors.ts";
@@ -91,6 +93,9 @@ export interface McpOptions {
   origin?: () => string;
   /** A serve of the same folder already runs here: requests go to it and this process runs no worker. */
   remote?: string;
+  /** Tests: the disk fraction in use, and how long validate_artifact waits for a render (default 60 s). */
+  disk?: () => number;
+  renderWaitMs?: number;
   /** No write tools are registered (create_frame, update_frame, commit_version, add_review_comment, resolve_review_comment). */
   readOnly?: boolean;
   /** Built for the hosted endpoint: refused unless readOnly is set. */
@@ -101,10 +106,24 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
   if (opts.hosted && !opts.readOnly) throw new Error("A hosted MCP server must run read-only: the write tools commit to a local working tree.");
   const dir = resolve(opts.dir);
   const repo = basename(dir);
-  const studio = await buildApp({ dir, data: opts.data, webDir: opts.webDir, renderer: opts.renderer, worker: !opts.remote });
+  const studio = await buildApp({ dir, data: opts.data, webDir: opts.webDir, renderer: opts.renderer, worker: !opts.remote, ...(opts.disk ? { disk: opts.disk } : {}) });
   const { app, db, cs } = studio;
   const origin = opts.origin ?? (() => "http://127.0.0.1:7420");
   const plans = new Map<string, Plan>();
+  // Exports go to one folder per MCP process (mkdtemp makes it 0700) under random names; a file older than an hour is deleted on each call.
+  let exports: string | undefined;
+  const exportDir = () => {
+    exports ??= mkdtempSync(join(tmpdir(), "artifact-studio-exports-"));
+    chmodSync(exports, 0o700);
+    for (const f of readdirSync(exports)) {
+      try {
+        if (Date.now() - statSync(join(exports, f)).mtimeMs > 3600_000) unlinkSync(join(exports, f));
+      } catch {
+        /* gone already */
+      }
+    }
+    return exports;
+  };
 
   const call = async <T>(method: "GET" | "POST" | "PATCH", url: string, query?: Record<string, string>, body?: object): Promise<{ code: number; body: T }> => {
     if (opts.remote) {
@@ -458,12 +477,40 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       return { data: { sha: s.sha, page: s.page!.id, frames, diagnostics } };
     });
 
-    tool("validate_artifact", "Checks the manifest, pages and files against the format; lists every finding.", { ...where, ref: at.ref }, async (a) => {
+    const RENDER_ERRORS = new Set(["D006", "D013", "D016", "D017"]);
+    tool("validate_artifact", "Checks the manifest, pages and files against the format; lists every finding. By default it also renders the frames (render: true) and fails on render errors: fonts that did not load (D006) or fell back silently (D017), a frame that did not render. Pass render: false for the static check only.", { ...where, ref: at.ref, render: z.boolean().default(true).describe("Also render the frames and fail on fonts that did not load (D006) or fell back silently (D017).") }, async (a) => {
       const s = await side(a, true);
       const root = s.m?.root ?? s.root;
       const r = validate(root);
+      let pending = false;
       const findings = r.findings.map((f: Finding) => ({ code: f.code, severity: f.severity, file: f.file, line: f.line ?? null, frameId: f.frameId ?? null, message: f.message }));
-      return { data: { sha: s.sha, valid: !findings.some((f) => f.severity === "error"), findings } };
+      // Frames with static errors are blocked from rendering; their findings are already listed.
+      if (a.render && s.m) {
+        for (const p of s.m.pages) {
+          const sp: Side = { ...s, page: p };
+          const ids = p.frames.map((f) => f.id);
+          let st: Map<string, State>;
+          try {
+            st = (await ensure(sp, ids, opts.renderWaitMs ?? 60_000)).st;
+          } catch (e) {
+            // The static findings stay; a slow render is a note, not a lost result.
+            if (e instanceof ToolError && e.code === "RENDER_PENDING") { pending = true; findings.push({ code: "RENDER_PENDING", severity: "warning", file: `pages/${p.id}/page.json`, line: null, frameId: null, message: `Page ${p.id} is still rendering; call again for its render findings.` }); continue; }
+            throw e;
+          }
+          const blocked = new Set(s.plan.blocked.filter((b) => b.artifact === s.m!.art.id && b.page === p.id).map((b) => b.frameId));
+          for (const f of p.frames) {
+            const x = st.get(f.id);
+            const file = fwd(relative(s.m.root, resolve(s.m.root, "pages", p.id, f.src)));
+            if (x?.status !== "ok" && !blocked.has(f.id)) findings.push({ code: "RENDER_FAILED", severity: "error", file, line: null, frameId: f.id, message: `Frame ${f.id} did not render${(x as { reason?: string } | undefined)?.reason ? ` (${(x as { reason?: string }).reason})` : ""}.` });
+            const row = x?.status === "ok" && x.png ? rowOf(x.png) : undefined;
+            const ds = row?.diagnostics ? (JSON.parse(row.diagnostics) as Diagnostic[]) : [];
+            const nodes = ds.some((d) => d.node !== undefined) ? snapOf(row!).nodes : undefined;
+            for (const d of ds) if (RENDER_ERRORS.has(d.code)) findings.push({ code: d.code, severity: "error", file, line: d.line ?? null, frameId: f.id, message: d.node !== undefined && nodes?.[d.node] && d.code === "D006" ? `${d.message} (${nodes[d.node]!.path})` : d.message });
+          }
+        }
+      }
+      // A render that did not finish is not a pass: valid is false and complete says why.
+      return { data: { sha: s.sha, valid: !pending && !findings.some((f) => f.severity === "error"), complete: !pending, findings } };
     });
 
     const resolveRef = async (ref: string, at: string) => (ref === WORKTREE ? { ref, sha: null } : { ref, sha: (await commitOf(ref, at)).sha });
@@ -548,6 +595,22 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
       const q = new URLSearchParams({ ...(a.page ? { page: a.page } : {}), ...(a.comment ? { comment: a.comment } : {}) }).toString();
       if (q) url += `?${q}`;
       return { data: { sha: s.sha, url } };
+    });
+
+    tool("export_page", "Exports one page of the working tree as a PDF (one PDF page per frame), a zip of the frames' PNGs, or a .pptx (one slide per frame). Saves the file in a temporary folder and returns its path.", { ...where, page: z.string().min(1).max(200), format: z.enum(["pdf", "zip", "pptx"]) }, async (a) => {
+      const s = await side(a);
+      const frames = s.page!.frames.length;
+      if (!frames) throw new ToolError("INVALID_ARGUMENT", `Page ${s.page!.id} has no frames.`, undefined, { path: ["page"] });
+      const out = exportDir();
+      let run;
+      try {
+        run = await runExport({ folder: s.m!.root, artifact: s.m!.art.id, page: s.page!.id, format: a.format, data: opts.data, frames, viewer: "mcp", db, maxRenders: LOCAL_RENDERS, dir: out, name: `${randomUUID()}.${a.format}` });
+      } catch (e) {
+        if (e instanceof ExportBusy) throw new ToolError("RATE_LIMITED", e.message, "Try again in a moment.");
+        if (e instanceof ExportTooLarge) throw new ToolError("TOO_LARGE", e.message);
+        throw new ToolError("RENDER_FAILED", e instanceof Error ? e.message : String(e));
+      }
+      return { data: { path: run.file, bytes: run.bytes, frames, format: a.format } };
     });
 
     // Off with --read-only / STUDIO_MCP_READ_ONLY=1; a hosted endpoint must pass readOnly (nothing there is wired yet).

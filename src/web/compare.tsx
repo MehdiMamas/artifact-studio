@@ -318,7 +318,7 @@ function FrameView({ client, artifact, page, repoId, pair, data, f, changed, vie
 }) {
   const [zoom, setZoom] = useState<"fit" | "1" | "2">("fit");
   const [outline, setOutline] = useState(false);
-  // An animated frame also differs per time ("t=500", "motion=reduce"): the picker swaps the image pair and the changed pixels.
+  // An animated or stateful frame also differs per variant ("t=500", "motion=reduce", "state=hover:.btn"): the picker swaps the image pair and the changed pixels.
   const [vk, setVk] = useState("");
   const vkeys = Object.keys(f.variants ?? {});
   const v = vk ? f.variants?.[vk] : undefined;
@@ -346,7 +346,7 @@ function FrameView({ client, artifact, page, repoId, pair, data, f, changed, vie
         <button role="tab" aria-selected={tab === "source"} className={`tab${tab === "source" ? " on" : ""}`} onClick={() => setView("source")}>Source</button>
         <span className="grow" />
         {tab === "image" && vkeys.length > 0 && (
-          <label className="small">Time <select aria-label="Animation time" value={vk} onChange={(e) => setVk(e.target.value)}>
+          <label className="small">Variant <select aria-label="Variant" value={vk} onChange={(e) => setVk(e.target.value)}>
             <option value="">Main image</option>
             {vkeys.map((k) => <option key={k} value={k}>{k}{f.variants![k]!.a && f.variants![k]!.b ? "" : " (one side only)"}</option>)}
           </select></label>

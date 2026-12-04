@@ -38,7 +38,7 @@ beforeAll(async () => {
   git("init", "-q", "-b", "main");
   git("config", "user.name", "T"); // the server's own git calls read the repository config
   git("config", "user.email", "t@example.invalid");
-  mcp = await createStudioMcp({ dir: art, data: join(tmp, "data"), origin: () => "http://127.0.0.1:7420" });
+  mcp = await createStudioMcp({ dir: art, data: join(tmp, "data"), disk: () => 0.5, origin: () => "http://127.0.0.1:7420" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await mcp.make().connect(a);
   client = new Client({ name: "test", version: "1" });

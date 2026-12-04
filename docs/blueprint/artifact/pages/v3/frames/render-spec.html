@@ -58,7 +58,7 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 <tr><th>Setting</th><th>Value</th></tr>
 <tr><td>Image</td><td><code>mcr.microsoft.com/playwright</code> pinned by digest; local runs without Docker are marked "unpinned" and their hashes are never mixed with server-mode ones (separate engine id <code>local-&lt;os&gt;-&lt;chromium version&gt;</code>).</td></tr>
 <tr><td>Chromium flags</td><td><code>--font-render-hinting=none --disable-lcd-text --disable-gpu --hide-scrollbars --force-color-profile=srgb</code></td></tr>
-<tr><td>Fonts</td><td>Only the artifact's own fonts plus the image's fixed fallback set; a fallback in use raises D006.</td></tr>
+<tr><td>Fonts</td><td>Only the artifact's own fonts plus the image's fixed fallback set; an @font-face that fails to load raises D006, and a named family with no @font-face and no installed font raises D017 (an artifact can list a shared <code>fonts</code> stylesheet in artifact.json).</td></tr>
 <tr><td>Concurrency</td><td>One browser, a fresh context per frame, 2 frames in parallel in server mode (CPU count − 1 locally), browser restarted every 200 frames.</td></tr>
 <tr><td>Self-check</td><td>1 frame in 50 is rendered twice; a different hash raises D014 and marks the engine build as suspect in the logs.</td></tr>
 </table>
@@ -103,7 +103,8 @@ pre{margin:0 0 10px;padding:14px 16px;background:var(--dg-bg);color:var(--dg-ink
 <tr><td>D003</td><td class="o">objective</td><td>Text clipped</td><td>Node with text where content size exceeds its box and overflow is hidden or clip (ellipsis counts).</td></tr>
 <tr><td>D004</td><td class="h">heuristic</td><td>Overlapping content</td><td>Two text or image nodes, neither inside the other, intersect by more than 4 px in both axes.</td></tr>
 <tr><td>D005</td><td class="o">objective</td><td>Asset missing</td><td>Request log entry with status other than <code>ok</code>, or an image with natural size 0.</td></tr>
-<tr><td>D006</td><td class="o">objective</td><td>Font not loaded</td><td>A used family whose face status is not <code>loaded</code>; text rendered in fallback.</td></tr>
+<tr><td>D006</td><td class="o">objective</td><td>Font not loaded</td><td>A used family whose @font-face failed to load (status <code>error</code>); text rendered in fallback. Reported for any name, system names included.</td></tr>
+<tr><td>D017</td><td class="o">objective</td><td>Unresolved font</td><td>The first family has no @font-face, no installed font matched it, and the stack names no OS font (system-ui, -apple-system, Segoe UI, Helvetica, Arial...); the browser used another font. Never raised for system stacks, so results do not depend on the machine.</td></tr>
 <tr><td>D007</td><td class="o">objective</td><td>Low contrast</td><td>Text colour against effective background below 4.5:1 (below 3:1 for text ≥ 24 px or ≥ 19 px bold). Skipped over images and gradients, reported as "not measured".</td></tr>
 <tr><td>D008</td><td class="o">objective</td><td>Accessibility basics</td><td>Image without alternative text, link or button without name, form control without label, missing <code>lang</code>, duplicate <code>id</code>.</td></tr>
 <tr><td>D009</td><td class="h">heuristic</td><td>Text wraps differently</td><td>Comparison only: same node path and text, more lines than in the base commit.</td></tr>

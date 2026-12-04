@@ -1,4 +1,4 @@
-// D001-D016 computed in Node from a snapshot (and the PNG for D012). Objective = wrong whatever the intent; heuristic = "check".
+// D001-D016 (D017 fonts, D018 anim times, D019 states) computed in Node from a snapshot (and the PNG for D012). Objective = wrong whatever the intent; heuristic = "check".
 import type { SnapNode, Snapshot } from "./snapshot.ts";
 
 export type Kind = "objective" | "heuristic";
@@ -18,7 +18,7 @@ export interface Diagnostic {
 export const KIND: Record<string, Kind> = {
   D001: "objective", D002: "objective", D003: "objective", D004: "heuristic", D005: "objective", D006: "objective",
   D007: "objective", D008: "objective", D009: "heuristic", D010: "heuristic", D011: "heuristic", D012: "heuristic",
-  D013: "objective", D014: "objective", D015: "heuristic", D016: "objective", D018: "objective",
+  D013: "objective", D014: "objective", D015: "heuristic", D016: "objective", D017: "objective", D018: "objective", D019: "objective",
 };
 
 export function diag(code: string, frameId: string, message: string, n?: SnapNode, file?: string): Diagnostic {
@@ -43,6 +43,9 @@ const inside = (nodes: SnapNode[], child: SnapNode, anc: SnapNode) => {
   return false;
 };
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "emoji", "math", "fangsong"]);
+// OS font names and web-safe names that fontconfig or the OS maps to another font. A stack that lists one is a system stack: what it shows depends on the machine by design, so it is never a finding.
+const SYSTEM = new Set(["system-ui", "-apple-system", "blinkmacsystemfont", "segoe ui", "helvetica neue", "helvetica", "arial", "times new roman", "times", "courier new", "courier", "lucida console", "menlo", "monaco", "consolas", "sf pro text", "sf pro display", "georgia", "verdana", "tahoma", "trebuchet ms", "palatino", "palatino linotype", "calibri"]);
+const isSystem = (k: string) => SYSTEM.has(k) || k.startsWith("ui-");
 const firstFamily = (ff: string) => ff.split(",")[0]!.trim().replace(/^["']|["']$/g, "");
 
 export interface DiagnoseInput {
@@ -96,20 +99,29 @@ export function diagnose({ frameId, snapshot: s, blank, platformFonts }: Diagnos
   for (const r of s.requests)
     if (r.status !== "ok") d("D005", `Asset ${r.path} was ${r.status === "blocked" ? "blocked (outside the artifact or not http://frame.invalid)" : r.status === "too-large" ? "over a limit (10 MB per asset, 200 assets)" : "not found"}.`);
 
-  // D006: a web font that failed, or a named family the browser replaced with another.
+  // D006: a web font that failed to load. D017: a named family with no web font that the browser replaced with another.
   const faces = new Map(s.fonts.map((f) => [f.family.toLowerCase(), f.status]));
   const reported = new Set<string>();
   for (const n of nodes) {
     if (!n.text) continue;
     const fam = firstFamily(n.style.fontFamily);
     const key = fam.toLowerCase();
-    if (GENERIC.has(key) || reported.has(key)) continue;
+    if (reported.has(key)) continue;
     const face = faces.get(key);
     const used = platformFonts.get(fam);
-    const fellBack = face === "error" || (face === undefined && used !== undefined && !used.some((u) => u.toLowerCase() === key));
-    if (fellBack) {
+    // A failed @font-face is reported whatever the name (even Arial).
+    if (face === "error") {
       reported.add(key);
       d("D006", `Font "${fam}" did not load; text uses ${used?.join(", ") || "a fallback"}.`, n);
+      continue;
+    }
+    // No glyphs drawn (empty used) means nothing was substituted, so no finding.
+    if (face !== undefined || GENERIC.has(key) || !used?.length) continue;
+    // A system name first (-apple-system, Arial...) resolves differently per OS, so it is never a finding; a named web font ahead of one (Inter, Arial, sans-serif) still is.
+    if (isSystem(key)) continue;
+    if (!used.some((u) => u.toLowerCase() === key)) {
+      reported.add(key);
+      d("D017", `Unresolved font at ${n.path}: declared ${fam}, used ${used.join(", ")}. Add an @font-face for it (or the artifact "fonts" kit), or fix the name.`, n);
     }
   }
 
