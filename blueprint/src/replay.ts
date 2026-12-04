@@ -8,10 +8,12 @@ function find(root: ParentNode, step: Step): HTMLElement | null {
   return [...root.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.trim() === step.target || b.getAttribute("aria-label") === step.target) ?? null;
 }
 
-export async function replay(root: ParentNode, steps: Step[] = []): Promise<void> {
+export async function replay(root: ParentNode, steps: Step[] = [], signal?: AbortSignal): Promise<void> {
   for (const s of steps) {
+    if (signal?.aborted) return;
     let el = find(root, s);
-    for (let i = 0; !el && i < 50; i++) { await wait(100); el = find(root, s); }
+    for (let i = 0; !el && i < 50 && !signal?.aborted; i++) { await wait(100); el = find(root, s); }
+    if (signal?.aborted) return;
     if (!el) throw new Error(`step target not found: ${s.action} "${s.target}"`);
     if (s.action === "click") el.click();
     else {

@@ -73,7 +73,6 @@ jobs:
           cache: npm
           cache-dependency-path: blueprint/package-lock.json
       - run: npm ci
-      - run: npm run gen
       - run: npm test
       - name: Hand the workspace back to the runner user
         if: always()

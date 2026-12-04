@@ -16,7 +16,12 @@ function Play() {
 
   // The mocks go in before the page mounts (its first fetch runs on mount); the steps replay after.
   const pick = (sid: string) => { off.current?.(); off.current = installMocks(current.scenarios.find((s) => s.id === sid)!.mock); setId(sid); setRun((n) => n + 1); };
-  useEffect(() => { if (cur) void replay(stage.current!, cur.steps).catch((e) => console.error(e)); }, [cur, run]);
+  useEffect(() => {
+    if (!cur) return;
+    const ctl = new AbortController(); // a newer click cancels the steps still waiting from the last one
+    void replay(stage.current!, cur.steps, ctl.signal).catch((e) => !ctl.signal.aborted && console.error(e));
+    return () => ctl.abort();
+  }, [cur, run]);
 
   return (
     <div style={{ display: "flex", gap: 24, fontFamily: "system-ui", flexWrap: "wrap" }}>
@@ -33,7 +38,7 @@ function Play() {
         ))}
         <p style={{ fontSize: 12, color: "#555" }}>{cur?.trigger ?? "Pick an edge case."}</p>
       </aside>
-      <div ref={stage} style={{ flex: 1, minWidth: 280 }}>{cur && <current.Component key={`${cur.id}-${run}`} />}</div>
+      <div ref={stage} data-testid="stage" style={{ flex: 1, minWidth: 280 }}>{cur && <current.Component key={`${cur.id}-${run}`} />}</div>
     </div>
   );
 }

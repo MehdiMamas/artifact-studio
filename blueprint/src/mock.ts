@@ -13,7 +13,9 @@ export function installMocks(mocks: Mock[]): () => void {
     if (m.network === "hang") return new Promise<never>(() => {});
     if (m.delayMs) await new Promise((r) => setTimeout(r, m.delayMs));
     if (m.network === "offline") return controller.errorWith(new TypeError("Failed to fetch"));
-    controller.respondWith(Response.json(m.body ?? null, { status: m.status ?? 200 }));
+    const status = m.status ?? 200;
+    // 204, 205 and 304 may not carry a body, and Response.json would throw on them.
+    controller.respondWith([204, 205, 304].includes(status) ? new Response(null, { status }) : Response.json(m.body ?? null, { status }));
   });
   interceptor.apply();
   return () => interceptor.dispose();
