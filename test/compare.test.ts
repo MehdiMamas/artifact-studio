@@ -293,11 +293,13 @@ describe("symlinks", () => {
     }
   };
 
-  it("finds the history of a repository under a symlinked parent folder (macOS /var -> /private/var)", async () => {
-    mkdirSync(join(tmp, "realparent"));
-    symlinkSync(join(tmp, "realparent"), join(tmp, "linkparent"));
-    makeRepo(join(tmp, "realparent", "viaparent"), ".");
-    const r = await commitsOf(join(tmp, "linkparent", "viaparent"), "viaparent");
+  it("finds the history when the opened folder is a symlink from outside the repository into it", async () => {
+    // No parent of the link is the repo top, so gitRoot returns git's spelling and only relTo's realpath maps the link inside it.
+    const repo = join(tmp, "target");
+    makeRepo(repo, "sub/deep");
+    mkdirSync(join(tmp, "elsewhere"));
+    symlinkSync(join(repo, "sub/deep"), join(tmp, "elsewhere", "link"));
+    const r = await commitsOf(join(tmp, "elsewhere", "link"), "link");
     expect(r.git).toBe(true);
     expect(r.commits).toHaveLength(1);
   }, 60_000);
