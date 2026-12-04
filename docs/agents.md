@@ -99,3 +99,14 @@ An app is a small web page with files, kept in the canvas repo at `apps/<app>/` 
 - Limits: 5 MiB a file, 20 MiB and 500 files a call, 1000 files an app; path parts match `[A-Za-z0-9_][A-Za-z0-9._@+-]*`, max 200 characters, no `artifact.json`.
 
 Each app is served on its own origin, `http://<app>--<canvas>.apps.localhost:<port>/` (the canvas id is the artifact id), by the same server. That host answers only GET and HEAD for the app's own files (no dotfiles, no links) and never the API or MCP. Every response carries a CSP of `default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'` with `connect-src 'self'` plus the app's `network` origins, `nosniff`, `Cross-Origin-Resource-Policy: same-origin` and no cookies. App hosts are not in the Origin allow-list, so an app cannot write through the API. `/favicon.svg` is generated from `icon` when the app has no such file. A hosted server does not serve apps.
+
+### App data (bridge v1)
+
+A page loads `<script type="module" src="/_studio/bridge.js">` and gets `window.studio` (`version` "1.0.0"): `storage.get/set/delete/list(…, {shared?})`, `db.get/list/query/write/strReplace/whoami/usage/rules`, `files.upload/download/list/delete`. Calls are same-origin `fetch` to `/_studio/api/*` with the header `x-studio-app: 1`; a request without it is `FORBIDDEN`, and a preflight is never answered, so no other site can call it. Errors carry `code`, `status`, `hint`.
+
+- Data lives outside git, one SQLite file per app (`<data>/apps/<canvas>/<app>.db`, WAL), one table of `(collection, id, doc JSON, updated_at, updated_by)`; files in `<data>/apps/<canvas>/<app>/files/`. Collections are `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}`; names starting with `_` are reserved.
+- Limits: 256 KiB a doc, 100000 docs, 1 MiB a JSON body, 1000 rows a result, 5 MiB a file, 200 files.
+- `db.query(sql, params)` is one read-only `SELECT` over the table `docs`, owner only; `INSERT`, a second statement, `PRAGMA` and `ATTACH` are `INVALID_ARGUMENT`. Viewers use `db.list(collection, {where, limit, offset})`.
+- Roles: a request from the loopback address with no forwarding headers is `owner`; anything else (tailnet) is `viewer`. A hosted server serves no apps. `apps/<app>/rules.json` (schema `schema/app-rules.v1.json`) sets `{default, collections}` with `read` and `write` each `viewer` or `owner`; default is read `viewer`, write `owner`. `_storage` (shared keys) and `_files` can be named too. An invalid file fails closed (owner only) and `db.rules()` shows the error. Per-viewer `storage` keys need no rule.
+- MCP tools, acting as the owner and taking `{canvas?, app}`: `db_get`, `db_list`, `db_query`, `db_rules_get`, `db_usage`, `db_whoami`, and, unless the server is read-only, `db_write` (`doc: null` deletes) and `db_str_replace`. A hosted server has none of them.
+
