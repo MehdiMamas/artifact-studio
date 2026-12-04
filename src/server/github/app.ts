@@ -392,18 +392,18 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
       return stale ? hit.ok : "down";
     }
   };
-  /** A reply when the user may not do what a POST does (the commenter role is needed), else undefined. */
-  const roleGate = async (r: RepoRow, login: string, reply: FastifyReply) => {
+  /** True when the user may not do what a POST does (the commenter role is needed) and the error is already sent. A boolean, never the reply: a Fastify reply is thenable, so awaiting it would resolve to undefined. */
+  const roleGate = async (r: RepoRow, login: string, reply: FastifyReply): Promise<boolean> => {
     const may = await mayComment(r, login);
-    if (may === "down") return err(reply.header("Retry-After", "10"), "GITHUB_UNAVAILABLE", "GitHub is not answering, so Studio cannot check your role; try again in a minute.");
-    if (!may) return err(reply, "FORBIDDEN", "Your role on this project is viewer: you can read it but not comment. Ask the owner for the commenter role.");
+    if (may === "down") err(reply.header("Retry-After", "10"), "GITHUB_UNAVAILABLE", "GitHub is not answering, so Studio cannot check your role; try again in a minute.");
+    else if (!may) err(reply, "FORBIDDEN", "Your role on this project is viewer: you can read it but not comment. Ask the owner for the commenter role.");
+    return may === "down" || !may;
   };
   const forward = (req: Req, reply: FastifyReply) =>
     withRepo(req, reply, () => byName((req.params as { owner: string }).owner, (req.params as { repo: string }).repo, true), async (s, r) => {
       // Reading needs read access (checked above); a comment, review or render needs the commenter role (GitHub triage) or more.
       if (req.method !== "GET") {
-        const denied = await roleGate(r, s.user.login, reply);
-        if (denied) return denied;
+        if (await roleGate(r, s.user.login, reply)) return reply;
       }
       const hasBody = req.method !== "GET" && req.body !== undefined;
       // A resolved comment records where the work is now: the default branch of the mirror (the repository Studio has no git of its own).
@@ -420,8 +420,7 @@ export async function buildServerApp(opts: ServerOptions): Promise<ServerStudio>
   // Export streams from a file: after the access check, the repo's Studio makes the file and the outer app sends it (forward() would buffer it).
   app.post<{ Params: { owner: string; repo: string; artifact: string; page: string }; Querystring: { format?: string } }>("/api/repos/:owner/:repo/artifacts/:artifact/pages/:page/export", (req, reply) =>
     withRepo(req, reply, () => byName(req.params.owner, req.params.repo, true), async (s, r) => {
-      const denied = await roleGate(r, s.user.login, reply); // an export renders, so it takes the same role as a render
-      if (denied) return denied;
+      if (await roleGate(r, s.user.login, reply)) return reply; // an export renders, so it takes the same role as a render
       const ctl = new AbortController();
       reply.raw.on("close", () => !reply.raw.writableFinished && ctl.abort());
       const res = await viewerOf(r, (studio) => studio.exportFile(req.params.artifact, req.params.page, req.query.format, `gh:${s.user.githubId}`, ctl.signal));

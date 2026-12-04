@@ -106,9 +106,10 @@ interface Row {
   rstate: string | null;
 }
 
-export type ExportResult = { run: ExportRun; format: Format; name: string } | { error: [ErrorCode, string, string?] };
+export type ExportResult = { run: ExportRun; format: Format; name: string } | { error: [ErrorCode, string, string?] } | { aborted: true };
 /** Streams a finished export to the client (the file is never held in memory) and removes it once sent or the client is gone. */
 export function sendExport(reply: FastifyReply, r: ExportResult) {
+  if ("aborted" in r) return reply.code(499).send(); // the client went away: nobody reads this, and it is not a server error
   if ("error" in r) return sendError(reply, r.error[0], r.error[1], r.error[2] ? { hint: r.error[2] } : {});
   const stream = createReadStream(r.run.file);
   stream.on("close", r.run.done);
@@ -672,7 +673,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
       const run = await runExport({ folder: m.root, artifact: m.art.id, page: page.id, format: format as Format, data: opts.data, frames: page.frames.length, viewer, db, maxRenders: opts.repo ? MAX_RENDERS : LOCAL_RENDERS, signal });
       return { run, format: format as Format, name: `${m.art.id}-${page.id}`.replace(/[^\w.-]/g, "_") };
     } catch (e) {
-      if (e instanceof ExportAborted) return { error: ["INTERNAL", e.message] };
+      if (e instanceof ExportAborted) return { aborted: true };
       if (e instanceof ExportBusy) return { error: ["RATE_LIMITED", e.message, "Try again in a moment."] };
       if (e instanceof ExportTooLarge) return { error: ["TOO_LARGE", e.message] };
       return { error: ["INTERNAL", `Export failed: ${e instanceof Error ? e.message : String(e)}`] };

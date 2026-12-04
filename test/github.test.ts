@@ -359,6 +359,49 @@ describe("hosted viewer review fixes (PR #31)", () => {
     srv.roles.clear();
   });
 
+  it("a viewer-role export starts nothing: no temp dir, no held lock (a roleGate that returns the thenable reply let it run on)", async () => {
+    const mine = mkdtempSync(join(tmpdir(), "studio-gh-tmp-")); // a private TMPDIR, so a parallel test file's export dirs do not count
+    const oldTmp = process.env.TMPDIR;
+    process.env.TMPDIR = mine;
+    try {
+      const exportDirs = () => readdirSync(mine).filter((n) => n.startsWith("studio-export-"));
+      const U = `${R}/shop-blueprint/pages/v2/export?format=zip`;
+      srv.roles.clear();
+      gh.viewers = new Set(["alice"]);
+      const before = new Set(exportDirs());
+      expect((await send("POST", U, { cookie: A.cookie, csrf: A.csrf })).statusCode).toBe(403);
+      const seen = new Set<string>();
+      for (let i = 0; i < 100; i++) (exportDirs().forEach((n) => before.has(n) || seen.add(n)), await new Promise((r) => setTimeout(r, 20))); // 2 s: a leaked run makes its temp dir within that
+      expect([...seen]).toEqual([]);
+      gh.viewers = new Set();
+      srv.roles.clear();
+      expect((await send("POST", U, { cookie: A.cookie, csrf: A.csrf })).statusCode).toBe(200); // not 429: the denied one holds no lock
+    } finally {
+      if (oldTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = oldTmp;
+      rmSync(mine, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it("a viewer-role PATCH on a comment is refused and changes nothing", async () => {
+    await send("GET", R, { cookie: A.cookie });
+    const db = openDb(join(tmp, "data/view/100/data/studio.db"));
+    try {
+      const other = Number(db.prepare("INSERT INTO users (githubId, login, name, createdAt) VALUES (98, 'dave', 'Dave', 1)").run().lastInsertRowid);
+      const id = Number(db.prepare("INSERT INTO comments (repoId, artifactId, sha, pageId, frameId, frameHash, x, y, authorId, body) VALUES (100, 'shop-blueprint', ?, 'p', 'f', 'h', 1, 2, ?, 'hi')").run("a".repeat(40), other).lastInsertRowid);
+      srv.roles.clear();
+      gh.viewers = new Set(["alice"]);
+      const no = await send("PATCH", `/api/repos/alice/art/comments/${id}`, { cookie: A.cookie, csrf: A.csrf, body: { state: "resolved" } });
+      expect(no.statusCode).toBe(403);
+      await new Promise((r) => setTimeout(r, 100));
+      expect((db.prepare("SELECT resolvedAt FROM comments WHERE id = ?").get(id) as { resolvedAt: number | null }).resolvedAt).toBeNull();
+    } finally {
+      db.close();
+      gh.viewers = new Set();
+      srv.roles.clear();
+    }
+  });
+
   it("refuses the write with 503 and Retry-After when GitHub cannot say and nothing is known (fail closed)", async () => {
     srv.roles.clear();
     gh.roleDown = true;

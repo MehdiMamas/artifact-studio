@@ -73,21 +73,24 @@ export async function runExport(a: { folder: string; artifact: string; page: str
       };
       let hung = false;
       let aborted = false;
+      const kills = new Set<NodeJS.Timeout>(); // the delayed SIGKILLs, cleared when the child has closed
+      const later = () => kills.add(setTimeout(() => killGroup("SIGKILL"), 5_000).unref());
       const onAbort = () => {
         aborted = true;
         killGroup("SIGTERM");
-        setTimeout(() => killGroup("SIGKILL"), 5_000).unref();
+        later();
       };
       a.signal?.addEventListener("abort", onAbort, { once: true });
       const limit = a.timeoutMs ?? timeoutFor(a.frames); // timeoutMs and maxBytes are test seams
       const t = setTimeout(() => {
         hung = true;
         killGroup("SIGTERM"); // the child closes Chromium on SIGTERM
-        setTimeout(() => killGroup("SIGKILL"), 5_000).unref();
+        later();
       }, limit);
       child.on("error", (e) => (clearTimeout(t), err(e)));
       child.on("close", (code) => {
         clearTimeout(t);
+        for (const k of kills) clearTimeout(k);
         a.signal?.removeEventListener("abort", onAbort);
         killGroup("SIGKILL"); // anything the child left behind
         if (aborted) err(new ExportAborted("The request was cancelled."));
