@@ -9,7 +9,7 @@ import { ImageLoader, levelsOf, levelUrl, pickLevel } from "./levels.ts";
 import { hitNode } from "./inspect-lib.ts";
 import type { Band } from "./stack.ts";
 import type { LinkRow } from "../core/render/links.ts";
-import { ARROW_MIN_Z, curveBetween, endAngle, groupEdges, hitPill, pointAt, stub } from "./arrows.ts";
+import { curveBetween, endAngle, groupEdges, hitPill, pointAt, stub } from "./arrows.ts";
 import type { Curve, Hit } from "./arrows.ts";
 
 interface View {
@@ -256,8 +256,8 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
     drawMini(dpr);
   };
 
-  // Arrows are drawn in screen space so heads, badges and pills keep one size at any zoom. The lower canvas (under the frames) holds all of
-  // them; the upper one repeats those of the hovered or selected frame so they cross over the frames.
+  // Arrows are drawn in screen space so heads, badges and pills keep one size at any zoom. Only the hovered or selected frame has arrows;
+  // they go on the lower canvas (hit targets) and the upper one, so they cross over the frames.
   const drawArrows = (dpr: number) => {
     const { frames, arrows, selected, edges } = drawIn.current;
     const lo = rects.current?.getContext("2d"), hi = over.current?.getContext("2d");
@@ -278,7 +278,7 @@ export function Canvas({ frames, bands, onBand, renders, repoId, selected, focus
     const slots = new Map<string, number>();
     for (const e of edges) {
       const hot = on.has(e.from);
-      if (z < ARROW_MIN_Z && !hot) continue;
+      if (!hot) continue; // only the hovered or selected frame's arrows, at any zoom: all of them at once is noise
       const a = rect(e.from);
       if (!a) continue;
       const to = e.kind === "missing" ? undefined : arrows.id(e.page, e.to);

@@ -17,9 +17,6 @@ export interface Edge {
   n: number;
 }
 
-/** Below this zoom only the arrows of the hovered or selected frame are drawn: hundreds of hairlines are noise. */
-export const ARROW_MIN_Z = 0.25;
-
 /** One edge per (from, to, kind): external hrefs and a frame linking to itself draw nothing. */
 export function groupEdges(rows: LinkRow[]): Edge[] {
   const m = new Map<string, Edge>();
