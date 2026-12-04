@@ -1,0 +1,128 @@
+{
+  "page": "Todos",
+  "recordedFrom": "http://127.0.0.1:4180/",
+  "scenarios": [
+    {
+      "id": "rec-ideal",
+      "label": "rec-ideal",
+      "trigger": "recorded: GET /api/todos -> 200",
+      "replies": {
+        "GET /api/todos": {
+          "status": 200,
+          "body": {
+            "items": [
+              {
+                "id": 1,
+                "title": "Buy milk",
+                "done": false
+              },
+              {
+                "id": 2,
+                "title": "Write the plan",
+                "done": true
+              }
+            ],
+            "total": 2
+          }
+        }
+      },
+      "given": "(not recorded)",
+      "when": "(not recorded)",
+      "then": "(not recorded)",
+      "action": "load",
+      "expectText": "(fill in)",
+      "observedText": "Todos Add Buy milk Write the plan"
+    },
+    {
+      "id": "rec-bad-input",
+      "label": "rec-bad-input",
+      "trigger": "recorded: GET /api/todos -> 200, POST /api/todos -> 422",
+      "replies": {
+        "GET /api/todos": {
+          "status": 200,
+          "body": {
+            "items": [
+              {
+                "id": 1,
+                "title": "Buy milk",
+                "done": false
+              },
+              {
+                "id": 2,
+                "title": "Write the plan",
+                "done": true
+              }
+            ],
+            "total": 2
+          }
+        },
+        "POST /api/todos": {
+          "status": 422,
+          "body": {
+            "error": "Title is required"
+          }
+        }
+      },
+      "given": "(not recorded)",
+      "when": "(not recorded)",
+      "then": "(not recorded)",
+      "action": "load",
+      "expectText": "(fill in)",
+      "observedText": "Todos Add Title is required Buy milk Write the plan"
+    },
+    {
+      "id": "rec-server-error",
+      "label": "rec-server-error",
+      "trigger": "recorded: GET /api/todos -> 500",
+      "replies": {
+        "GET /api/todos": {
+          "status": 500,
+          "body": {
+            "error": "boom"
+          }
+        }
+      },
+      "given": "(not recorded)",
+      "when": "(not recorded)",
+      "then": "(not recorded)",
+      "action": "load",
+      "expectText": "(fill in)",
+      "observedText": "Todos Add Could not load your todos. Retry",
+      "injected": true
+    },
+    {
+      "id": "rec-offline",
+      "label": "rec-offline",
+      "trigger": "recorded: GET /api/todos -> networkError",
+      "replies": {
+        "GET /api/todos": {
+          "networkError": true
+        }
+      },
+      "given": "(not recorded)",
+      "when": "(not recorded)",
+      "then": "(not recorded)",
+      "action": "load",
+      "expectText": "(fill in)",
+      "observedText": "Todos Add You are offline. Retry",
+      "injected": true
+    },
+    {
+      "id": "rec-loading",
+      "label": "rec-loading",
+      "trigger": "recorded: GET /api/todos -> never",
+      "replies": {
+        "GET /api/todos": {
+          "never": true
+        }
+      },
+      "given": "(not recorded)",
+      "when": "(not recorded)",
+      "then": "(not recorded)",
+      "action": "load",
+      "expectText": "(fill in)",
+      "observedText": "Todos Add Loading…",
+      "injected": true
+    }
+  ]
+}

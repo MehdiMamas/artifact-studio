@@ -1,0 +1,111 @@
+{
+  "page": "Todos",
+  "route": "/",
+  "scenarios": [
+    {
+      "id": "ideal",
+      "label": "Ideal",
+      "trigger": "Server returns 3 todos",
+      "replies": { "GET /api/todos": { "status": 200, "body": { "items": [{ "id": 1, "title": "Buy milk", "done": false }, { "id": 2, "title": "Write the plan", "done": true }, { "id": 3, "title": "Call the bank", "done": false }], "total": 3 } } },
+      "given": "the server has 3 todos",
+      "when": "the page opens",
+      "then": "all 3 titles are listed",
+      "action": "load",
+      "expectText": "Write the plan"
+    },
+    {
+      "id": "empty",
+      "label": "Empty",
+      "trigger": "Server returns an empty list",
+      "replies": { "GET /api/todos": { "status": 200, "body": { "items": [], "total": 0 } } },
+      "given": "the user has no todos",
+      "when": "the page opens",
+      "then": "an empty message with a hint to add the first todo",
+      "action": "load",
+      "expectText": "Nothing to do yet"
+    },
+    {
+      "id": "loading",
+      "label": "Loading",
+      "trigger": "Server never answers",
+      "replies": { "GET /api/todos": { "never": true } },
+      "given": "the server accepts the request but never replies",
+      "when": "the page opens",
+      "then": "a loading indicator stays visible",
+      "action": "load",
+      "expectText": "Loading…"
+    },
+    {
+      "id": "partial",
+      "label": "Partial",
+      "trigger": "Server returns 2 of 40 todos, one without a title",
+      "replies": { "GET /api/todos": { "status": 200, "body": { "items": [{ "id": 1, "title": "Buy milk", "done": false }, { "id": 2, "done": true }], "total": 40 } } },
+      "given": "the server returns 2 of 40 todos and one has no title",
+      "when": "the page opens",
+      "then": "the untitled one reads (untitled) and a note says 2 of 40 are shown",
+      "action": "load",
+      "expectText": "Showing 2 of 40"
+    },
+    {
+      "id": "server-error",
+      "label": "Server error",
+      "trigger": "Server returns 500",
+      "replies": { "GET /api/todos": { "status": 500, "body": { "error": "boom" } } },
+      "given": "the server fails",
+      "when": "the page opens",
+      "then": "an error message with a Retry button",
+      "action": "load",
+      "expectText": "Could not load your todos"
+    },
+    {
+      "id": "offline",
+      "label": "Offline",
+      "trigger": "Network is down",
+      "replies": { "GET /api/todos": { "networkError": true } },
+      "given": "the device has no network",
+      "when": "the page opens",
+      "then": "an offline message with a Retry button",
+      "action": "load",
+      "expectText": "You are offline"
+    },
+    {
+      "id": "slow",
+      "label": "Slow",
+      "trigger": "Server answers after 2 seconds",
+      "replies": { "GET /api/todos": { "status": 200, "delayMs": 2000, "body": { "items": [{ "id": 1, "title": "Buy milk", "done": false }], "total": 1 } } },
+      "given": "the server takes 2 seconds",
+      "when": "the page opens",
+      "then": "after 1 second a 'still loading' hint shows, then the list",
+      "action": "load",
+      "expectText": "Still loading"
+    },
+    {
+      "id": "bad-input",
+      "label": "Bad input",
+      "trigger": "User adds a blank title; server answers 422",
+      "replies": {
+        "GET /api/todos": { "status": 200, "body": { "items": [{ "id": 1, "title": "Buy milk", "done": false }], "total": 1 } },
+        "POST /api/todos": { "status": 422, "body": { "error": "Title is required" } }
+      },
+      "given": "the list is loaded",
+      "when": "the user presses Add with an empty title",
+      "then": "the message 'Title is required' shows next to the field",
+      "action": "add-blank",
+      "expectText": "Title is required"
+    },
+    {
+      "id": "save-fails",
+      "label": "Save fails",
+      "trigger": "User adds a todo; server answers 500",
+      "replies": {
+        "GET /api/todos": { "status": 200, "body": { "items": [{ "id": 1, "title": "Buy milk", "done": false }], "total": 1 } },
+        "POST /api/todos": { "status": 500, "body": { "error": "boom" } }
+      },
+      "given": "the list is loaded",
+      "when": "the user adds 'Walk the dog' and the server fails",
+      "then": "the todo is not added and 'Could not save' shows",
+      "action": "add-title",
+      "expectText": "Could not save"
+    }
+  ]
+}

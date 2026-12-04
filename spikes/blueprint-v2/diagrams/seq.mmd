@@ -1,0 +1,12 @@
+sequenceDiagram
+  title Save a todo, server fails
+  actor User
+  participant SPA as Web app
+  participant API
+  link SPA: Why this part @ #why-spa
+  link API: Why this part @ #why-api
+  User->>SPA: types "Walk the dog", presses Add
+  SPA->>API: POST /api/todos
+  API-->>SPA: 500
+  Note right of SPA: tile: Save fails
+  SPA->>User: "Could not save. Try again." (todo not added)
