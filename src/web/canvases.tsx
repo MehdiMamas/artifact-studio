@@ -136,7 +136,7 @@ export function ProjectApps({ canvas }: { canvas: string }) {
   if (!apps.length) return null;
   return (
     <details className="appsmenu">
-      <summary className="btn">Apps ({apps.length})</summary>
+      <summary>Apps ({apps.length})</summary>
       <ul>
         {apps.map((a) => <li key={a.id}><a href={a.url} target="_blank" rel="noreferrer"><span aria-hidden="true">{a.icon || "▣"}</span> {a.title}<span className="muted"> Open in a new tab</span></a></li>)}
       </ul>
