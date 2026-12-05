@@ -44,6 +44,13 @@ export const appHeaders = (network: string[] = []) => ({
   "Cache-Control": "no-store",
 });
 
+/** A fixed "Studio" link before </body>: inline styles only (the app CSP allows them), no script. */
+const withStudioLink = (html: string, href: string) => {
+  const a = `<a href="${href}" style="position:fixed;top:8px;left:8px;z-index:2147483647;padding:4px 10px;border-radius:6px;background:#17181A;color:#fff;font:500 13px/20px system-ui,sans-serif;text-decoration:none">\u2190 Studio</a>`;
+  const i = html.toLowerCase().lastIndexOf("</body>");
+  return i < 0 ? html + a : html.slice(0, i) + a + html.slice(i);
+};
+
 const MAX_JSON = 1024 * 1024;
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 /** The owner is a request that came straight from loopback; one forwarded by a proxy (a tailnet host in front) or from another address is a viewer.
@@ -178,7 +185,13 @@ export function registerApps(app: FastifyInstance, ctx: { planner: HubPlanner; r
     } catch {
       file = undefined;
     }
-    if (file) return send(file, type(path));
+    if (file) {
+      const t = type(path);
+      const dest = req.headers["sec-fetch-dest"];
+      // A page opened in its own tab (not inside the viewer's iframe) gets a way back to its canvas; app.json "studioLink": false opts out.
+      if (t.startsWith("text/html") && manifest.studioLink !== false && (dest === undefined || dest === "document")) return send(withStudioLink(file.toString("utf8"), `http://127.0.0.1:${/:(\d+)$/.exec(req.headers.host ?? "")?.[1] ?? ""}/?${new URLSearchParams({ artifact: canvas })}`), t);
+      return send(file, t);
+    }
     if (path === "favicon.svg") return send(faviconOf(manifest as { icon?: string; title: string }), "image/svg+xml");
     return none();
   });

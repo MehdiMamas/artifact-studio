@@ -249,6 +249,19 @@ describe("serving", () => {
     expect((await mcp.studio.app.inject({ method: "HEAD", url: "/", headers: { host: HOST } })).statusCode).toBe(200);
   });
 
+  it("an app opened in its own tab gets a link back to its canvas; in the viewer's iframe, with studioLink false, or for a non-page file it does not", async () => {
+    const as = (dest?: string, url = "/") => mcp.studio.app.inject({ method: "GET", url, headers: { host: HOST, ...(dest ? { "sec-fetch-dest": dest } : {}) } });
+    for (const dest of [undefined, "document"]) {
+      const b = (await as(dest)).body;
+      expect(b).toContain('href="http://127.0.0.1:7420/?artifact=shop"');
+      expect(b).toContain("\u2190 Studio");
+    }
+    expect((await as("iframe")).body).not.toContain("Studio</a>");
+    expect((await as("document", "/app.js")).body).toBe("console.log(1)");
+    await ok("edit", { app: "notes", base_version: await live(), path: "app.json", edits: [{ old_text: '"network"', new_text: '"studioLink": false,\n  "network"' }] });
+    expect((await as("document")).body).not.toContain("Studio</a>");
+  });
+
   it("generates /favicon.svg from the icon when the app has no favicon file", async () => {
     const r = await get("/favicon.svg");
     expect(r.statusCode).toBe(200);
@@ -299,6 +312,8 @@ describe("serving", () => {
       expect(r.body, url).not.toContain("api.example.com");
     }
     expect((await get("/api/apps", "127.0.0.1:7420")).json().apps).toEqual([{ canvas: "shop", id: "notes", title: "Notes", icon: "🗒", version: await live(), url: URL_NOTES }]);
+    expect((await get("/api/apps?canvas=shop", "127.0.0.1:7420")).json().apps).toHaveLength(1);
+    expect((await get("/api/apps?canvas=other", "127.0.0.1:7420")).json().apps).toEqual([]);
     expect((await get("/api/apps", "evil.example")).statusCode).not.toBe(200);
   });
 });
