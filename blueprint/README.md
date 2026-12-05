@@ -13,3 +13,5 @@ npm test       # unit tests, build (Play + Storybook wall), typecheck, Playwrigh
 ```
 
 Add a page: `scenarios/<page>.scenarios.json` and `src/pages/<page>.tsx` (default export). Fetches are answered in the page (`src/mock.ts`, `@mswjs/interceptors`), so frames on one wall share nothing and no service worker is needed.
+
+A canvas that already has its screens as HTML frames (`pages/*/frames/<screen>-<state>-<size>.html`): `node scripts/frames-to-scenarios.mjs <canvas> --out <scenarios dir> --stage <dir>` writes one scenario file per screen (each scenario has a `frame`), then `node scripts/gen.mjs --in <scenarios dir> --canvas <dir>` and `BLUEPRINT_CANVAS=<dir> storybook build -o <canvas>/apps/wall`. The story shows the frame unchanged.
