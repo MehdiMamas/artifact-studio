@@ -702,7 +702,7 @@ function Projects({ local, artifacts }: { local?: Local; artifacts?: ArtifactRow
         <p>No canvas in this folder yet.</p>
       ) : (
         <ul className="cards grid">
-          {artifacts.map((a) => <Card key={a.id} id={a.id} title={a.title} chips={[{ text: a.valid ? `${a.pages.length} pages · ${a.frameCount} frames` : "not valid", tone: a.valid ? undefined : "err" }]} actions={<a className="btn" href={`/?${new URLSearchParams({ artifact: a.id })}`}>Open</a>} />)}
+          {artifacts.map((a) => <Card key={a.id} id={a.id} title={a.title} logo={a.logo} src={local ? `/api/repos/${local.owner}/${local.repo}/artifacts/${encodeURIComponent(a.id)}/logo` : undefined} chips={[{ text: a.valid ? `${a.pages.length} pages · ${a.frameCount} frames` : "not valid", tone: a.valid ? undefined : "err" }]} actions={<a className="btn" href={`/?${new URLSearchParams({ artifact: a.id })}`}>Open</a>} />)}
         </ul>
       )}
     </main>

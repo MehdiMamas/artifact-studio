@@ -47,6 +47,7 @@ import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { realInside } from "../core/format/scan.ts";
+import { LOGO_TYPES, logoOf } from "./logo.ts";
 import type { ArtifactRow, FrameDetail, Health, FrameRow, RenderInfo, SearchHit, SearchResponse, ServerEvent, SnapshotResponse, SourceResponse } from "./types.ts";
 
 /** No canvas folders yet (a fresh hub), or at least one is a repository of its own. */
@@ -503,6 +504,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     pages: m.pages.map((p) => ({ id: p.id, title: p.title })),
     frameCount: m.pages.reduce((n, p) => n + (p.frames?.length ?? 0), 0),
     valid: m.valid,
+    logo: logoOf(m.root),
   }));
   // The page fetches the list once, so a list cut short while the canvases are still planned stays short: until the first
   // full plan, the list saved after the last one is served (fresh enough: canvases rarely change while the viewer is down).
@@ -523,6 +525,17 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     if (!planned && saved) return { sha: TREE, artifacts: saved };
     await fullPlan;
     return { sha: TREE, artifacts: rows() };
+  });
+
+  // The logo file of a canvas in local mode, by the same lookup the list uses (logoOf checks the path stays inside the canvas and the size).
+  app.get<{ Params: { artifact: string } }>(`${A}/logo`, { schema: { params: params({ artifact: str() }) } }, async (req, reply) => {
+    const root = artifactOf(req.params.artifact)?.root;
+    const l = root ? logoOf(root) : undefined;
+    if (!root || l?.kind !== "file") return sendError(reply, "NOT_FOUND", "This canvas has no logo file.");
+    const ext = l.value.slice(l.value.lastIndexOf(".")).toLowerCase();
+    reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "max-age=86400");
+    if (ext === ".svg") reply.header("Content-Security-Policy", "sandbox");
+    return readFileSync(join(root, l.value));
   });
 
   app.get<{ Params: { artifact: string }; Querystring: { ref?: string; page?: string } }>(

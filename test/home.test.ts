@@ -60,7 +60,7 @@ const titles = (p: import("playwright").Page) => p.locator(".cards .title").allT
 
 describe("the Studio home", () => {
   it("keeps grid/list across a reload, sorts by recent and by name, and has no Apps section", async () => {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.route("**/api/checks", (r) => r.fulfill({ json: [] })); // the machine checks (gh, git) are not what is under test
     await page.goto(base);
     await page.waitForSelector(".cards .title");
@@ -74,6 +74,7 @@ describe("the Studio home", () => {
     expect(await page.locator('select[aria-label="Sort"]').inputValue()).toBe("name");
     expect(await titles(page)).toEqual(["alpha", "mid", "zeta"]);
     expect(await page.getByText(/^Apps/).count()).toBe(0);
+    expect(await page.locator("main.home").evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThan(560); // the .wide class lifts the 560px sign-in cap
     await page.close();
   }, 60_000);
 

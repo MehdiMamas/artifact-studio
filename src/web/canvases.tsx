@@ -54,19 +54,19 @@ export function Checks({ checks, onRecheck, busy }: { checks: Check[]; onRecheck
 }
 
 /** The logo of a card: the canvas's file or emoji, else a monogram. A file that does not load falls to the monogram. */
-export function Mark({ id, title, logo, v }: { id: string; title: string; logo?: CanvasRow["logo"]; v?: string }) {
+export function Mark({ id, title, logo, v, src }: { id: string; title: string; logo?: CanvasRow["logo"]; v?: string; src?: string }) {
   const [bad, setBad] = useState(false);
   const m = monogram(title, id);
-  if (logo?.kind === "file" && !bad) return <img className="mark" alt="" src={`/api/canvases/${encodeURIComponent(id)}/logo?${new URLSearchParams({ v: v ?? "" })}`} onError={() => setBad(true)} />;
+  if (logo?.kind === "file" && !bad) return <img className="mark" alt="" src={src ?? `/api/canvases/${encodeURIComponent(id)}/logo?${new URLSearchParams({ v: v ?? "" })}`} onError={() => setBad(true)} />;
   if (logo?.kind === "emoji") return <span className="mark emoji" aria-hidden="true">{logo.value}</span>;
   return <span className="mark mono" aria-hidden="true" style={{ background: `var(--${m.token})` }}>{m.text}</span>;
 }
 
 /** One canvas on the home, as a card or (in the list view) a row: the same fields either way. */
-export function Card({ id, title, sub, logo, v, chips, notes, actions }: { id: string; title: string; sub?: string; logo?: CanvasRow["logo"]; v?: string; chips: { text: string; tone?: "err" | "ok" | "warn" }[]; notes?: React.ReactNode; actions: React.ReactNode }) {
+export function Card({ id, title, sub, logo, v, src, chips, notes, actions }: { id: string; title: string; sub?: string; logo?: CanvasRow["logo"]; v?: string; src?: string; chips: { text: string; tone?: "err" | "ok" | "warn" }[]; notes?: React.ReactNode; actions: React.ReactNode }) {
   return (
     <li className="card">
-      <Mark id={id} title={title} logo={logo} v={v} />
+      <Mark id={id} title={title} logo={logo} v={v} src={src} />
       <div className="body">
         <div className="title" title={title}>{title}</div>
         {sub && <div className="muted sub">{sub}</div>}

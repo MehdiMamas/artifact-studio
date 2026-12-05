@@ -149,3 +149,29 @@ describe("monogram and sort", () => {
     expect(sorted(r, "name").map((x) => x.name)).toEqual(["a", "b", "c"]);
   });
 });
+
+describe("local mode serves the card logo", () => {
+  it("lists the logo on the row and serves the file with the safe headers, 404 when there is none", async () => {
+    const withLogo = canvas("solo", { "logo.svg": svg });
+    const bare = canvas("bare", {});
+    const one = async (dir: string, name: string) => {
+      const s = await buildApp({ dir, data: join(tmp, `data-${name}`), log: () => {}, run: stub });
+      const list = await s.app.inject({ method: "GET", url: "/api/local", headers: host });
+      const { owner, repo } = list.json();
+      const rows = (await s.app.inject({ method: "GET", url: `/api/repos/${owner}/${repo}/artifacts`, headers: host })).json().artifacts;
+      return { s, rows, url: `/api/repos/${owner}/${repo}/artifacts/${name}/logo` };
+    };
+    const a = await one(withLogo, "solo");
+    expect(a.rows[0].logo).toEqual({ kind: "file", value: "logo.svg" });
+    const r = await a.s.app.inject({ method: "GET", url: a.url, headers: host });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("image/svg+xml");
+    expect(r.headers["x-content-type-options"]).toBe("nosniff");
+    expect(r.headers["content-security-policy"]).toBe("sandbox");
+    await a.s.close();
+    const b = await one(bare, "bare");
+    expect(b.rows[0].logo.kind).toBe("none");
+    expect((await b.s.app.inject({ method: "GET", url: b.url, headers: host })).statusCode).toBe(404);
+    await b.s.close();
+  });
+});
