@@ -95,7 +95,13 @@ function mine(n: string, file: string, text: string, msg = `mine ${file}`) {
 let srv: Awaited<ReturnType<typeof buildApp>>;
 const post = (url: string, payload: object = {}) => srv.app.inject({ method: "POST", url, headers: host, payload });
 const row = async (n: string) => (await srv.app.inject({ method: "GET", url: "/api/canvases", headers: host })).json<{ canvases: CanvasRow[] }>().canvases.find((x) => x.folder === n)!;
-const sync = async (n: string) => (await post(`/api/canvases/${n}/sync`)).json<{ result: string; message?: string }>();
+// A commit made by the test is pushed in the background; Sync answers 409 while that push runs, so ask again until it is done.
+const sync = async (n: string) => {
+  for (const end = Date.now() + 20000; ; await wait(100)) {
+    const res = await post(`/api/canvases/${n}/sync`);
+    if (res.statusCode !== 409 || Date.now() > end) return res.json<{ result: string; message?: string }>();
+  }
+};
 
 beforeAll(async () => {
   mkdirSync(hub);
@@ -111,7 +117,9 @@ afterAll(async () => {
 describe("fetch poller and Sync", { timeout: 60000 }, () => {
   it("fetches at start, and the row says behind 1 without anyone pressing anything", async () => {
     expect(await until(async () => (await row("alpha")).behind === 1)).toBe(true);
-    expect(calls.filter((c) => c.startsWith("git fetch")).length).toBeGreaterThanOrEqual(5); // one per canvas
+    // The poller fetches the canvases one after another, so alpha can be done before the rest: wait for the count instead of reading it once.
+    const fetches = () => calls.filter((c) => c.startsWith("git fetch")).length;
+    expect(await until(() => fetches() >= 5)).toBe(true); // one per canvas
     expect(existsSync(join(dir("alpha"), "new.txt"))).toBe(false); // a fetch never touches the files
   });
 
@@ -144,7 +152,7 @@ describe("fetch poller and Sync", { timeout: 60000 }, () => {
     expect((await sync("gamma")).result).toBe("rebased");
     expect(git(dir("gamma"), "rev-parse", "gamma/v2").trim()).toBe(git(dir("gamma"), "rev-parse", "HEAD").trim());
     expect(await until(() => git(bare("me/gamma-canvas"), "log", "--format=%s").includes("gamma v2"))).toBe(true);
-    expect(git(bare("me/gamma-canvas"), "tag", "-l").trim()).toBe("gamma/v2");
+    expect(await until(() => git(bare("me/gamma-canvas"), "tag", "-l").trim() === "gamma/v2", 30000)).toBe(true); // the tag follows the commit
     expect(git(bare("me/gamma-canvas"), "log", "--format=%s").split("\n")).toContain("theirs other.txt"); // theirs is kept: nothing was forced
     expect(calls.some((c) => /--force|\+refs|-f\b/.test(c) && c.startsWith("git push"))).toBe(false);
   });
@@ -189,7 +197,9 @@ describe("fetch poller and Sync", { timeout: 60000 }, () => {
     expect(await until(async () => (await row("zeta")).push === "rejected", 20000)).toBe(true);
     expect((await sync("zeta")).result).toBe("rebased");
     expect(await until(() => git(bare("me/zeta-canvas"), "log", "--format=%s").includes("zeta v2"), 20000)).toBe(true);
-    expect(git(bare("me/zeta-canvas"), "rev-parse", "zeta/v2").trim()).toBe(git(dir("zeta"), "rev-parse", "HEAD").trim());
+    // The commit reaches GitHub first and its tag after, so wait for the tag too.
+    const tagIsHead = () => git(bare("me/zeta-canvas"), "tag", "-l", "--points-at", git(dir("zeta"), "rev-parse", "HEAD").trim()).trim() === "zeta/v2";
+    expect(await until(tagIsHead, 20000)).toBe(true);
     expect((await row("zeta")).push).not.toBe("rejected");
   });
 
@@ -232,11 +242,12 @@ describe("fetch poller and Sync", { timeout: 60000 }, () => {
   });
 
   it("is off when the folder is not a hub", async () => {
-    const before = calls.length;
-    const s = await buildApp({ dir: dir("alpha"), data: join(tmp, "d2"), log: () => {}, run: stub });
+    // Its own recorder: the main server's poller keeps fetching into the shared `calls` and would be counted under load.
+    const own: string[] = [];
+    const s = await buildApp({ dir: dir("alpha"), data: join(tmp, "d2"), log: () => {}, run: (cmd, args, cwd) => (own.push(`${cmd} ${args.join(" ")}`), real(cmd, args, cwd)) });
     expect((await s.app.inject({ method: "POST", url: "/api/canvases/alpha/sync", headers: host, payload: {} })).statusCode).toBe(404);
     await wait(300);
-    expect(calls.slice(before).filter((c) => c.startsWith("git fetch"))).toEqual([]);
+    expect(own.filter((c) => c.startsWith("git fetch"))).toEqual([]);
     await s.close();
   });
 });

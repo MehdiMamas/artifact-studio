@@ -112,6 +112,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
   const busy = new Set<string>();
   const again = new Set<string>();
   const kick = (root: string) => {
+    if (syncing.has(root)) return; // Sync moves the tags after it rebases: a push in between would send the commits alone, and a tag moved onto sent commits is never sent. Sync pushes itself when it is done.
     if (pushes.get(root)?.state === "rejected") return; // a rejected push is never retried by the timer: the person decides
     if (busy.has(root)) return void again.add(root); // a push in flight may have left before this change (a moved tag): send once more after it
     busy.add(root);
