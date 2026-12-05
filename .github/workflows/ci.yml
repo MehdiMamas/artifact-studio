@@ -33,9 +33,9 @@ jobs:
           key: plantuml-1.2026.10
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run build # test/home.test.ts serves dist/web
       - run: npm test
       - run: npm run test:plugin
-      - run: npm run build
       - name: E3, the compare divider on two 2880x1800 images
         run: npm run e3
       - name: E4, the viewer at 5,000 frames (stubbed renders)
