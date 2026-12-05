@@ -54,21 +54,21 @@ export function Checks({ checks, onRecheck, busy }: { checks: Check[]; onRecheck
 }
 
 /** The logo of a card: the canvas's file or emoji, else a monogram. A file that does not load falls to the monogram. */
-export function Mark({ id, title, logo }: { id: string; title: string; logo?: CanvasRow["logo"] }) {
+export function Mark({ id, title, logo, v }: { id: string; title: string; logo?: CanvasRow["logo"]; v?: string }) {
   const [bad, setBad] = useState(false);
   const m = monogram(title, id);
-  if (logo?.kind === "file" && !bad) return <img className="mark" alt="" src={`/api/canvases/${encodeURIComponent(id)}/logo`} onError={() => setBad(true)} />;
+  if (logo?.kind === "file" && !bad) return <img className="mark" alt="" src={`/api/canvases/${encodeURIComponent(id)}/logo?${new URLSearchParams({ v: v ?? "" })}`} onError={() => setBad(true)} />;
   if (logo?.kind === "emoji") return <span className="mark emoji" aria-hidden="true">{logo.value}</span>;
   return <span className="mark mono" aria-hidden="true" style={{ background: `var(--${m.token})` }}>{m.text}</span>;
 }
 
 /** One canvas on the home, as a card or (in the list view) a row: the same fields either way. */
-export function Card({ id, title, sub, logo, chips, notes, actions }: { id: string; title: string; sub?: string; logo?: CanvasRow["logo"]; chips: { text: string; tone?: "err" | "ok" | "warn" }[]; notes?: React.ReactNode; actions: React.ReactNode }) {
+export function Card({ id, title, sub, logo, v, chips, notes, actions }: { id: string; title: string; sub?: string; logo?: CanvasRow["logo"]; v?: string; chips: { text: string; tone?: "err" | "ok" | "warn" }[]; notes?: React.ReactNode; actions: React.ReactNode }) {
   return (
     <li className="card">
-      <Mark id={id} title={title} logo={logo} />
+      <Mark id={id} title={title} logo={logo} v={v} />
       <div className="body">
-        <div className="title">{title}</div>
+        <div className="title" title={title}>{title}</div>
         {sub && <div className="muted sub">{sub}</div>}
         <div className="chips">{chips.map((x) => <span key={x.text} className={`chip${x.tone ? ` ${x.tone}` : ""}`}>{x.text}</span>)}</div>
         {notes}
@@ -104,6 +104,7 @@ function Row({ c, onOpen, onRelink, onSync, onPin, onPeople, busy, syncing }: { 
       title={c.repo ? c.repo.split("/")[1]! : c.name}
       sub={c.repo || undefined}
       logo={c.logo}
+      v={c.lastCommit}
       chips={chips}
       notes={c.sync && <div className={c.sync.result === "conflict" || c.sync.result === "failed" ? "err" : "muted"} role="status">{c.sync.message}</div>}
       actions={
@@ -288,7 +289,7 @@ export function MyCanvases() {
   const first = data && data.canvases.length > 0 && data.canvases.every((c) => !c.local);
 
   return (
-    <main className="home" aria-label="My canvases">
+    <main className="home wide" aria-label="My canvases">
       <header className="row">
         <h1>My canvases</h1>
         {data?.me && <span className="muted">github.com/{data.me}</span>}

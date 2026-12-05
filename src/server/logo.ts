@@ -1,6 +1,6 @@
 // The logo and status of a canvas card on the home. The logo is found by a fixed order (first hit wins) and served by /api/canvases/:folder/logo;
 // the page never probes. Everything here reads the canvas folder only and never leaves it.
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { TYPES } from "../core/render/keys.ts";
 import { inside } from "../mcp/write.ts";
@@ -33,6 +33,18 @@ const json = (p: string): Record<string, unknown> | undefined => {
 
 /** 1 `icon` in artifact.json, 2 a logo file, 3 the first app's icon or favicon.svg, else none (the page draws a monogram). */
 export function logoOf(dir: string): Logo {
+  const sig = statSync(join(dir, "artifact.json"), { throwIfNoEntry: false })?.mtimeMs ?? 0; // shortcut: a logo file added or removed shows within 2 minutes, not at once
+  const hit = memo.get(dir);
+  if (hit && hit.sig === sig && Date.now() - hit.at < TTL) return hit.logo;
+  const logo = lookup(dir);
+  memo.set(dir, { at: Date.now(), sig, logo });
+  return logo;
+}
+
+const TTL = 120_000;
+const memo = new Map<string, { at: number; sig: number; logo: Logo }>();
+
+function lookup(dir: string): Logo {
   const icon = json(join(dir, "artifact.json"))?.icon;
   if (typeof icon === "string" && icon) {
     if (/[./]/.test(icon) || EXTS.includes(extname(icon).toLowerCase())) { // a path; one that is bad falls to the next step

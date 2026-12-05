@@ -3,6 +3,7 @@
 // App hosts are not in the Origin allow-list of app.ts, so a page of an app cannot post to /api (the browser sends its own Origin).
 // /_studio/ on an app host is the bridge (#100 phase 2): bridge.js and /_studio/api/*, the app's own data. Every api request needs the header x-studio-app: 1,
 // which a browser sends cross-origin only after a preflight that nothing here answers; so only the app's own page can call it.
+import { isUtf8 } from "node:buffer";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { TYPES } from "../core/render/keys.ts";
 import type { HubPlanner } from "../core/render/hub-plan.ts";
@@ -46,9 +47,9 @@ export const appHeaders = (network: string[] = []) => ({
 
 /** A fixed "Studio" link before </body>: inline styles only (the app CSP allows them), no script. */
 const withStudioLink = (html: string, href: string) => {
-  const a = `<a href="${href}" style="position:fixed;top:8px;left:8px;z-index:2147483647;padding:4px 10px;border-radius:6px;background:#17181A;color:#fff;font:500 13px/20px system-ui,sans-serif;text-decoration:none">\u2190 Studio</a>`;
-  const i = html.toLowerCase().lastIndexOf("</body>");
-  return i < 0 ? html + a : html.slice(0, i) + a + html.slice(i);
+  const a = `<a href="${href}" style="position:fixed;bottom:8px;left:8px;z-index:2147483647;padding:4px 10px;border-radius:6px;background:#17181A;color:#fff;font:500 13px/20px system-ui,sans-serif;text-decoration:none">\u2190 Studio</a>`;
+  const m = [...html.matchAll(/<\/body\s*>/gi)].at(-1); // on the original string: lower-casing can change its length
+  return m ? html.slice(0, m.index) + a + html.slice(m.index) : html + a;
 };
 
 const MAX_JSON = 1024 * 1024;
@@ -188,8 +189,9 @@ export function registerApps(app: FastifyInstance, ctx: { planner: HubPlanner; r
     if (file) {
       const t = type(path);
       const dest = req.headers["sec-fetch-dest"];
+      const port = /:(\d+)$/.exec(req.headers.host ?? "")?.[1];
       // A page opened in its own tab (not inside the viewer's iframe) gets a way back to its canvas; app.json "studioLink": false opts out.
-      if (t.startsWith("text/html") && manifest.studioLink !== false && (dest === undefined || dest === "document")) return send(withStudioLink(file.toString("utf8"), `http://127.0.0.1:${/:(\d+)$/.exec(req.headers.host ?? "")?.[1] ?? ""}/?${new URLSearchParams({ artifact: canvas })}`), t);
+      if (t.startsWith("text/html") && manifest.studioLink !== false && (dest === undefined || dest === "document") && isUtf8(file)) return send(withStudioLink(file.toString("utf8"), `http://127.0.0.1${port ? ":" + port : ""}/?${new URLSearchParams({ artifact: canvas })}`), t);
       return send(file, t);
     }
     if (path === "favicon.svg") return send(faviconOf(manifest as { icon?: string; title: string }), "image/svg+xml");

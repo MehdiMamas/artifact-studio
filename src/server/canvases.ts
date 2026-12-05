@@ -385,7 +385,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
       const l = folderOk(req.params.folder) ? logoOf(dir) : undefined;
       if (l?.kind !== "file") throw stop("NOT_FOUND", "This canvas has no logo file.");
       const ext = l.value.slice(l.value.lastIndexOf(".")).toLowerCase();
-      reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-cache");
+      reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "max-age=86400");
       if (ext === ".svg") reply.header("Content-Security-Policy", "sandbox");
       return readFileSync(join(dir, l.value));
     }),

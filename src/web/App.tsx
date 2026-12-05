@@ -691,7 +691,7 @@ function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, o
 /** Local mode's home: every canvas the served folder holds, each opening by its own link. */
 function Projects({ local, artifacts }: { local?: Local; artifacts?: ArtifactRow[] }) {
   return (
-    <main className="home">
+    <main className="home wide">
       <header className="row">
         <h1>All projects</h1>
         {local && <span className="muted">{local.owner}/{local.repo}</span>}
