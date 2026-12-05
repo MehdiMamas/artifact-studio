@@ -1,0 +1,71 @@
+# Studio home: a dense project grid with logos, and a way back from every app
+
+_Created: 2026-12-04_
+
+## Goal
+The hub home at `http://127.0.0.1:7420/` (`MyCanvases`, `src/web/canvases.tsx`) is a 560 px column of name-only rows. Make it use the whole screen, show a logo per project and the facts that matter at a glance, and give every published app (e.g. `blueprint-v2-wall`) a way back to Studio.
+
+## Scope
+- Home layout: full-width responsive card grid (default) plus a compact list view, one toggle, choice kept in `localStorage`.
+- A logo per canvas, found by a fixed lookup order (below), with a generated monogram fallback.
+- Per card: logo, title, `owner/repo`, newest release tag, last commit time, status (in progress / checked), open comments, sync state (ahead / behind / diverged / queued / rejected), Private/Public, pinned, not on this laptop. Actions stay: Open, Sync, Pin, People, Re-link.
+- Sort: recent (default) or name. Search and Mine/Shared tabs stay.
+- "Studio" back link on every app page opened at its own host (`<app>--<canvas>.apps.localhost`).
+- Phone width (390 px): one column, same content.
+
+## Out of scope
+- Per-project walls (Blueprint v2 phases): not touched.
+- Guessing the product repo of a canvas (canvases do not record it); a canvas that wants a product logo copies it in or names it in `icon`.
+- Fetching logos of canvases not cloned on this laptop from GitHub (they get the monogram until opened).
+- Stats panels, charts, folders/groups of projects.
+
+## Research (fetched 2026-12-04)
+- Cards suit glanceable, consistent summaries; lists suit scanning, sorting and comparing; card dashboards test poorly when card content is not consistent ([NN/g card vs list](https://www.nngroup.com/videos/card-view-vs-list-view/), [Baymard](https://baymard.com/blog/cards-dashboard-layout), [PatternFly card view](https://patternfly.org/patterns/card-view/design-guidelines)). Every canvas card has the same fields, so cards fit; the list view stays for scanning many.
+- Vercel's project dashboard has the same shape: grid/list toggle saved per user, each card with the project's avatar taken from its favicon, a framework icon when none, and a user-set avatar overriding both; cards show last commit info ([list view changelog](https://vercel.com/changelog/view-projects-grouped-by-git-repository-with-list-view), [project avatars](https://vercel.com/changelog/project-avatars)).
+- `Sec-Fetch-Dest` is `document` for a top-level navigation and `iframe` inside a frame, supported in all major browsers since March 2023 ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Sec-Fetch-Dest)). This lets the server add the back link only when the app is the whole tab, never inside the wall's tiles.
+
+## Approach
+
+### Logo lookup order (first hit wins)
+1. `icon` in the canvas's `artifact.json` (new optional field): an emoji, or a path inside the canvas to an `.svg`/`.png`/`.ico`/`.webp` (the user-set avatar, like Vercel's override).
+2. A logo file in the canvas, first of: `logo.*`, `shared/img/logo.*`, `assets/logo.*`, `favicon.*`, `shared/img/favicon.*` (svg, png, ico, webp).
+3. The first app's icon: `apps/<app>/app.json` `icon` (emoji) or `apps/<app>/favicon.svg`.
+4. Monogram: one or two initials of the title on a colour picked from a hash of the canvas id (fixed palette from `tokens.css`, contrast checked), so a project keeps its colour.
+
+Served by a new read-only route `GET /api/canvases/:folder/logo` (image bytes with its content type, `nosniff`, path kept inside the canvas, max 512 KB, SVG served with `Content-Security-Policy: sandbox` so it cannot run script); the row carries `logo: {kind: "emoji"|"file"|"none", value}` so the page never probes.
+
+### Facts
+- `newestTag` and `lastCommit` exist already on `CanvasRow`.
+- Status, from the version convention (`<project> vN wip: ...` then `<project> vN: ...` and tag `<project>/vN`): HEAD carries a release tag → "Checked vN"; HEAD subject matches `/ v\d+(\.\d+)? wip:/` → "In progress vN"; otherwise nothing shown. One `git log -1 --format=%s%x00%D` per local canvas, cached with the existing 2-minute fetch.
+- Page and app counts only if already known to the server without extra reads; otherwise skipped.
+
+### Layout
+- `.home` loses `max-width: 560px`; grid `repeat(auto-fill, minmax(280px, 1fr))`, 12 px gap, cards ~120 px tall: 40 px logo left, title and `owner/repo` beside it, a row of small chips under (tag, status, time, comments, sync), actions bottom right. Problems (remote missing, diverged, rejected) as a red chip on the card, never hidden.
+- List view: one 44 px row per canvas with the same fields in columns.
+- Header row: title, search, sort, grid/list toggle, New canvas; Space settings and invitations move under it unchanged.
+- Uses existing tokens (`tokens.css`) only; no new dependency.
+
+### Back to Studio from apps
+In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `document` (or the header is absent), insert before `</body>` a small fixed link "← Studio" (bottom-left, high z-index, inline styles, no script) to `http://127.0.0.1:<port>/?artifact=<canvas>` (the canvas the app belongs to; the canvas header's logo then goes to the home). Inside the wall's tile iframes (`Sec-Fetch-Dest: iframe`) nothing changes. Escape hatch: `app.json` `"studioLink": false`.
+
+### Rejected
+- Studio top bar wrapping every app in an iframe: double scrollbars, breaks apps that use the full window, and the app origin's CSP already limits framing.
+- A script injected into apps: needs `window.top` checks and runs in the app's origin; a static link needs neither.
+- Reading logos from the product repo in `~/Projects/<slug>`: the canvas does not know its repo, and the mapping would be a guess that differs per machine.
+- A new UI library or icon service: tokens and CSS grid cover it.
+
+## Phases and proof
+1. **Server: logo + status on rows, logo route.** Unit tests: each lookup step picks the right source, path escape refused, SVG headers set, status from wip subject / tag at HEAD / neither. Fails before, passes after.
+2. **Home grid + list view.** Component/e2e test (existing Playwright): grid shows a card per canvas with logo or monogram, toggle switches and survives reload, sort works, actions still work. Screenshots before/after at 1440 px and 390 px, light and dark.
+3. **Back link on apps.** Test: HTML with `Sec-Fetch-Dest: document` gets the link, `iframe` does not, non-HTML untouched, `studioLink: false` honoured. Screenshot of `blueprint-v2-wall` with the link.
+4. **Review.** Fresh reviewer on the diff; `uicheck` at phone and desktop; CI green before merge.
+
+## Edge cases
+- Canvas not on this laptop: monogram, "not on this laptop" chip, Open clones.
+- Logo file over 512 KB, broken, or missing after a pull: falls to the next step, finally the monogram.
+- Emoji `icon` vs path `icon`: a value with a `.` and `/` or an image extension is a path; anything else is shown as text (first grapheme).
+- No tags yet: no tag chip. No commits: no time chip.
+- Very long names: title clamps to two lines, full name in `title` tooltip.
+- 50+ canvases: grid stays one render; no virtualization needed at this size (53 today).
+- App served on `localhost` vs `127.0.0.1`: link uses the port of the request and `127.0.0.1`, which the server always accepts.
+- Local mode home (`Projects`, a single repo served) gets the same card component for its canvas list.
