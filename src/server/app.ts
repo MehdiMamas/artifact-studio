@@ -47,7 +47,7 @@ import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { realInside } from "../core/format/scan.ts";
-import { LOGO_TYPES, logoOf } from "./logo.ts";
+import { LOGO_TYPES, logoOf, usable } from "./logo.ts";
 import type { ArtifactRow, FrameDetail, Health, FrameRow, RenderInfo, SearchHit, SearchResponse, ServerEvent, SnapshotResponse, SourceResponse } from "./types.ts";
 
 /** No canvas folders yet (a fresh hub), or at least one is a repository of its own. */
@@ -531,9 +531,9 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
   app.get<{ Params: { artifact: string } }>(`${A}/logo`, { schema: { params: params({ artifact: str() }) } }, async (req, reply) => {
     const root = artifactOf(req.params.artifact)?.root;
     const l = root ? logoOf(root) : undefined;
-    if (!root || l?.kind !== "file") return sendError(reply, "NOT_FOUND", "This canvas has no logo file.");
+    if (!root || l?.kind !== "file" || !usable(root, l.value)) return sendError(reply, "NOT_FOUND", "This canvas has no logo file.");
     const ext = l.value.slice(l.value.lastIndexOf(".")).toLowerCase();
-    reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "max-age=86400");
+    reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "private, max-age=60");
     if (ext === ".svg") reply.header("Content-Security-Policy", "sandbox");
     return readFileSync(join(root, l.value));
   });

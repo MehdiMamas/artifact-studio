@@ -8,7 +8,7 @@ import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, folderO
 import type { CanvasRepo, Check, PushState, Run, SyncResult } from "../core/git/repo.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, stop } from "./compare.ts";
-import { LOGO_TYPES, logoOf, statusOf } from "./logo.ts";
+import { LOGO_TYPES, logoOf, statusOf, usable } from "./logo.ts";
 import type { Logo, Status } from "./logo.ts";
 import { DAY, HOUR, dirSize, moveAway, openState, removeInside } from "./offload.ts";
 import type { OffloadSettings } from "./offload.ts";
@@ -383,9 +383,9 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
     guard(async (req, reply) => {
       const dir = join(hub, req.params.folder);
       const l = folderOk(req.params.folder) ? logoOf(dir) : undefined;
-      if (l?.kind !== "file") throw stop("NOT_FOUND", "This canvas has no logo file.");
+      if (l?.kind !== "file" || !usable(dir, l.value)) throw stop("NOT_FOUND", "This canvas has no logo file.");
       const ext = l.value.slice(l.value.lastIndexOf(".")).toLowerCase();
-      reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "max-age=86400");
+      reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "private, max-age=60");
       if (ext === ".svg") reply.header("Content-Security-Policy", "sandbox");
       return readFileSync(join(dir, l.value));
     }),

@@ -15,7 +15,7 @@ export interface Logo { kind: "emoji" | "file" | "none"; value: string }
 export interface Status { state: "wip" | "checked"; version: string }
 
 /** A file of the canvas that may be a logo: a real file (no link) inside the folder, an image type, at most MAX_LOGO bytes. */
-const usable = (dir: string, rel: string) => {
+export const usable = (dir: string, rel: string) => {
   if (!EXTS.includes(extname(rel).toLowerCase())) return false;
   const abs = resolve(dir, rel);
   if (!inside(dir, abs)) return false;
@@ -33,7 +33,9 @@ const json = (p: string): Record<string, unknown> | undefined => {
 
 /** 1 `icon` in artifact.json, 2 a logo file, 3 the first app's icon or favicon.svg, else none (the page draws a monogram). */
 export function logoOf(dir: string): Logo {
-  const sig = statSync(join(dir, "artifact.json"), { throwIfNoEntry: false })?.mtimeMs ?? 0; // shortcut: a logo file added or removed shows within 2 minutes, not at once
+  const st = statSync(join(dir, "artifact.json"), { throwIfNoEntry: false });
+  if (!st) { memo.delete(dir); return lookup(dir); } // a canvas that lost its artifact.json is not cached
+  const sig = st.mtimeMs; // shortcut: a logo file added or removed shows within 2 minutes, not at once
   const hit = memo.get(dir);
   if (hit && hit.sig === sig && Date.now() - hit.at < TTL) return hit.logo;
   const logo = lookup(dir);

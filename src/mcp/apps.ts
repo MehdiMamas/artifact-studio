@@ -222,7 +222,7 @@ export async function publish(root: string, canvas: string, a: PublishArgs): Pro
     if (given) try { base = JSON.parse(given.toString("utf8")); } catch { throw new WriteError("MANIFEST_INVALID", "app.json is not valid JSON."); }
     const manifest = { ...(isObj(base) ? base : {}), id: a.app, ...(a.title !== undefined ? { title: a.title } : {}), ...(a.icon !== undefined ? { icon: a.icon } : {}) };
     if (manifest.title === undefined) throw bad("title is required to create an app.");
-    if (!checkApp(manifest)) throw new WriteError("MANIFEST_INVALID", `app.json: ${ajv.errorsText(checkApp.errors)}.`, "Fields: id, title, icon, entry, network, studioLink.");
+    if (!checkApp(manifest)) throw new WriteError("MANIFEST_INVALID", `app.json: ${ajv.errorsText(checkApp.errors)}.`, "Fields: id, title, icon, entry, network, studioLink (false when a page writes </body> inside a script).");
 
     const have = new Map(filesOf(dir).map((f) => [f.path, f.size]));
     const gone = a.mode === "replace" ? [...have.keys()].filter((p) => p !== "app.json" && !incoming.has(p)) : drop.filter((p) => have.has(p));

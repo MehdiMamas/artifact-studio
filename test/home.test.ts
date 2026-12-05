@@ -1,6 +1,6 @@
 // The Studio home (#118): the grid/list and sort choices, no Apps section on the home, and a canvas's own apps in its header.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -38,10 +38,16 @@ function canvas(name: string, date: string, app?: string) {
   execFileSync("git", ["commit", "-m", `${name} v1`], { cwd: dir, env: e });
 }
 
+/** The newest modification time under a folder. */
+const newest = (d: string): number => readdirSync(d, { withFileTypes: true }).reduce((t, e) => Math.max(t, e.isDirectory() ? newest(join(d, e.name)) : statSync(join(d, e.name)).mtimeMs), 0);
+const built = join(process.cwd(), "dist/web/index.html");
+
 let srv: Awaited<ReturnType<typeof buildApp>>;
 let browser: Browser;
 let base = "";
 beforeAll(async () => {
+  // The page under test is the built one: build it when it is missing or older than the sources, so a plain `npm test` on a clean checkout passes.
+  if (!existsSync(built) || statSync(built).mtimeMs < newest(join(process.cwd(), "src/web"))) await exec("npm", ["run", "build"], { cwd: process.cwd() });
   mkdirSync(hub);
   canvas("zeta", "2026-03-01T00:00:00Z", "zapp");
   canvas("alpha", "2026-01-01T00:00:00Z", "aapp");
@@ -49,7 +55,7 @@ beforeAll(async () => {
   srv = await buildApp({ dir: hub, data: join(tmp, "data"), log: () => {}, requireOrigin: true, run: stub, webDir: join(process.cwd(), "dist/web") });
   base = await srv.app.listen({ port: 0, host: "127.0.0.1" }).then((a) => a.replace("localhost", "127.0.0.1"));
   browser = await chromium.launch({ args: CHROMIUM_ARGS });
-}, 60_000);
+}, 300_000);
 afterAll(async () => {
   await browser?.close();
   await srv.close();
@@ -75,6 +81,18 @@ describe("the Studio home", () => {
     expect(await titles(page)).toEqual(["alpha", "mid", "zeta"]);
     expect(await page.getByText(/^Apps/).count()).toBe(0);
     expect(await page.locator("main.home").evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThan(560); // the .wide class lifts the 560px sign-in cap
+    const t = page.locator(".cards .title").first();
+    expect(await t.getAttribute("title")).toBe(await t.textContent()); // the full title on hover
+    expect(await t.evaluate((e) => getComputedStyle(e).webkitLineClamp)).toBe("2");
+    await page.close();
+  }, 60_000);
+
+  it("keeps the sign-in and set-up pages at 560px", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.route("**/api/checks", (r) => r.fulfill({ json: [{ id: "git", ok: false, found: "git 1.0", fix: ["brew install git"] }] }));
+    await page.goto(base);
+    await page.waitForSelector("main.home");
+    expect(await page.locator("main.home:not(.wide)").evaluate((e) => e.getBoundingClientRect().width)).toBe(560);
     await page.close();
   }, 60_000);
 

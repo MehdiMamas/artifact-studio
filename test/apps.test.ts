@@ -262,6 +262,28 @@ describe("serving", () => {
     expect((await as("document")).body).not.toContain("Studio</a>");
   });
 
+  it("places the back link before the last </body> (any case or spacing), appends it when there is none, skips non-UTF-8 files, and copes with a Host that has no port", async () => {
+    const dir = join(art, "apps/notes");
+    await ok("edit", { app: "notes", base_version: await live(), path: "app.json", edits: [{ old_text: '"studioLink": false,\n  ', new_text: "" }] }); // the test above turned the link off
+    const page = async (name: string, body: Buffer | string, host = HOST) => {
+      writeFileSync(join(dir, name), body);
+      try {
+        return (await mcp.studio.app.inject({ method: "GET", url: `/${name}`, headers: { host, "sec-fetch-dest": "document" } })).body;
+      } finally {
+        rmSync(join(dir, name));
+      }
+    };
+    const upper = await page("upper.html", "<p>a</p></BODY >");
+    expect(upper).toMatch(/Studio<\/a><\/BODY >$/);
+    const many = await page("many.html", "<script>w('</body>')</script><p>x</p></body>");
+    expect(many.indexOf("Studio</a>")).toBeGreaterThan(many.indexOf("<p>x</p>"));
+    expect(many.indexOf("Studio</a>")).toBeLessThan(many.lastIndexOf("</body>"));
+    const none = await page("none.html", "<p>no end tag</p>");
+    expect(none.startsWith("<p>no end tag</p><a ")).toBe(true);
+    expect(await page("latin1.html", Buffer.from("<p>caf\xe9</p></body>", "latin1"))).not.toContain("Studio</a>");
+    expect(await page("noport.html", "<p>x</p></body>", "notes--shop.apps.localhost")).toContain('href="http://127.0.0.1/?artifact=shop"');
+  });
+
   it("generates /favicon.svg from the icon when the app has no favicon file", async () => {
     const r = await get("/favicon.svg");
     expect(r.statusCode).toBe(200);

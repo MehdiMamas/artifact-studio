@@ -1,6 +1,6 @@
 // The home card's logo and status (#118): the lookup order, the logo route's limits, and the status read from HEAD.
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -73,6 +73,14 @@ describe("logo lookup, first hit wins", () => {
     expect(logoOf(join(hub, "emoji"))).toEqual({ kind: "emoji", value: "🚀" });
     expect(logoOf(join(hub, "bypath"))).toEqual({ kind: "file", value: "brand/mark.svg" });
   });
+  it("a changed artifact.json shows its new icon at once, not after the cache expires", () => {
+    const dir = canvas("cached", {}, ["cached v1"], undefined, "🚀");
+    expect(logoOf(dir)).toEqual({ kind: "emoji", value: "🚀" });
+    const f = join(dir, "artifact.json");
+    writeFileSync(f, JSON.stringify({ schemaVersion: 1, id: "cached", title: "cached", pages: ["v1"], icon: "🌱" }));
+    utimesSync(f, new Date(Date.now() + 5000), new Date(Date.now() + 5000)); // a different mtime, as a real edit gives
+    expect(logoOf(dir)).toEqual({ kind: "emoji", value: "🌱" });
+  });
   it("then logo files in the fixed order, svg before png, a root logo before shared/img", () => {
     expect(logoOf(join(hub, "order"))).toEqual({ kind: "file", value: "logo.svg" });
     expect(logoOf(join(hub, "fav"))).toEqual({ kind: "file", value: "favicon.ico" });
@@ -108,6 +116,7 @@ describe("GET /api/canvases/:folder/logo", () => {
     expect(r.headers["content-type"]).toBe("image/svg+xml");
     expect(r.headers["x-content-type-options"]).toBe("nosniff");
     expect(r.headers["content-security-policy"]).toBe("sandbox");
+    expect(r.headers["cache-control"]).toBe("private, max-age=60");
     const f = await get("/api/canvases/fav/logo");
     expect(f.headers["content-type"]).toBe("image/x-icon");
     expect(f.headers["content-security-policy"]).toBeUndefined();
@@ -151,27 +160,31 @@ describe("monogram and sort", () => {
 });
 
 describe("local mode serves the card logo", () => {
-  it("lists the logo on the row and serves the file with the safe headers, 404 when there is none", async () => {
-    const withLogo = canvas("solo", { "logo.svg": svg });
-    const bare = canvas("bare", {});
-    const one = async (dir: string, name: string) => {
-      const s = await buildApp({ dir, data: join(tmp, `data-${name}`), log: () => {}, run: stub });
-      const list = await s.app.inject({ method: "GET", url: "/api/local", headers: host });
-      const { owner, repo } = list.json();
-      const rows = (await s.app.inject({ method: "GET", url: `/api/repos/${owner}/${repo}/artifacts`, headers: host })).json().artifacts;
-      return { s, rows, url: `/api/repos/${owner}/${repo}/artifacts/${name}/logo` };
-    };
-    const a = await one(withLogo, "solo");
+  const one = async (dir: string, name: string) => {
+    const s = await buildApp({ dir, data: join(tmp, `data-${name}`), log: () => {}, run: stub });
+    const { owner, repo } = (await s.app.inject({ method: "GET", url: "/api/local", headers: host })).json();
+    const rows = (await s.app.inject({ method: "GET", url: `/api/repos/${owner}/${repo}/artifacts`, headers: host })).json().artifacts;
+    return { s, rows, res: () => s.app.inject({ method: "GET", url: `/api/repos/${owner}/${repo}/artifacts/${name}/logo`, headers: host }) };
+  };
+  it("lists the logo on the row and serves the file with the safe headers", async () => {
+    const a = await one(canvas("solo", { "logo.svg": svg }), "solo");
     expect(a.rows[0].logo).toEqual({ kind: "file", value: "logo.svg" });
-    const r = await a.s.app.inject({ method: "GET", url: a.url, headers: host });
+    const r = await a.res();
     expect(r.statusCode).toBe(200);
     expect(r.headers["content-type"]).toBe("image/svg+xml");
     expect(r.headers["x-content-type-options"]).toBe("nosniff");
     expect(r.headers["content-security-policy"]).toBe("sandbox");
+    expect(r.headers["cache-control"]).toBe("private, max-age=60");
     await a.s.close();
-    const b = await one(bare, "bare");
-    expect(b.rows[0].logo.kind).toBe("none");
-    expect((await b.s.app.inject({ method: "GET", url: b.url, headers: host })).statusCode).toBe(404);
-    await b.s.close();
+  });
+  it("404 when there is no logo file, the file is over 512 KB, or it is a link", async () => {
+    const link = canvas("llink", {});
+    symlinkSync(join(tmp, "secret.png"), join(link, "logo.png"));
+    for (const [name, dir] of [["lnone", canvas("lnone", {})], ["lbig", canvas("lbig", { "logo.svg": svg + " ".repeat(513 * 1024) })], ["llink", link]] as const) {
+      const x = await one(dir, name);
+      expect(x.rows[0].logo.kind, name).toBe("none");
+      expect((await x.res()).statusCode, name).toBe(404);
+      await x.s.close();
+    }
   });
 });
