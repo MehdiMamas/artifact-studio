@@ -60,8 +60,8 @@ In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `d
 - The screens are already HTML: ACES As-is v1.4 (`~/studio-hub/aces`, tag `aces/v1.4`, commit aa49d061) has 337 frames in `pages/screens/frames/`, one per screen, state and size (e.g. `director-devices-empty-desktop.html`). The Flutter apps are not needed: the replicas are plain HTML, CSS and JS.
 - A small generator script in this repo reads a canvas's `pages/*/frames/*.html` and writes:
   - `blueprint/scenarios/<screen>.scenarios.json`: one per screen, one scenario per state and size, which is the format the wall from #116 (`src/server/wall.ts`) already reads.
-  - A Storybook build (`@storybook/html-vite`, the same tool as `blueprint-v2-wall`) at `apps/wall/`, the app id the wall looks for (`WALL_APP`). It has one story `<screen>--<scenario>` per frame, and each story shows the frame's HTML unchanged.
-- It is committed to the ACES canvas as `aces v1.5 wip: wall from the v1.4 screens`. The frames themselves are not changed.
+  - A Storybook build made by the existing `blueprint/` pipeline (`scripts/gen.mjs` plus its Storybook config, the same one `blueprint-v2-wall` came from), published at `apps/wall/`, the app id the wall looks for (`WALL_APP`). It has one story `<screen>--<scenario>` per frame, and each story shows the frame's HTML unchanged.
+- The scenario files follow `schema/scenarios.v1.json`. The commit goes on a branch of the ACES canvas (`wall-from-v1.4`, starting at `aces/v1.4`), because another session is editing that canvas's main; it is merged as `aces v1.5 wip: wall from the v1.4 screens`. The frames themselves are not changed.
 - Result: ACES's project view shows "Wall" (#116) with every screen as a tile, plus "Apps (1)" with Open for the Storybook. "← Studio" returns to ACES.
 - Rejected: hand-writing 337 stories (drifts from the frames), and rebuilding the Flutter apps for Storybook (not needed, per the owner).
 
