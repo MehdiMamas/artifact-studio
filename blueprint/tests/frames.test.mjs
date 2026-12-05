@@ -52,6 +52,7 @@ test("gen.mjs accepts them: one story per frame showing that frame, no spec, no 
 
 test("each framed scenario carries the git blob sha of its frame, and it changes with the file", () => {
   const c = canvas();
+  execFileSync("git", ["init", "-q"], { cwd: c }); // inside a repository git resolves stdin paths from its top, not from the cwd
   const f = join(c, "pages/screens/frames/rider-home-desktop.html");
   const sha = () => convert(c, ["screens"]).files["rider-home.scenarios.json"].scenarios[0].frameSha;
   assert.equal(sha(), execFileSync("git", ["hash-object", f], { encoding: "utf8" }).trim());
