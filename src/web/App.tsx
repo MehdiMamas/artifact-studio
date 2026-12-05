@@ -10,6 +10,7 @@ import { Apps, MyCanvases } from "./canvases.tsx";
 import { Timeline } from "./history.tsx";
 import type { Client } from "./history.tsx";
 import { Topics } from "./topics.tsx";
+import { hasWall, WallApp } from "./wall.tsx";
 import { ApproveDialog, CommentsTab, ReviewChip, StaleBanner, useReview, type PinMark } from "./reviews.tsx";
 import { AnimPlayer, isLoopback, ScriptPlayer } from "./anim.tsx";
 import { Boundary, ElementRows, Hl, KeyMap, Preview, SourceTab } from "./inspect.tsx";
@@ -48,6 +49,9 @@ export function App({ repo }: { repo?: Local }) {
   const [health, setHealth] = useState<Health>();
   const [selected, setSelected] = useState<string | null>(null);
   const [cmp, setCmp] = useState(inCompare);
+  // The blueprint wall (#101): ?wall=1; its header button shows only for a canvas that has scenario files.
+  const [wallOn, setWallOn] = useState(q0.get("wall") === "1");
+  const [wallHas, setWallHas] = useState(false);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [tab, setTab] = useState<Tab>("Inspect");
   const [mode, setMode] = useState<Mode | null>(null);
@@ -76,6 +80,10 @@ export function App({ repo }: { repo?: Local }) {
   const [pinning, setPinning] = useState<string | null>(null);
   const [pinAt, setPinAt] = useState<{ frame: string; x: number; y: number } | null>(null);
   const [pinMarks, setPinMarks] = useState<PinMark[]>([]);
+  useEffect(() => {
+    setWallHas(false);
+    if (client && artifact) void hasWall(client, artifact).then(setWallHas);
+  }, [client, artifact]);
   const rv0 = useReview(client, artifact, bump);
   const rv = commit ? { ...rv0, off: true } : rv0;
   const asked = useRef(new Set<string>());
@@ -354,6 +362,9 @@ export function App({ repo }: { repo?: Local }) {
   if (cmp && client && artifact && local && cmpPage)
     return <CompareApp client={client} artifact={artifact} page={cmpPage} pages={art?.pages ?? []} onPage={setPage} repoId={local.repoId} crumb={`${local!.owner}/${local!.repo} › ${art?.title ?? ""}`} onExit={() => { leaveCompare(); setCmp(false); }} />;
 
+  if (wallOn && client && artifact && local)
+    return <WallApp client={client} artifact={artifact} crumb={`${local.owner}/${local.repo} › ${art?.title ?? ""}`} onExit={() => { setQuery({ wall: null, ref: null, base: null }); setWallOn(false); }} />;
+
   // The panel and its tabs talk to the server by the real page and frame id.
   const [selPage, selId] = sel ? loc(sel.id) : ["", ""];
   const psnap = snap && isAll ? { ...snap, page: { id: selPage, title: snap.page.sections.find((x) => x.id === selPage)?.title ?? selPage, sections: snap.page.sections } } : snap;
@@ -410,6 +421,7 @@ export function App({ repo }: { repo?: Local }) {
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{all.length} frames</span>
         {snap && <Topics client={client!} artifact={artifact!} onCompare={(a, b) => { enterCompare(a, b); setSelected(null); setCmp(true); }} onHistory={() => setTab("History")} />}
+        {wallHas && <button className="btn" title="The blueprint wall: every scenario of this canvas" onClick={() => { setQuery({ wall: "1" }); setWallOn(true); }}>Wall</button>}
         <button className="btn" aria-pressed={arrowsOn} title="Show link arrows between frames" onClick={() => { setArrowsOn(!arrowsOn); try { localStorage.setItem("studio.arrows", arrowsOn ? "off" : "on"); } catch { /* storage blocked */ } }}>Link arrows</button>
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
         <button className="btn" disabled={!selected} title={selected ? "Play from the selected frame (P)" : "Select a frame to play"} onClick={() => selected && open(selected, "play")}>Play</button>
