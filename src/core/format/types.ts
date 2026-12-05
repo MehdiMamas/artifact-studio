@@ -44,4 +44,6 @@ export interface Artifact {
   scripts?: boolean;
   /** Font kit: CSS file inside the artifact root, linked into every HTML and Markdown frame. */
   fonts?: string;
+  /** Logo on the home: an emoji, or a path to an image inside the canvas. */
+  icon?: string;
 }

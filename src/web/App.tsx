@@ -6,7 +6,7 @@ import { api, getLocal, json, keepPrev, mergeRenders } from "./api.ts";
 import type { Local } from "./api.ts";
 import { Canvas } from "./Canvas.tsx";
 import { CompareApp, enterCompare, inCompare, leaveCompare } from "./compare.tsx";
-import { Apps, MyCanvases } from "./canvases.tsx";
+import { Card, MyCanvases, ProjectApps } from "./canvases.tsx";
 import { Timeline } from "./history.tsx";
 import type { Client } from "./history.tsx";
 import { Topics } from "./topics.tsx";
@@ -421,6 +421,7 @@ export function App({ repo }: { repo?: Local }) {
         {progress.total > 0 && <span className="chip busy" role="status">Rendering {progress.done} of {progress.total} frames</span>}
         <span className="count">{all.length} frames</span>
         {snap && <Topics client={client!} artifact={artifact!} onCompare={(a, b) => { enterCompare(a, b); setSelected(null); setCmp(true); }} onHistory={() => setTab("History")} />}
+        {artifact && <ProjectApps canvas={artifact} />}
         {wallHas && <button className="btn" title="The blueprint wall: every scenario of this canvas" onClick={() => { setQuery({ wall: "1" }); setWallOn(true); }}>Wall</button>}
         <button className="btn" aria-pressed={arrowsOn} title="Show link arrows between frames" onClick={() => { setArrowsOn(!arrowsOn); try { localStorage.setItem("studio.arrows", arrowsOn ? "off" : "on"); } catch { /* storage blocked */ } }}>Link arrows</button>
         <button className="btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
@@ -690,25 +691,18 @@ function Panel({ client, snap, frame, tab, onTab, reviews, node, nodes, srcAt, o
 /** Local mode's home: every canvas the served folder holds, each opening by its own link. */
 function Projects({ local, artifacts }: { local?: Local; artifacts?: ArtifactRow[] }) {
   return (
-    <main className="home">
+    <main className="home wide">
       <header className="row">
         <h1>All projects</h1>
         {local && <span className="muted">{local.owner}/{local.repo}</span>}
       </header>
-      <Apps />
-      <h2>Canvases</h2>
       {!artifacts ? (
         <p className="muted">Loading…</p>
       ) : artifacts.length === 0 ? (
         <p>No canvas in this folder yet.</p>
       ) : (
-        <ul className="list">
-          {artifacts.map((a) => (
-            <li key={a.id}>
-              <a href={`/?${new URLSearchParams({ artifact: a.id })}`}>{a.title}</a>
-              <span className="muted">{a.valid ? `${a.pages.length} pages · ${a.frameCount} frames` : "not valid"}</span>
-            </li>
-          ))}
+        <ul className="cards grid">
+          {artifacts.map((a) => <Card key={a.id} id={a.id} title={a.title} logo={a.logo} src={local ? `/api/repos/${local.owner}/${local.repo}/artifacts/${encodeURIComponent(a.id)}/logo` : undefined} chips={[{ text: a.valid ? `${a.pages.length} pages · ${a.frameCount} frames` : "not valid", tone: a.valid ? undefined : "err" }]} actions={<a className="btn" href={`/?${new URLSearchParams({ artifact: a.id })}`}>Open</a>} />)}
         </ul>
       )}
     </main>

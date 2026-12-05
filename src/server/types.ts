@@ -1,4 +1,5 @@
 import type { Finding } from "../core/format/types.ts";
+import type { Logo } from "./logo.ts";
 
 // Shapes of the local API, shared by the server and the viewer (the viewer imports types only).
 export interface RenderInfo {
@@ -47,6 +48,8 @@ export interface ArtifactRow {
   pages: { id: string; title: string }[];
   frameCount: number;
   valid: boolean;
+  /** The card's logo; a "file" is served at /api/repos/:owner/:repo/artifacts/:artifact/logo. */
+  logo: Logo;
 }
 
 /** One published app (src/mcp/apps.ts): version is the last commit that touched apps/<id>/ ("" if none). */

@@ -4,6 +4,8 @@ import type { Check } from "../core/git/repo.ts";
 import type { CanvasRow, CanvasesResponse } from "../server/canvases.ts";
 import type { AppRow } from "../server/types.ts";
 import { json } from "./api.ts";
+import { monogram, sorted } from "./logo.ts";
+import type { Sort } from "./logo.ts";
 import { Invitations, People } from "./people.tsx";
 
 const post = <T,>(url: string, body: unknown) => json<T>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -51,66 +53,95 @@ export function Checks({ checks, onRecheck, busy }: { checks: Check[]; onRecheck
   );
 }
 
-function Row({ c, me, onOpen, onRelink, onSync, onPin, onPeople, busy, syncing }: { c: CanvasRow; me: string; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; onSync: (c: CanvasRow) => void; onPin: (c: CanvasRow) => void; onPeople: (c: CanvasRow) => void; busy: boolean; syncing: boolean }) {
-  const href = `/?${new URLSearchParams({ artifact: c.folder })}`;
+/** The logo of a card: the canvas's file or emoji, else a monogram. A file that does not load falls to the monogram. */
+export function Mark({ id, title, logo, v, src }: { id: string; title: string; logo?: CanvasRow["logo"]; v?: string; src?: string }) {
+  const [bad, setBad] = useState(false);
+  const m = monogram(title, id);
+  if (logo?.kind === "file" && !bad) return <img className="mark" alt="" src={src ?? `/api/canvases/${encodeURIComponent(id)}/logo?${new URLSearchParams({ v: v ?? "" })}`} onError={() => setBad(true)} />;
+  if (logo?.kind === "emoji") return <span className="mark emoji" aria-hidden="true">{logo.value}</span>;
+  return <span className="mark mono" aria-hidden="true" style={{ background: `var(--${m.token})` }}>{m.text}</span>;
+}
+
+/** One canvas on the home, as a card or (in the list view) a row: the same fields either way. */
+export function Card({ id, title, sub, logo, v, src, chips, notes, actions }: { id: string; title: string; sub?: string; logo?: CanvasRow["logo"]; v?: string; src?: string; chips: { text: string; tone?: "err" | "ok" | "warn" }[]; notes?: React.ReactNode; actions: React.ReactNode }) {
   return (
-    <li>
-      <div>
-        <div>
-          {c.repo ? c.repo.replace("/", " / ") : c.name} <span className="muted">{c.private ? "Private" : "Public"}</span>
-          {!c.local && <span className="muted"> · not on this machine</span>}
-          {c.pinned && <span className="muted"> · pinned</span>}
-          {c.remoteMissing && <b className="err"> · remote missing</b>}
-          {c.noOrigin && <b className="err"> · no GitHub repo</b>}
-          {c.push === "queued" && <span className="muted"> · queued ({c.ahead})</span>}
-          {c.push === "rejected" && <b className="err"> · rejected ({c.ahead})</b>}
-          {!c.push && c.ahead > 0 && <span className="muted"> · ahead {c.ahead}</span>}
-          {c.behind > 0 && !c.diverged && <span className="muted"> · behind {c.behind}</span>}
-          {c.diverged && <b className="err"> · Diverged (ahead {c.ahead}, behind {c.behind})</b>}
-          {c.openComments > 0 && <span className="muted"> · {c.openComments} open comment{c.openComments === 1 ? "" : "s"}</span>}
-        </div>
-        {c.sync && <div className={c.sync.result === "conflict" || c.sync.result === "failed" ? "err" : "muted"} role="status">{c.sync.message}</div>}
-        {c.mine && c.repo && <button type="button" onClick={() => onPeople(c)}>People</button>}
-        <div className="muted">{c.newestTag.replace(/^.*\//, "")} {c.lastCommit ? ago(c.lastCommit) : ""}{c.mine || !me ? "" : ""}</div>
+    <li className="card">
+      <Mark id={id} title={title} logo={logo} v={v} src={src} />
+      <div className="body">
+        <div className="title" title={title}>{title}</div>
+        {sub && <div className="muted sub">{sub}</div>}
+        <div className="chips">{chips.map((x) => <span key={x.text} className={`chip${x.tone ? ` ${x.tone}` : ""}`}>{x.text}</span>)}</div>
+        {notes}
       </div>
-      {c.remoteMissing || c.noOrigin ? (
-        <button type="button" onClick={() => onRelink(c)}>Re-link</button>
-      ) : c.local ? (
-        <span>
-          {c.behind > 0 && <button type="button" disabled={syncing} onClick={() => onSync(c)}>{syncing ? "Syncing…" : "Sync"}</button>}{" "}
-          <button type="button" aria-pressed={c.pinned} title="A pinned canvas is never removed from this laptop to save space" onClick={() => onPin(c)}>{c.pinned ? "Unpin" : "Pin"}</button>{" "}
-          <a className="btn" href={href}>Open</a>
-        </span>
-      ) : (
-        <span>
-          <button type="button" aria-pressed={c.pinned} title="A pinned canvas is never removed from this laptop to save space" onClick={() => onPin(c)}>{c.pinned ? "Unpin" : "Pin"}</button>{" "}
-          <button type="button" disabled={busy} onClick={() => onOpen(c)}>{busy ? "Cloning…" : "Open"}</button>
-        </span>
-      )}
+      <div className="acts">{actions}</div>
     </li>
   );
 }
 
-/** Apps published into your canvases (#100): each opens on its own origin in a new tab. Nothing shows when there are none. */
-export function Apps() {
+function Row({ c, onOpen, onRelink, onSync, onPin, onPeople, busy, syncing }: { c: CanvasRow; onOpen: (c: CanvasRow) => void; onRelink: (c: CanvasRow) => void; onSync: (c: CanvasRow) => void; onPin: (c: CanvasRow) => void; onPeople: (c: CanvasRow) => void; busy: boolean; syncing: boolean }) {
+  const href = `/?${new URLSearchParams({ artifact: c.folder })}`;
+  const pin = <button type="button" aria-pressed={c.pinned} title="A pinned canvas is never removed from this laptop to save space" onClick={() => onPin(c)}>{c.pinned ? "Unpin" : "Pin"}</button>;
+  const tag = c.newestTag.replace(/^.*\//, "");
+  const chips: { text: string; tone?: "err" | "ok" | "warn" }[] = [
+    { text: c.private ? "Private" : "Public" },
+    ...(c.status ? [{ text: `${c.status.state === "wip" ? "In progress" : "Checked"} ${c.status.version}`, tone: c.status.state === "wip" ? ("warn" as const) : ("ok" as const) }] : []),
+    ...(tag ? [{ text: tag }] : []),
+    ...(c.lastCommit ? [{ text: ago(c.lastCommit) }] : []),
+    ...(c.openComments > 0 ? [{ text: `${c.openComments} open comment${c.openComments === 1 ? "" : "s"}` }] : []),
+    ...(c.pinned ? [{ text: "Pinned" }] : []),
+    ...(!c.local ? [{ text: "Not on this machine" }] : []),
+    ...(c.remoteMissing ? [{ text: "Remote missing", tone: "err" as const }] : []),
+    ...(c.noOrigin ? [{ text: "No GitHub repo", tone: "err" as const }] : []),
+    ...(c.push === "queued" ? [{ text: `Queued (${c.ahead})` }] : []),
+    ...(c.push === "rejected" ? [{ text: `Rejected (${c.ahead})`, tone: "err" as const }] : []),
+    ...(!c.push && c.ahead > 0 ? [{ text: `Ahead ${c.ahead}` }] : []),
+    ...(c.behind > 0 && !c.diverged ? [{ text: `Behind ${c.behind}` }] : []),
+    ...(c.diverged ? [{ text: `Diverged (ahead ${c.ahead}, behind ${c.behind})`, tone: "err" as const }] : []),
+  ];
+  return (
+    <Card
+      id={c.folder}
+      title={c.repo ? c.repo.split("/")[1]! : c.name}
+      sub={c.repo || undefined}
+      logo={c.logo}
+      v={c.lastCommit}
+      chips={chips}
+      notes={c.sync && <div className={c.sync.result === "conflict" || c.sync.result === "failed" ? "err" : "muted"} role="status">{c.sync.message}</div>}
+      actions={
+        <>
+          {c.mine && c.repo && <button type="button" onClick={() => onPeople(c)}>People</button>}
+          {c.remoteMissing || c.noOrigin ? (
+            <button type="button" onClick={() => onRelink(c)}>Re-link</button>
+          ) : c.local ? (
+            <>
+              {c.behind > 0 && <button type="button" disabled={syncing} onClick={() => onSync(c)}>{syncing ? "Syncing…" : "Sync"}</button>}
+              {pin}
+              <a className="btn" href={href}>Open</a>
+            </>
+          ) : (
+            <>
+              {pin}
+              <button type="button" disabled={busy} onClick={() => onOpen(c)}>{busy ? "Cloning…" : "Open"}</button>
+            </>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/** The apps of one canvas, in a menu in its header: each opens on its own origin in a new tab. Nothing shows when there are none. */
+export function ProjectApps({ canvas }: { canvas: string }) {
   const [apps, setApps] = useState<AppRow[]>([]);
-  useEffect(() => void json<{ apps: AppRow[] }>("/api/apps").then((r) => setApps(r.apps), () => {}), []);
+  useEffect(() => void json<{ apps: AppRow[] }>(`/api/apps?${new URLSearchParams({ canvas })}`).then((r) => setApps(r.apps), () => setApps([])), [canvas]);
   if (!apps.length) return null;
   return (
-    <section aria-label="Apps">
-      <h2>Apps</h2>
-      <ul className="list">
-        {apps.map((a) => (
-          <li key={a.canvas + a.id}>
-            <div>
-              <div><span aria-hidden="true">{a.icon || "▣"}</span> {a.title}</div>
-              <div className="muted">{a.canvas}</div>
-            </div>
-            <a className="btn" href={a.url} target="_blank" rel="noreferrer">Open</a>
-          </li>
-        ))}
+    <details className="appsmenu">
+      <summary>Apps ({apps.length})</summary>
+      <ul>
+        {apps.map((a) => <li key={a.id}><a href={a.url} target="_blank" rel="noreferrer"><span aria-hidden="true">{a.icon || "▣"}</span> {a.title}<span className="muted"> Open in a new tab</span></a></li>)}
       </ul>
-    </section>
+    </details>
   );
 }
 
@@ -150,6 +181,19 @@ function Space({ onDone, onError }: { onDone: () => void; onError: (m: string) =
   );
 }
 
+/** A choice kept in localStorage (the first of `ok` when nothing or something else is stored). */
+function useChoice<T extends string>(key: string, ok: readonly T[]): [T, (v: T) => void] {
+  const [v, set] = useState<T>(() => {
+    try {
+      const x = localStorage.getItem(key) as T | null;
+      return x && ok.includes(x) ? x : ok[0]!;
+    } catch {
+      return ok[0]!;
+    }
+  });
+  return [v, (x) => { set(x); try { localStorage.setItem(key, x); } catch { /* private mode: the choice lasts until reload */ } }];
+}
+
 export function MyCanvases() {
   const [data, setData] = useState<CanvasesResponse>();
   const [checks, setChecks] = useState<Check[]>();
@@ -164,6 +208,8 @@ export function MyCanvases() {
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState("");
   const [peopleOf, setPeopleOf] = useState("");
+  const [view, setView] = useChoice<"grid" | "list">("studio.home.view", ["grid", "list"]);
+  const [sort, setSort] = useChoice<Sort>("studio.home.sort", ["recent", "name"]);
 
   const load = useCallback(async (fresh = false) => {
     try {
@@ -237,13 +283,13 @@ export function MyCanvases() {
     setBusy(false);
   };
 
-  const rows = (data?.canvases ?? []).filter((c) => (tab === "mine" ? c.mine : !c.mine) && (c.repo || c.name).toLowerCase().includes(q.toLowerCase()));
+  const rows = sorted((data?.canvases ?? []).filter((c) => (tab === "mine" ? c.mine : !c.mine) && (c.repo || c.name).toLowerCase().includes(q.toLowerCase())), sort);
   const mine = data?.canvases.filter((c) => c.mine).length ?? 0;
   const shared = (data?.canvases.length ?? 0) - mine;
   const first = data && data.canvases.length > 0 && data.canvases.every((c) => !c.local);
 
   return (
-    <main className="home" aria-label="My canvases">
+    <main className="home wide" aria-label="My canvases">
       <header className="row">
         <h1>My canvases</h1>
         {data?.me && <span className="muted">github.com/{data.me}</span>}
@@ -280,14 +326,19 @@ export function MyCanvases() {
           <p>
             <button type="button" aria-pressed={tab === "mine"} onClick={() => setTab("mine")}>Mine {mine}</button>{" "}
             <button type="button" aria-pressed={tab === "shared"} onClick={() => setTab("shared")}>Shared with you {shared}</button>{" "}
-            <input type="search" aria-label="Find a canvas" placeholder="Find a canvas…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input type="search" aria-label="Find a canvas" placeholder="Find a canvas…" value={q} onChange={(e) => setQ(e.target.value)} />{" "}
+            <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+              <option value="recent">Recent</option>
+              <option value="name">Name</option>
+            </select>{" "}
+            <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
           </p>
           <Invitations onAccepted={() => void load(true)} onError={setErr} />
           {peopleOf && <People repo={peopleOf} onClose={() => setPeopleOf("")} />}
-          <Apps />
           <Space onDone={() => void load()} onError={setErr} />
           {rows.length === 0 ? <p className="muted">No canvases here.</p> : (
-            <ul className="list">{rows.map((c) => <Row key={c.folder + c.repo} c={c} me={data.me} busy={opening === c.repo} syncing={syncing === c.folder} onSync={sync} onPin={pin} onPeople={(x) => setPeopleOf(x.repo)} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
+            <ul className={`cards ${view}`}>{rows.map((c) => <Row key={c.folder + c.repo} c={c} busy={opening === c.repo} syncing={syncing === c.folder} onSync={sync} onPin={pin} onPeople={(x) => setPeopleOf(x.repo)} onOpen={open} onRelink={(x) => { setRelink(x); setTarget(""); document.querySelector(".home")?.scrollTo({ top: 0 }); }} />)}</ul>
           )}
         </>
       )}

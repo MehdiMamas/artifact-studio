@@ -1,6 +1,6 @@
 // My canvases (#59): the hub is a folder of canvas repositories. The list joins GitHub's repos (topic studio-canvas) with the folders on this laptop; opening a canvas clones it;
 // a push watcher sends new commits and their tags to GitHub, and says "queued" (no network, retried) or "rejected" (GitHub refused, never retried).
-import { existsSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { accept, invite, joinFolder, LOGIN, pending, people, REPO, remove, ROLES } from "../core/git/people.ts";
 import type { Role } from "../core/git/people.ts";
@@ -8,6 +8,8 @@ import { behind, checks, classify, cloneCanvas, createCanvas, folderFor, folderO
 import type { CanvasRepo, Check, PushState, Run, SyncResult } from "../core/git/repo.ts";
 import type { Ctx } from "./compare.ts";
 import { guard, stop } from "./compare.ts";
+import { LOGO_TYPES, logoOf, statusOf, usable } from "./logo.ts";
+import type { Logo, Status } from "./logo.ts";
 import { DAY, HOUR, dirSize, moveAway, openState, removeInside } from "./offload.ts";
 import type { OffloadSettings } from "./offload.ts";
 
@@ -30,6 +32,10 @@ export interface CanvasRow {
   pinned: boolean;
   lastCommit: string;
   newestTag: string;
+  /** Where the card's logo comes from; the bytes of a "file" are at /api/canvases/<folder>/logo. */
+  logo: Logo;
+  /** "In progress vN" or "Checked vN", read from HEAD; absent when HEAD is neither. */
+  status?: Status;
   openComments: number;
   /** Commits on this laptop that GitHub does not have. */
   ahead: number;
@@ -309,7 +315,8 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
     const dir = join(hub, folder);
     const has = existsSync(join(dir, ".git"));
     const origin = has ? await originOf(dir, r) : undefined;
-    const last = has ? (await r("git", ["log", "-1", "--format=%cI"], dir).catch(() => "")).trim() : "";
+    const [last = "", subject = "", refs = ""] = has ? (await r("git", ["log", "-1", "--format=%cI%x00%s%x00%D"], dir).catch(() => "")).trim().split("\0") : [];
+    const status = statusOf(subject, refs);
     const tag = has ? (await r("git", ["for-each-ref", "--sort=-creatordate", "--count=1", "--format=%(refname:strip=2)", "refs/tags"], dir).catch(() => "")).trim() : "";
     const ahead = origin ? (await unpushed(dir, r).catch(() => ({ commits: [] }))).commits.length : 0;
     const p = pushes.get(dir);
@@ -326,6 +333,8 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
       legacy: !has,
       lastCommit: last,
       newestTag: tag,
+      logo: logoOf(dir),
+      ...(status ? { status } : {}),
       openComments: openComments(folder),
       ahead,
       behind: bh,
@@ -355,7 +364,7 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
       const origin = existsSync(dir) ? await originOf(dir, r) : undefined;
       const here = existsSync(join(dir, "artifact.json")) && (!origin || repoOfUrl(origin)?.toLowerCase() === x.repo.toLowerCase());
       if (here) used.add(folder);
-      out.push(here ? await local(folder, { repo: x.repo, name: x.name, mine: x.mine, private: x.private }) : { repo: x.repo, name: x.name, folder, mine: x.mine, private: x.private, local: false, remoteMissing: false, noOrigin: false, legacy: false, pinned: state.peek(folder).pinned, lastCommit: x.pushedAt, newestTag: "", openComments: 0, ahead: 0, behind: 0, diverged: false });
+      out.push(here ? await local(folder, { repo: x.repo, name: x.name, mine: x.mine, private: x.private }) : { repo: x.repo, name: x.name, folder, mine: x.mine, private: x.private, local: false, remoteMissing: false, noOrigin: false, legacy: false, pinned: state.peek(folder).pinned, lastCommit: x.pushedAt, newestTag: "", logo: { kind: "none", value: "" }, openComments: 0, ahead: 0, behind: 0, diverged: false });
     }
     for (const f of folders()) {
       if (used.has(f)) continue;
@@ -366,6 +375,21 @@ export function registerCanvases(c: Ctx, r: Run = run, active = true, data: stri
     }
     return { me: m, canvases: out, offline, attention: [...attention.values()] };
   }));
+
+  // The logo file of a canvas, by the same lookup the list uses: the request names only the canvas, never a path.
+  app.get<{ Params: { folder: string } }>(
+    "/api/canvases/:folder/logo",
+    { schema: { params: c.params({ folder: c.str(80) }) } },
+    guard(async (req, reply) => {
+      const dir = join(hub, req.params.folder);
+      const l = folderOk(req.params.folder) ? logoOf(dir) : undefined;
+      if (l?.kind !== "file" || !usable(dir, l.value)) throw stop("NOT_FOUND", "This canvas has no logo file.");
+      const ext = l.value.slice(l.value.lastIndexOf(".")).toLowerCase();
+      reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "private, max-age=60");
+      if (ext === ".svg") reply.header("Content-Security-Policy", "sandbox");
+      return readFileSync(join(dir, l.value));
+    }),
+  );
 
   app.post<{ Body: { repo: string } }>(
     "/api/canvases/open",

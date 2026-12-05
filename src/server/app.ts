@@ -47,6 +47,7 @@ import type { Renderer } from "../core/render/render.ts";
 import type { Dep, FrameJob, RenderResult } from "../core/render/render.ts";
 import { ContentStore } from "../core/store/store.ts";
 import { realInside } from "../core/format/scan.ts";
+import { LOGO_TYPES, logoOf, usable } from "./logo.ts";
 import type { ArtifactRow, FrameDetail, Health, FrameRow, RenderInfo, SearchHit, SearchResponse, ServerEvent, SnapshotResponse, SourceResponse } from "./types.ts";
 
 /** No canvas folders yet (a fresh hub), or at least one is a repository of its own. */
@@ -503,6 +504,7 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     pages: m.pages.map((p) => ({ id: p.id, title: p.title })),
     frameCount: m.pages.reduce((n, p) => n + (p.frames?.length ?? 0), 0),
     valid: m.valid,
+    logo: logoOf(m.root),
   }));
   // The page fetches the list once, so a list cut short while the canvases are still planned stays short: until the first
   // full plan, the list saved after the last one is served (fresh enough: canvases rarely change while the viewer is down).
@@ -523,6 +525,17 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
     if (!planned && saved) return { sha: TREE, artifacts: saved };
     await fullPlan;
     return { sha: TREE, artifacts: rows() };
+  });
+
+  // The logo file of a canvas in local mode, by the same lookup the list uses (logoOf checks the path stays inside the canvas and the size).
+  app.get<{ Params: { artifact: string } }>(`${A}/logo`, { schema: { params: params({ artifact: str() }) } }, async (req, reply) => {
+    const root = artifactOf(req.params.artifact)?.root;
+    const l = root ? logoOf(root) : undefined;
+    if (!root || l?.kind !== "file" || !usable(root, l.value)) return sendError(reply, "NOT_FOUND", "This canvas has no logo file.");
+    const ext = l.value.slice(l.value.lastIndexOf(".")).toLowerCase();
+    reply.header("Content-Type", LOGO_TYPES[ext]!).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "private, max-age=60");
+    if (ext === ".svg") reply.header("Content-Security-Policy", "sandbox");
+    return readFileSync(join(root, l.value));
   });
 
   app.get<{ Params: { artifact: string }; Querystring: { ref?: string; page?: string } }>(
@@ -1012,7 +1025,10 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
 
   // The viewer does not know the folder name it was served from.
   // The apps of every canvas (the same rows as the list_apps tool); their own origins use this server's port.
-  if (!opts.repo) app.get("/api/apps", async (req) => ({ apps: await listApps(plan().manifests.map((m) => ({ id: m.art.id, root: m.root })), /:(\d+)$/.exec(req.headers.host ?? "")?.[1]) }));
+  if (!opts.repo) app.get<{ Querystring: { canvas?: string } }>("/api/apps", async (req) => {
+    const list = await listApps(plan().manifests.map((m) => ({ id: m.art.id, root: m.root })), /:(\d+)$/.exec(req.headers.host ?? "")?.[1]);
+    return { apps: req.query.canvas ? list.filter((a) => a.canvas === req.query.canvas) : list };
+  });
   app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub, ...(await framesOrigin()) }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {
