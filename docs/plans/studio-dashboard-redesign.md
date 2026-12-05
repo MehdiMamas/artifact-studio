@@ -56,6 +56,15 @@ In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `d
 - Rejected: a `project` id in `app.json`. It repeats what the folder already says and can drift (an app copied to another canvas would still point at the old one).
 - The back link on an app goes to `?artifact=<canvas>`, so "← Studio" returns to the project the app came from.
 
+### ACES: the first real project wall
+- The screens are already HTML: ACES As-is v1.4 (`~/studio-hub/aces`, tag `aces/v1.4`, commit aa49d061) has 337 frames in `pages/screens/frames/`, one per screen, state and size (e.g. `director-devices-empty-desktop.html`). The Flutter apps are not needed: the replicas are plain HTML, CSS and JS.
+- A small generator script in this repo reads a canvas's `pages/*/frames/*.html` and writes:
+  - `blueprint/scenarios/<screen>.scenarios.json`: one per screen, one scenario per state and size, which is the format the wall from #116 (`src/server/wall.ts`) already reads.
+  - A Storybook build (`@storybook/html-vite`, the same tool as `blueprint-v2-wall`) at `apps/wall/`, the app id the wall looks for (`WALL_APP`). It has one story `<screen>--<scenario>` per frame, and each story shows the frame's HTML unchanged.
+- It is committed to the ACES canvas as `aces v1.5 wip: wall from the v1.4 screens`. The frames themselves are not changed.
+- Result: ACES's project view shows "Wall" (#116) with every screen as a tile, plus "Apps (1)" with Open for the Storybook. "← Studio" returns to ACES.
+- Rejected: hand-writing 337 stories (drifts from the frames), and rebuilding the Flutter apps for Storybook (not needed, per the owner).
+
 ### Rejected
 - Studio top bar wrapping every app in an iframe: double scrollbars, breaks apps that use the full window, and the app origin's CSP already limits framing.
 - A script injected into apps: needs `window.top` checks and runs in the app's origin; a static link needs neither.
@@ -66,7 +75,8 @@ In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `d
 1. **Server: logo + status on rows, logo route.** Unit tests: each lookup step picks the right source, path escape refused, SVG headers set, status from wip subject / tag at HEAD / neither. Fails before, passes after.
 2. **Home grid + list view.** Component/e2e test (existing Playwright): grid shows a card per canvas with logo or monogram, toggle switches and survives reload, sort works, actions still work. Screenshots before/after at 1440 px and 390 px, light and dark.
 3. **Apps in the project view + back link.** Test: home shows no Apps section; canvas view lists only that canvas's apps, Open goes to the app URL; `/api/apps?canvas=` filters. Back link test: HTML with `Sec-Fetch-Dest: document` gets the link, `iframe` does not, non-HTML untouched, `studioLink: false` honoured. Screenshot of `blueprint-v2-wall` with the link.
-4. **Review.** Fresh reviewer on the diff; `uicheck` at phone and desktop; CI green before merge.
+4. **ACES wall.** Test: the generator turns a fixture canvas of 3 frames into 3 scenarios and 3 stories (fails before, passes after). On ACES, the scenario count equals the frame count (337), the wall shows no grey "missing" tiles, and a screenshot of the ACES wall and of one story is taken at 1440 px.
+5. **Review.** Fresh reviewer on the diff; `uicheck` at phone and desktop; CI green before merge.
 
 ## Edge cases
 - Canvas not on this laptop: monogram, "not on this laptop" chip, Open clones.
@@ -77,4 +87,5 @@ In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `d
 - 50+ canvases: grid stays one render; no virtualization needed at this size (53 today).
 - App served on `localhost` vs `127.0.0.1`: link uses the port of the request and `127.0.0.1`, which the server always accepts.
 - Local mode home (`Projects`, a single repo served) gets the same card component for its canvas list.
+- A frame name that does not split into screen, state and size: it still gets a story, under screen "other", and the generator lists it.
 - Canvas with no apps: no Apps button. App whose `app.json` is broken: listed by folder name, Open still works or shows the server's error page.
