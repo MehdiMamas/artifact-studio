@@ -1,5 +1,6 @@
 // Run with `npm run test:unit`. A canvas's HTML frames become scenario files that gen.mjs accepts, one story per frame.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,9 +45,27 @@ test("gen.mjs accepts them: one story per frame showing that frame, no spec, no 
   assert.deepEqual(r.errors, []);
   const story = readFileSync(join(outDir, "rider-home.stories.tsx"), "utf8");
   assert.match(story, /export const OfflinePhone: Story/);
-  assert.match(story, /src="canvas\/pages\/screens\/frames\/rider-home-offline-phone\.html"/);
+  assert.match(story, /src="\/_studio\/canvas\/pages\/screens\/frames\/rider-home-offline-phone\.html"/);
   assert.equal(existsSync(join(outDir, "rider-home.spec.ts")), false);
   assert.doesNotMatch(readFileSync(join(outDir, "plays.ts"), "utf8"), /rider-home/);
+});
+
+test("each framed scenario carries the git blob sha of its frame, and it changes with the file", () => {
+  const c = canvas();
+  const f = join(c, "pages/screens/frames/rider-home-desktop.html");
+  const sha = () => convert(c, ["screens"]).files["rider-home.scenarios.json"].scenarios[0].frameSha;
+  assert.equal(sha(), execFileSync("git", ["hash-object", f], { encoding: "utf8" }).trim());
+  const before = sha();
+  writeFileSync(f, "<title>changed</title>");
+  assert.notEqual(sha(), before);
+});
+
+test("gen.mjs needs --canvas when any page has frames", () => {
+  const inDir = mkdtempSync(join(tmpdir(), "bp-in-"));
+  for (const [n, d] of Object.entries(convert(canvas(), ["screens"]).files)) writeFileSync(join(inDir, n), JSON.stringify(d));
+  const r = generate({ inDir, outDir: mkdtempSync(join(tmpdir(), "bp-out-")) });
+  assert.ok(r.errors.some((e) => e.includes("--canvas")), r.errors.join("\n"));
+  assert.deepEqual(r.files, []);
 });
 
 test("a frame that is missing, or a page mixing frames and plain scenarios, fails", () => {

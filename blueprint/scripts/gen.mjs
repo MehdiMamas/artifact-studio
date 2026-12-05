@@ -1,5 +1,5 @@
 // scenarios/<page>.scenarios.json -> src/generated/: one story, one Play button and one Playwright test per scenario.
-// A scenario with a `frame` shows that HTML file (under the canvas dir, served at ./canvas/) in an iframe instead of a page component.
+// A scenario with a `frame` shows that HTML file of the canvas (served by Studio at /_studio/canvas/<frame> on the app's origin) in an iframe instead of a page component.
 // The scenario file is the only place a state is written down; change it and all three change.
 //   node scripts/gen.mjs [--in <scenarios dir>] [--out <generated dir>] [--canvas <dir the frames are under>]
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -51,7 +51,7 @@ const isFramed = (p) => p.scenarios.every((s) => s.frame);
 function framedStoriesFor(p) {
   const body = p.scenarios.map((s) => `
 /** ${line(s.trigger)}. Given ${line(s.given)}, when ${line(s.when)}, then ${line(s.then)}. */
-export const ${pascal(s.id)}: Story = { name: ${j(s.label)}, render: () => <iframe src=${j(`canvas/${s.frame}`)} title=${j(s.label)} style={{ width: "100%", height: "100vh", border: 0 }} /> };`).join("\n");
+export const ${pascal(s.id)}: Story = { name: ${j(s.label)}, render: () => <iframe src=${j(`/_studio/canvas/${s.frame}`)} title=${j(s.label)} style={{ width: "100%", height: "100vh", border: 0 }} /> };`).join("\n");
   return `// ${MARK} from ${p.page}${SUFFIX}. Do not edit.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
@@ -150,6 +150,7 @@ export const plays: PlayPage[] = data.map((d) => ({ ...d, Component: components[
 /** Validates and writes. Returns { errors, files }; with errors nothing is written. */
 export function generate({ inDir = join(ROOT, "scenarios"), outDir = join(ROOT, "src/generated"), src = join(ROOT, "src"), canvas } = {}) {
   const { pages, errors } = load(inDir);
+  if (!canvas && pages.some(isFramed)) errors.push("--canvas <canvas dir> is required: some page has frames, and each frame file must exist there");
   for (const p of pages) if (isFramed(p)) { if (canvas) for (const s of p.scenarios) if (!existsSync(join(canvas, s.frame))) errors.push(`${p.page}${SUFFIX}: /scenarios/${s.id}/frame no file ${s.frame} under ${canvas}`); }
   else if (!existsSync(join(src, "pages", `${p.page}.tsx`))) errors.push(`${p.page}${SUFFIX}: /page no component at ${relative(ROOT, join(src, "pages", `${p.page}.tsx`))}`);
   if (errors.length) return { errors, files: [] };

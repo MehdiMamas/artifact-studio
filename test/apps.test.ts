@@ -303,6 +303,42 @@ describe("serving", () => {
   });
 });
 
+describe("canvas route", () => {
+  const C = "/_studio/canvas/";
+  beforeAll(() => {
+    mkdirSync(join(art, "pages/p1/frames"), { recursive: true });
+    mkdirSync(join(art, "shared/fonts"), { recursive: true });
+    writeFileSync(join(art, "pages/p1/frames/home.html"), '<link rel="stylesheet" href="../../../shared/a.css"><p>home</p>');
+    writeFileSync(join(art, "pages/p1/page.json"), "{}");
+    writeFileSync(join(art, "shared/a.css"), "p{}");
+    writeFileSync(join(art, "shared/fonts/f.woff2"), "x");
+    symlinkSync(join(outside, "secret.txt"), join(art, "pages/p1/frames/link.html"));
+    symlinkSync(join(outside, "secret.txt"), join(art, "shared/link.css"));
+  });
+
+  it("serves a frame and a shared asset read-only, with nosniff and the right type; a relative ../../../shared link resolves to the shared route", async () => {
+    const f = await get(`${C}pages/p1/frames/home.html`);
+    expect(f.statusCode).toBe(200);
+    expect(f.body).toContain("home");
+    expect(f.headers["content-type"]).toBe("text/html; charset=utf-8");
+    expect(f.headers["x-content-type-options"]).toBe("nosniff");
+    expect(new URL("../../../shared/a.css", `http://x${C}pages/p1/frames/home.html`).pathname).toBe(`${C}shared/a.css`);
+    const css = await get(`${C}shared/a.css`);
+    expect([css.statusCode, css.headers["content-type"], css.headers["x-content-type-options"]]).toEqual([200, "text/css; charset=utf-8", "nosniff"]);
+    expect((await get(`${C}shared/fonts/f.woff2`)).statusCode).toBe(200);
+    expect((await mcp.studio.app.inject({ method: "HEAD", url: `${C}shared/a.css`, headers: { host: HOST } })).statusCode).toBe(200);
+    expect((await mcp.studio.app.inject({ method: "POST", url: `${C}shared/a.css`, headers: { host: HOST }, payload: "x" })).statusCode).toBe(405);
+  });
+
+  it("refuses everything else with 404: dot-dot, encoded dot-dot, symlinks, artifact.json, other pages files, other folders, other apps", async () => {
+    for (const p of ["artifact.json", "pages/p1/page.json", "pages/p1/frames", "pages/p1/frames/", "pages/p1/frames/missing.html", "pages/p1/frames/link.html", "shared/link.css", "shared", "shared/",
+      "pages/p1/frames/../../../artifact.json", "pages/p1/frames/%2e%2e/%2e%2e/artifact.json", "shared/%2e%2e/artifact.json", "shared/..%2fartifact.json", "shared/..%5cartifact.json", "shared/%00",
+      "apps/notes/index.html", "blueprint/scenarios/x.json", "pages/p1/frames/.hidden.html", "pages/p1/sub/frames/home.html"]) {
+      expect((await get(`${C}${p}`)).statusCode, p).toBe(404);
+    }
+  });
+});
+
 describe("race", () => {
   it("two processes editing the same app from the same base_version: one wins, the other gets CONFLICT, the file holds only the winner's change", async () => {
     await ok("publish", { app: "notes", files: [{ path: "index.html", content: "START\n" }] });

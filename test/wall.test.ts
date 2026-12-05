@@ -125,6 +125,19 @@ describe("the wall", () => {
     expect(tile(w, "bad", "nolabel")).toBeUndefined();
   });
 
+  it("framed scenarios (a frame and its blob sha) are built when the index lists their story, and the tile hash follows the frame sha", async () => {
+    const framed = (sha: string) => put("blueprint/scenarios/home.scenarios.json", JSON.stringify({ page: "home", title: "Home", journey: "Start", scenarios: [{ ...sc("default"), frame: "pages/screens/frames/home-default.html", frameSha: sha }] }));
+    index(["cart--add", "checkout--pay", "home--default"]);
+    framed("a".repeat(40));
+    const c4 = commit("c4");
+    framed("b".repeat(40));
+    const c5 = commit("c5");
+    const w4 = (await send("GET", `${A}/wall?ref=${c4}`)).json();
+    expect(tile(w4, "home", "default").state).not.toBe("missing");
+    const w5 = (await send("GET", `${A}/wall?ref=${c5}`)).json();
+    expect(tile(w5, "home", "default").hash).not.toBe(tile(w4, "home", "default").hash);
+  });
+
   it("hosted: withdrawing an approval needs a signed-in user", async () => {
     const hosted = await buildApp({ dir: repo, data: join(tmp, "hosted"), repo: { id: 1, owner: "local", name: "shop" } });
     try {
