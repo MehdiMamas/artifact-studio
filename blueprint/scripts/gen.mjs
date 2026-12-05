@@ -151,6 +151,9 @@ export const plays: PlayPage[] = data.map((d) => ({ ...d, Component: components[
 export function generate({ inDir = join(ROOT, "scenarios"), outDir = join(ROOT, "src/generated"), src = join(ROOT, "src"), canvas } = {}) {
   const { pages, errors } = load(inDir);
   if (!canvas && pages.some(isFramed)) errors.push("--canvas <canvas dir> is required: some page has frames, and each frame file must exist there");
+  // The route (src/server/apps.ts) serves a frame only if every path segment is this; a name it would 404 fails here, not on the wall.
+  const SEG = /^[A-Za-z0-9_][A-Za-z0-9._@+-]{0,100}$/;
+  for (const p of pages) if (isFramed(p)) for (const s of p.scenarios) if (!s.frame.split("/").every((x) => SEG.test(x))) errors.push(`${p.page}${SUFFIX}: /scenarios/${s.id}/frame "${s.frame}" has a part Studio would not serve (letters, digits and . _ @ + - only, not starting with . - or @)`);
   for (const p of pages) if (isFramed(p)) { if (canvas) for (const s of p.scenarios) if (!existsSync(join(canvas, s.frame))) errors.push(`${p.page}${SUFFIX}: /scenarios/${s.id}/frame no file ${s.frame} under ${canvas}`); }
   else if (!existsSync(join(src, "pages", `${p.page}.tsx`))) errors.push(`${p.page}${SUFFIX}: /page no component at ${relative(ROOT, join(src, "pages", `${p.page}.tsx`))}`);
   if (errors.length) return { errors, files: [] };

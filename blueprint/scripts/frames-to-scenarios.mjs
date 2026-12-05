@@ -51,7 +51,7 @@ export function convert(canvas, pages) {
   const files = {};
   const other = [];
   const rel = (n) => `pages/${n.pg}/frames/${n.file}`;
-  const shas = execFileSync("git", ["hash-object", "--stdin-paths"], { cwd: canvas, input: names.map((n) => resolve(canvas, rel(n))).join("\n") + "\n", encoding: "utf8", maxBuffer: 1 << 24 }).split("\n");
+  const shas = !names.length ? [] : execFileSync("git", ["hash-object", "--stdin-paths"], { cwd: canvas, input: names.map((n) => resolve(canvas, rel(n))).join("\n") + "\n", encoding: "utf8", maxBuffer: 1 << 24 }).split("\n");
   for (const [i, { pg, file }] of names.entries()) {
     const name = basename(file, ".html");
     let { screen, state, size } = split(name);

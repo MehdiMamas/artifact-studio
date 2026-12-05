@@ -1,7 +1,7 @@
 // Run with `npm run test:unit`. A canvas's HTML frames become scenario files that gen.mjs accepts, one story per frame.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -51,8 +51,11 @@ test("gen.mjs accepts them: one story per frame showing that frame, no spec, no 
 });
 
 test("each framed scenario carries the git blob sha of its frame, and it changes with the file", () => {
-  const c = canvas();
-  execFileSync("git", ["init", "-q"], { cwd: c }); // inside a repository git resolves stdin paths from its top, not from the cwd
+  // The canvas is a subfolder of the repository: git resolves stdin paths from the repository top, so a relative path would miss the frame.
+  const top = mkdtempSync(join(tmpdir(), "bp-repo-"));
+  execFileSync("git", ["init", "-q"], { cwd: top });
+  const c = join(top, "sub/canvas");
+  cpSync(canvas(), c, { recursive: true });
   const f = join(c, "pages/screens/frames/rider-home-desktop.html");
   const sha = () => convert(c, ["screens"]).files["rider-home.scenarios.json"].scenarios[0].frameSha;
   assert.equal(sha(), execFileSync("git", ["hash-object", f], { encoding: "utf8" }).trim());
@@ -79,4 +82,19 @@ test("a frame that is missing, or a page mixing frames and plain scenarios, fail
   delete files["rider-home.scenarios.json"].scenarios[0].frame;
   writeFileSync(join(inDir, "rider-home.scenarios.json"), JSON.stringify(files["rider-home.scenarios.json"]));
   assert.ok(generate({ inDir, outDir: mkdtempSync(join(tmpdir(), "bp-out-")), canvas: c }).errors.some((e) => e.includes("all frames or none")));
+});
+
+test("a canvas with no frames converts to nothing and does not call git", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bp-none-")); // not a repository: git hash-object would fail here
+  mkdirSync(join(dir, "pages/p/frames"), { recursive: true });
+  assert.deepEqual(convert(dir, ["p"]), { files: {}, other: [] });
+});
+
+test("a frame name Studio would not serve fails gen.mjs", () => {
+  const c = canvas();
+  const inDir = mkdtempSync(join(tmpdir(), "bp-in-"));
+  const files = convert(c, ["screens"]).files;
+  files["rider-home.scenarios.json"].scenarios[0].frame = "pages/screens/frames/.hidden.html";
+  for (const [n, d] of Object.entries(files)) writeFileSync(join(inDir, n), JSON.stringify(d));
+  assert.ok(generate({ inDir, outDir: mkdtempSync(join(tmpdir(), "bp-out-")), canvas: c }).errors.some((e) => e.includes("would not serve")));
 });

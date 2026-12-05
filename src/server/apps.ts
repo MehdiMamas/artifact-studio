@@ -14,6 +14,7 @@ import { appDir, cleanPath, entryOf, MAX_FILE, readAppFile, readManifest } from 
 import { inside } from "../mcp/write.ts";
 import { BRIDGE_JS } from "./bridge.ts";
 import { STATUS } from "./errors.ts";
+import { WALL_APP } from "./wall.ts";
 
 /** <app>--<canvas>: an app id has no double hyphen, so the first one ends it. */
 const HOST = /^([a-z0-9]+(?:-[a-z0-9]+)*)--([a-z0-9][a-z0-9-]*)\.apps\.localhost(?::\d+)?$/;
@@ -106,7 +107,8 @@ async function api(data: AppData, ref: Ref, req: FastifyRequest, sub: string): P
 
 /** /_studio/canvas/<path>: read-only files of the canvas an app belongs to, so a wall can show its frames without a copy. Only `pages/<page>/frames/*.html`
  * and `shared/**` (what frames load; their `../../../shared/` resolves to /_studio/canvas/shared/). Anything else, a symlink or a path out of the root is undefined. */
-const CANVAS_FRAME = /^pages\/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*\/frames\/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*\.html$/;
+// The same pattern as `frame` in schema/scenarios.v1.json; cleanPath adds the segment rule that blueprint/scripts/gen.mjs also checks.
+const CANVAS_FRAME = /^pages\/[^/]+\/frames\/[^/]+\.html$/;
 export function canvasFile(root: string, encoded: string): { body: Buffer; path: string } | undefined {
   try {
     const path = decodeURIComponent(encoded);
@@ -141,7 +143,7 @@ export function registerApps(app: FastifyInstance, ctx: { planner: HubPlanner; r
         if (req.method !== "GET" && req.method !== "HEAD") return reply.code(405).headers({ ...appHeaders(), Allow: "GET, HEAD" }).type("text/plain; charset=utf-8").send("Method not allowed");
         return reply.code(200).headers(appHeaders(manifest.network)).type("text/javascript; charset=utf-8").send(req.method === "HEAD" ? undefined : BRIDGE_JS);
       }
-      if (url.startsWith("/_studio/canvas/")) {
+      if (url.startsWith("/_studio/canvas/") && id === WALL_APP) { // only the wall app shows a canvas's frames; any other app gets the 404 below
         if (req.method !== "GET" && req.method !== "HEAD") return reply.code(405).headers({ ...appHeaders(), Allow: "GET, HEAD" }).type("text/plain; charset=utf-8").send("Method not allowed");
         const f = canvasFile(root, url.slice("/_studio/canvas/".length));
         return f ? reply.code(200).headers(appHeaders(manifest.network)).type(type(f.path)).send(req.method === "HEAD" ? undefined : f.body) : none();

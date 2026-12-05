@@ -28,7 +28,7 @@
         "mock": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/mock" } },
         "steps": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/step" } },
         "frameSha": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The git blob sha of the frame file, so the tile changes when the frame does." },
-        "frame": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.html$", "maxLength": 240, "description": "A ready-made HTML frame, relative to the canvas root. The story shows it unchanged; a page whose scenarios all have one needs no component." }
+        "frame": { "type": "string", "pattern": "^pages/[^/]+/frames/[^/]+\\.html$", "maxLength": 240, "description": "A ready-made HTML frame, relative to the canvas root. The story shows it unchanged; a page whose scenarios all have one needs no component." }
       }
     },
     "mock": {
