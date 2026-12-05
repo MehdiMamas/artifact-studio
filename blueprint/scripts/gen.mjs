@@ -1,6 +1,7 @@
 // scenarios/<page>.scenarios.json -> src/generated/: one story, one Play button and one Playwright test per scenario.
+// A scenario with a `frame` shows that HTML file of the canvas (served by Studio at /_studio/canvas/<frame> on the app's origin) in an iframe instead of a page component.
 // The scenario file is the only place a state is written down; change it and all three change.
-//   node scripts/gen.mjs [--in <scenarios dir>] [--out <generated dir>]
+//   node scripts/gen.mjs [--in <scenarios dir>] [--out <generated dir>] [--canvas <dir the frames are under>]
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -31,6 +32,8 @@ export function load(inDir) {
     }
     if (data.page !== basename(name, SUFFIX)) errors.push(`${name}: /page "${data.page}" must equal the file name "${basename(name, SUFFIX)}"`);
     const seen = new Map();
+    const framed = data.scenarios.filter((s) => s.frame).length;
+    if (framed && framed < data.scenarios.length) errors.push(`${name}: /scenarios a page is either all frames or none (${framed} of ${data.scenarios.length} have a frame)`);
     data.scenarios.forEach((s, i) => {
       if (seen.has(s.id)) errors.push(`${name}: /scenarios/${i}/id duplicate id "${s.id}" (first at /scenarios/${seen.get(s.id)})`);
       else seen.set(s.id, i);
@@ -43,7 +46,24 @@ export function load(inDir) {
 
 const rel = (outDir, p) => { const r = relative(outDir, p).split("\\").join("/"); return r.startsWith(".") ? r : `./${r}`; };
 
+const isFramed = (p) => p.scenarios.every((s) => s.frame);
+
+function framedStoriesFor(p) {
+  const body = p.scenarios.map((s) => `
+/** ${line(s.trigger)}. Given ${line(s.given)}, when ${line(s.when)}, then ${line(s.then)}. */
+export const ${pascal(s.id)}: Story = { name: ${j(s.label)}, render: () => <iframe src=${j(`/_studio/canvas/${s.frame}`)} title=${j(s.label)} style={{ width: "100%", height: "100vh", border: 0 }} /> };`).join("\n");
+  return `// ${MARK} from ${p.page}${SUFFIX}. Do not edit.
+import type { Meta, StoryObj } from "@storybook/react-vite";
+
+const meta: Meta = { title: ${j(p.page)}, parameters: { layout: "fullscreen" } };
+export default meta;
+type Story = StoryObj;
+${body}
+`;
+}
+
 function storiesFor(p, outDir, src) {
+  if (isFramed(p)) return framedStoriesFor(p);
   const body = p.scenarios.map((s) => `
 /** ${line(s.trigger)}. Given ${line(s.given)}, when ${line(s.when)}, then ${line(s.then)}. */
 export const ${pascal(s.id)}: Story = {
@@ -128,17 +148,22 @@ export const plays: PlayPage[] = data.map((d) => ({ ...d, Component: components[
 }
 
 /** Validates and writes. Returns { errors, files }; with errors nothing is written. */
-export function generate({ inDir = join(ROOT, "scenarios"), outDir = join(ROOT, "src/generated"), src = join(ROOT, "src") } = {}) {
+export function generate({ inDir = join(ROOT, "scenarios"), outDir = join(ROOT, "src/generated"), src = join(ROOT, "src"), canvas } = {}) {
   const { pages, errors } = load(inDir);
-  for (const p of pages) if (!existsSync(join(src, "pages", `${p.page}.tsx`))) errors.push(`${p.page}${SUFFIX}: /page no component at ${relative(ROOT, join(src, "pages", `${p.page}.tsx`))}`);
+  if (!canvas && pages.some(isFramed)) errors.push("--canvas <canvas dir> is required: some page has frames, and each frame file must exist there");
+  // The route (src/server/apps.ts) serves a frame only if every path segment is this; a name it would 404 fails here, not on the wall.
+  const SEG = /^[A-Za-z0-9_][A-Za-z0-9._@+-]{0,100}$/;
+  for (const p of pages) if (isFramed(p)) for (const s of p.scenarios) if (!s.frame.split("/").every((x) => SEG.test(x))) errors.push(`${p.page}${SUFFIX}: /scenarios/${s.id}/frame "${s.frame}" has a part Studio would not serve (letters, digits and . _ @ + - only, not starting with . - or @)`);
+  for (const p of pages) if (isFramed(p)) { if (canvas) for (const s of p.scenarios) if (!existsSync(join(canvas, s.frame))) errors.push(`${p.page}${SUFFIX}: /scenarios/${s.id}/frame no file ${s.frame} under ${canvas}`); }
+  else if (!existsSync(join(src, "pages", `${p.page}.tsx`))) errors.push(`${p.page}${SUFFIX}: /page no component at ${relative(ROOT, join(src, "pages", `${p.page}.tsx`))}`);
   if (errors.length) return { errors, files: [] };
   const out = new Map();
   for (const p of pages) {
     out.set(`${p.page}.stories.tsx`, storiesFor(p, outDir, src));
-    out.set(`${p.page}.spec.ts`, specFor(p));
+    if (!isFramed(p)) out.set(`${p.page}.spec.ts`, specFor(p)); // a frame has no mocks or steps to replay
     out.set(`wall/${p.page}.html`, wallFor(p));
   }
-  out.set("plays.ts", playsFor(pages, outDir, src));
+  out.set("plays.ts", playsFor(pages.filter((p) => !isFramed(p)), outDir, src));
   mkdirSync(join(outDir, "wall"), { recursive: true });
   // Drop output of pages that no longer exist, so a deleted scenario file leaves no story behind.
   for (const dir of [outDir, join(outDir, "wall")])
@@ -153,7 +178,7 @@ export function generate({ inDir = join(ROOT, "scenarios"), outDir = join(ROOT, 
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? resolve(process.argv[i + 1]) : undefined; };
-  const { errors, files } = generate({ ...(arg("--in") && { inDir: arg("--in") }), ...(arg("--out") && { outDir: arg("--out") }) });
+  const { errors, files } = generate({ ...(arg("--in") && { inDir: arg("--in") }), ...(arg("--out") && { outDir: arg("--out") }), ...(arg("--canvas") && { canvas: arg("--canvas") }) });
   if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
   console.log(`wrote ${files.length} files`);
 }

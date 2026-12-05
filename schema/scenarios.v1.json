@@ -26,7 +26,9 @@
         "then": { "$ref": "#/$defs/text" },
         "expect": { "$ref": "#/$defs/text", "description": "Text that must be visible once the scenario has run: the machine-checked form of `then`." },
         "mock": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/mock" } },
-        "steps": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/step" } }
+        "steps": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/step" } },
+        "frameSha": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The git blob sha of the frame file, so the tile changes when the frame does." },
+        "frame": { "type": "string", "pattern": "^pages/[^/]+/frames/[^/]+\\.html$", "maxLength": 240, "description": "A ready-made HTML frame, relative to the canvas root. The story shows it unchanged; a page whose scenarios all have one needs no component." }
       }
     },
     "mock": {

@@ -13,13 +13,14 @@ import type { Ctx } from "./compare.ts";
 export const WALL_APP = "wall";
 const SUFFIX = ".scenarios.json";
 
-interface Scenario { id: string; label: string; trigger: string; given: string; when: string; then: string; steps?: { action: string; target?: string; value?: string }[] }
+interface Scenario { frame?: string; frameSha?: string; id: string; label: string; trigger: string; given: string; when: string; then: string; steps?: { action: string; target?: string; value?: string }[] }
 interface Tile { page: string; pageTitle: string; journey: string; scenario: Scenario; built: boolean; hash: string }
 interface Side { tiles: Tile[]; problems: string[]; hasApp: boolean }
 type Tag = "same" | "new" | "changed" | "removed";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-const hashOf = (s: Scenario, built: boolean) => createHash("sha256").update(JSON.stringify([s, built])).digest("hex").slice(0, 16);
+// `real` is what git holds for a framed tile (its frame's blob and the shared/ tree at this commit), never the stored frameSha, which anyone can leave stale.
+const hashOf = (s: Scenario, built: boolean, real = "") => createHash("sha256").update(JSON.stringify([s, built, real])).digest("hex").slice(0, 16);
 
 interface Helpers {
   refOf: (ref: string, allowWork: boolean, artifactId?: string) => Promise<{ info: { sha: string; short: string } }>;
@@ -67,6 +68,18 @@ export function registerWall(c: Ctx, h: Helpers, me: (req: { headers: Record<str
       } catch (e) {
         problems.push(`${n}: ${(e as Error).message}`);
       }
+    }
+    // A framed tile hashes what git holds for its frame and for shared/ at this commit; the stored frameSha is never trusted.
+    const framed = tiles.filter((t) => typeof t.scenario.frame === "string");
+    if (framed.length) {
+      const paths = [...new Set(framed.map((t) => at(t.scenario.frame!)))];
+      const real = new Map<string, string>();
+      try {
+        const out = await git(g, ["ls-tree", sha, "--", ...paths, at("shared")]);
+        for (const line of out.split("\n")) { const m = /^\d+ \w+ ([0-9a-f]+)\t(.*)$/.exec(line); if (m) real.set(m[2]!, m[1]!); }
+      } catch { /* nothing readable: every framed tile hashes as missing */ }
+      const shared = real.get(at("shared")) ?? "";
+      for (const t of framed) t.hash = hashOf(t.scenario, t.built, `${real.get(at(t.scenario.frame!)) ?? ""}:${shared}`);
     }
     return { tiles, problems, hasApp };
   };
