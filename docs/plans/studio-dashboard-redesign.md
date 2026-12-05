@@ -57,7 +57,7 @@ In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `d
 - The back link on an app goes to `?artifact=<canvas>`, so "← Studio" returns to the project the app came from.
 
 ### ACES: the first real project wall
-- The screens are already HTML: ACES As-is v1.4 (`~/studio-hub/aces`, tag `aces/v1.4`, commit aa49d061) has 337 frames in `pages/screens/frames/`, one per screen, state and size (e.g. `director-devices-empty-desktop.html`). The Flutter apps are not needed: the replicas are plain HTML, CSS and JS.
+- The screens are already HTML: ACES As-is v1.4 (`~/studio-hub/aces`, tag `aces/v1.4`, commit aa49d061) has 315 frames in `pages/screens/frames/`, one per screen, state and size (e.g. `director-devices-empty-desktop.html`). The Flutter apps are not needed: the replicas are plain HTML, CSS and JS.
 - A small generator script in this repo reads a canvas's `pages/*/frames/*.html` and writes:
   - `blueprint/scenarios/<screen>.scenarios.json`: one per screen, one scenario per state and size, which is the format the wall from #116 (`src/server/wall.ts`) already reads.
   - A Storybook build made by the existing `blueprint/` pipeline (`scripts/gen.mjs` plus its Storybook config, the same one `blueprint-v2-wall` came from), published at `apps/wall/`, the app id the wall looks for (`WALL_APP`). It has one story `<screen>--<scenario>` per frame, and each story shows the frame's HTML unchanged.
