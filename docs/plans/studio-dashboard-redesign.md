@@ -10,11 +10,12 @@ The hub home at `http://127.0.0.1:7420/` (`MyCanvases`, `src/web/canvases.tsx`) 
 - A logo per canvas, found by a fixed lookup order (below), with a generated monogram fallback.
 - Per card: logo, title, `owner/repo`, newest release tag, last commit time, status (in progress / checked), open comments, sync state (ahead / behind / diverged / queued / rejected), Private/Public, pinned, not on this laptop. Actions stay: Open, Sync, Pin, People, Re-link.
 - Sort: recent (default) or name. Search and Mine/Shared tabs stay.
-- "Studio" back link on every app page opened at its own host (`<app>--<canvas>.apps.localhost`).
+- Apps (Storybook / scenario walls such as `blueprint-v2-wall`) move off the home: each canvas view lists its own apps with an Open button; the home no longer has an Apps section.
+- "Studio" back link on every app page opened at its own host (`<app>--<canvas>.apps.localhost`), returning to that app's canvas view.
 - Phone width (390 px): one column, same content.
 
 ## Out of scope
-- Per-project walls (Blueprint v2 phases): not touched.
+- The in-Studio wall from Blueprint v2 phase 2 (#116, the canvas header's "Wall" button, `src/web/wall.tsx`): not touched; the project-view Apps list sits beside it.
 - Guessing the product repo of a canvas (canvases do not record it); a canvas that wants a product logo copies it in or names it in `icon`.
 - Fetching logos of canvases not cloned on this laptop from GitHub (they get the monogram until opened).
 - Stats panels, charts, folders/groups of projects.
@@ -48,6 +49,13 @@ Served by a new read-only route `GET /api/canvases/:folder/logo` (image bytes wi
 ### Back to Studio from apps
 In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `document` (or the header is absent), insert before `</body>` a small fixed link "← Studio" (bottom-left, high z-index, inline styles, no script) to `http://127.0.0.1:<port>/?artifact=<canvas>` (the canvas the app belongs to; the canvas header's logo then goes to the home). Inside the wall's tile iframes (`Sec-Fetch-Dest: iframe`) nothing changes. Escape hatch: `app.json` `"studioLink": false`.
 
+### Apps in the project view, not on the home
+- Today `Apps` (`src/web/canvases.tsx:95`) lists every app of every canvas on the hub home (`canvases.tsx:287`) and the local-mode home (`App.tsx:698`). Both are removed.
+- In the canvas view header, next to the "Wall" button (#116), an "Apps (n)" button opens a short list of this canvas's apps: icon, title, Open (new tab, the app's own origin, as today). Hidden when the canvas has none.
+- How an app is tied to its project: by where it is stored. An app already lives at `<canvas>/apps/<app>/` and `GET /api/apps` already returns its `canvas`; the list filters on it (`/api/apps?canvas=<id>`). No new field.
+- Rejected: a `project` id in `app.json`. It repeats what the folder already says and can drift (an app copied to another canvas would still point at the old one).
+- The back link on an app goes to `?artifact=<canvas>`, so "← Studio" returns to the project the app came from.
+
 ### Rejected
 - Studio top bar wrapping every app in an iframe: double scrollbars, breaks apps that use the full window, and the app origin's CSP already limits framing.
 - A script injected into apps: needs `window.top` checks and runs in the app's origin; a static link needs neither.
@@ -57,7 +65,7 @@ In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `d
 ## Phases and proof
 1. **Server: logo + status on rows, logo route.** Unit tests: each lookup step picks the right source, path escape refused, SVG headers set, status from wip subject / tag at HEAD / neither. Fails before, passes after.
 2. **Home grid + list view.** Component/e2e test (existing Playwright): grid shows a card per canvas with logo or monogram, toggle switches and survives reload, sort works, actions still work. Screenshots before/after at 1440 px and 390 px, light and dark.
-3. **Back link on apps.** Test: HTML with `Sec-Fetch-Dest: document` gets the link, `iframe` does not, non-HTML untouched, `studioLink: false` honoured. Screenshot of `blueprint-v2-wall` with the link.
+3. **Apps in the project view + back link.** Test: home shows no Apps section; canvas view lists only that canvas's apps, Open goes to the app URL; `/api/apps?canvas=` filters. Back link test: HTML with `Sec-Fetch-Dest: document` gets the link, `iframe` does not, non-HTML untouched, `studioLink: false` honoured. Screenshot of `blueprint-v2-wall` with the link.
 4. **Review.** Fresh reviewer on the diff; `uicheck` at phone and desktop; CI green before merge.
 
 ## Edge cases
@@ -69,3 +77,4 @@ In `src/server/apps.ts`, when the served file is HTML and `Sec-Fetch-Dest` is `d
 - 50+ canvases: grid stays one render; no virtualization needed at this size (53 today).
 - App served on `localhost` vs `127.0.0.1`: link uses the port of the request and `127.0.0.1`, which the server always accepts.
 - Local mode home (`Projects`, a single repo served) gets the same card component for its canvas list.
+- Canvas with no apps: no Apps button. App whose `app.json` is broken: listed by folder name, Open still works or shows the server's error page.
