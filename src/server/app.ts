@@ -1012,7 +1012,10 @@ export async function buildApp(opts: ServeOptions): Promise<Studio> {
 
   // The viewer does not know the folder name it was served from.
   // The apps of every canvas (the same rows as the list_apps tool); their own origins use this server's port.
-  if (!opts.repo) app.get("/api/apps", async (req) => ({ apps: await listApps(plan().manifests.map((m) => ({ id: m.art.id, root: m.root })), /:(\d+)$/.exec(req.headers.host ?? "")?.[1]) }));
+  if (!opts.repo) app.get<{ Querystring: { canvas?: string } }>("/api/apps", async (req) => {
+    const list = await listApps(plan().manifests.map((m) => ({ id: m.art.id, root: m.root })), /:(\d+)$/.exec(req.headers.host ?? "")?.[1]);
+    return { apps: req.query.canvas ? list.filter((a) => a.canvas === req.query.canvas) : list };
+  });
   app.get("/api/local", async () => ({ owner, repo, repoId, dir, hub: isHub, ...(await framesOrigin()) }));
 
   app.get(`${R}/events`, { schema: { params: params() } }, (req, reply) => {

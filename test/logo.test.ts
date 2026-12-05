@@ -117,3 +117,35 @@ describe("GET /api/canvases/:folder/logo", () => {
     expect((await get("/api/canvases/..%2Fhub/logo")).statusCode).toBeGreaterThanOrEqual(400);
   });
 });
+
+// The card's stand-in logo (#118): the same project always has the same colour, and every colour holds white text at 4.5:1.
+import { readFileSync } from "node:fs";
+import { MONO_TOKENS, monogram, sorted } from "../src/web/logo.ts";
+
+describe("monogram and sort", () => {
+  const tokens = readFileSync("src/web/tokens.css", "utf8");
+  const lum = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  it("every monogram colour is a token that holds the --on-accent text at 4.5:1", () => {
+    const on = /--on-accent:\s*(#[0-9A-Fa-f]{6})/.exec(tokens)![1]!;
+    for (const t of MONO_TOKENS) {
+      const bg = new RegExp(`--${t}:\\s*(#[0-9A-Fa-f]{6})`).exec(tokens)?.[1];
+      expect(bg, t).toBeDefined();
+      const [a, b] = [lum(on), lum(bg!)].sort((x, y) => y - x);
+      expect((a! + 0.05) / (b! + 0.05), t).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it("initials come from the title, the colour from the id and never changes", () => {
+    expect(monogram("Shop Blueprint", "shop").text).toBe("SB");
+    expect(monogram("alpha", "alpha").text).toBe("AL");
+    expect(monogram("", "x").text).toBe("?");
+    expect(monogram("A B", "same").token).toBe(monogram("Other", "same").token);
+  });
+  it("sorts by newest commit or by name, canvases with no time last", () => {
+    const r = [{ name: "b", repo: "", lastCommit: "2026-01-01T00:00:00Z" }, { name: "a", repo: "", lastCommit: "" }, { name: "c", repo: "me/c", lastCommit: "2026-02-01T00:00:00Z" }];
+    expect(sorted(r, "recent").map((x) => x.name)).toEqual(["c", "b", "a"]);
+    expect(sorted(r, "name").map((x) => x.name)).toEqual(["a", "b", "c"]);
+  });
+});
