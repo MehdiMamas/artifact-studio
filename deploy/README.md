@@ -116,9 +116,9 @@ Try the restore above after setting this up and after each update; a backup that
 
 The webhook secret, client secret and private key are changed in the GitHub App settings; put the new value in `./secrets` and run `docker compose up -d --force-recreate studio`. `STUDIO_TOKEN_KEY` is not rotated in place: a new key cannot read the stored tokens, so everyone signs in again.
 
-### Without Docker (after npm publish)
+### Without Docker
 
-Not available yet: the package is not published. Once it is, `npx artifact-studio serve [folder]` runs the local viewer on `127.0.0.1` with no GitHub App.
+`npx artifact-studio serve [folder]` runs the local viewer on `127.0.0.1` with no GitHub App.
 
 ---
 

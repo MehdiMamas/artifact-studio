@@ -5,11 +5,12 @@ Studio speaks MCP over stdio (`studio mcp <path>`), so Claude Code, Codex CLI, G
 `<path>` is the folder that holds your artifact(s), usually the repo. The server command is the same everywhere:
 
 ```
-npx --yes github:MehdiMamas/artifact-studio mcp <path>      # no npm account needed; first run builds (about a minute)
+npx --yes artifact-studio mcp <path>                         # from npm
+npx --yes github:MehdiMamas/artifact-studio mcp <path>      # latest main; first run builds (about a minute)
 node <checkout>/dist/cli/index.js mcp <path>                 # from a checkout after npm ci && npm run build
 ```
 
-Once the package is on npm this becomes `npx artifact-studio mcp <path>` (blocked on #38). Rendering needs Chromium once: `npx playwright@1.65.1 install chromium`.
+Rendering needs Chromium once: `npx playwright@1.65.1 install chromium`.
 
 ## Install per agent
 
