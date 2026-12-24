@@ -1,6 +1,6 @@
 # Publishing Artifact Studio: plan
 
-Status: steps 1, 3 and 4 done 2026-12-03 (repo public, v0.2.0 released, image ghcr.io/mehdimamas/artifact-studio:0.2.0 pulls anonymously). Step 2 (npm) deferred by the owner; #38 stays open.
+Status: steps 1, 3 and 4 done 2026-12-03 (repo public, v0.2.0 released, image ghcr.io/mehdimamas/artifact-studio:0.2.0 pulls anonymously). Step 2 (npm) resumed 2026-12-24: the first npm version is 0.3.0; #38 tracks it.
 
 ## TLDR
 

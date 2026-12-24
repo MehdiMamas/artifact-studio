@@ -28,6 +28,7 @@ import type { ErrorCode } from "../server/errors.ts";
 import type { CommitsResponse, CompareFrame, CompareResponse, SnapshotResponse, SourceDiffResponse, TopicsResponse } from "../server/types.ts";
 /** sharp loads on first use, not when the server starts (#74). */
 const loadSharp = async () => (await import("sharp")).default;
+const VERSION = (JSON.parse(readFileSync(join(import.meta.dirname, "../../package.json"), "utf8")) as { version: string }).version;
 
 type Code = ErrorCode | "RENDER_FAILED" | "NOT_COMMITTED" | "NOT_PUSHED";
 
@@ -321,7 +322,7 @@ export async function createStudioMcp(opts: McpOptions): Promise<{ make: () => M
   const box = z.tuple([z.number(), z.number(), z.number().positive(), z.number().positive()]);
 
   function make() {
-    const server = new McpServer({ name: "artifact-studio", version: "0.0.0" }, { capabilities: { tools: {} } });
+    const server = new McpServer({ name: "artifact-studio", version: VERSION }, { capabilities: { tools: {} } });
     const tool = <S extends z.ZodRawShape>(name: string, description: string, shape: S, fn: (a: z.infer<z.ZodObject<S>>) => Promise<Out>) =>
       server.registerTool(name, { description: description + DATA, inputSchema: lenient(z.object(shape).strict()) }, (async (a: z.infer<z.ZodObject<S>> & { __invalid?: { message: string; path?: PropertyKey[] }[] }) => {
         try {

@@ -8,6 +8,15 @@ Use it from Claude Code, Codex, Gemini CLI or Cursor through the MCP server: [do
 
 ## Quick start
 
+**npm (viewer on your own machine).** Needs Node 24 or newer, git and a Java runtime (for PlantUML frames):
+
+```
+npx playwright@1.65.2 install chromium     # once: the browser that renders frames (user cache, no admin rights)
+npx artifact-studio serve <path-to-repo>   # viewer at http://127.0.0.1:7420
+```
+
+Or install the `studio` command with `npm install -g artifact-studio`.
+
 **Docker (self-hosted server, Linux x86-64).** The image is published to GitHub Container Registry with every release, with an SBOM and build provenance:
 
 ```
@@ -17,7 +26,7 @@ GITHUB_APP_ID=0 GITHUB_APP_CLIENT_ID=0 docker compose pull   # placeholders only
 
 Then follow [deploy/README.md](deploy/README.md) for the secrets and `docker compose up -d --wait`.
 
-**From source (viewer on your own machine).** Needs Node 24 or newer, git and a Java runtime (for PlantUML frames):
+**From source.** Same needs as npm:
 
 ```
 git clone https://github.com/MehdiMamas/artifact-studio.git && cd artifact-studio
@@ -26,7 +35,7 @@ npx playwright@1.65.1 install chromium     # once: the browser that renders fram
 npm run studio -- serve <path-to-repo>     # viewer at http://127.0.0.1:7420
 ```
 
-Nothing is downloaded at install time except the pinned PlantUML jar, fetched once to your cache and checked by SHA-256. Without Chromium, a render fails with the command above. An npm package (`npx artifact-studio serve`) is coming soon.
+Nothing is downloaded at install time except the pinned PlantUML jar, fetched once to your cache and checked by SHA-256. Without Chromium, a render fails with the command above.
 
 ## Open Studio on any laptop (macOS, Windows, Linux)
 
