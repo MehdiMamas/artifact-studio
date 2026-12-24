@@ -9,6 +9,8 @@ owner="${2:-MehdiMamas}"
 cd "$hub"
 for manifest in */artifact.json; do
   id="${manifest%/artifact.json}"
+  # The hub has no commits for this folder (e.g. it is its own repository): there is nothing to split, and trying would stop the run.
+  [ -n "$(git log -1 --format=%H -- "$id")" ] || continue
   repo="$owner/$id-canvas"
   url="https://github.com/$repo.git"
   # Skip a canvas whose folder and tags did not change since the last push (a full split takes ~20 s).
